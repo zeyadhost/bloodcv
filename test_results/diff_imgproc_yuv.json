@@ -1,0 +1,43 @@
+{
+  "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+  "seed": 420422,
+  "cases_per_op": 3387,
+  "ops_in_order": [
+    "imgproc.cvtColor",
+    "imgproc.cvtColorTwoPlane"
+  ],
+  "totals": {
+    "pass": 6774,
+    "fail": 0,
+    "unimplemented_blood": 0,
+    "unsupported_oracle": 0
+  },
+  "implemented_ops_count": 2,
+  "verified_ops_count": 2,
+  "verified_ops": [
+    "imgproc.cvtColor",
+    "imgproc.cvtColorTwoPlane"
+  ],
+  "failing_ops": [],
+  "by_op": {
+    "imgproc.cvtColor": {
+      "pass": 3387,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 2509
+    },
+    "imgproc.cvtColorTwoPlane": {
+      "pass": 3387,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 2714
+    }
+  },
+  "failure_samples": [],
+  "timing_s": {
+    "oracle": 0.7397501468658447,
+    "blood": 0.29073023796081543
+  }
+}

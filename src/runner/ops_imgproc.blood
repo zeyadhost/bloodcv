@@ -17,6 +17,11 @@ pub fn dispatch_imgproc(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], mo
     if op == "imgproc.cvtColor" {
         ensure_slots_ip(mut out.mats, 1u64)
         cv.imgproc.cvt_color_cn(in_view(ins, 0u64), mut out.mats[0], p_i64(params, 0u64, 6).to_i32(), p_i64(params, 1u64, 0).to_i32())?
+    } else if op == "imgproc.cvtColorTwoPlane" {
+        ensure_slots_ip(mut out.mats, 1u64)
+        let code = p_i64(params, 0, 91).to_i32()
+        let hint = p_i64(params, 1, 0).to_i32()
+        cv.imgproc.cvt_color_two_plane_with(in_view(ins, 0), in_view(ins, 1), mut out.mats[0], code, hint)?
     } else if op == "imgproc.getRotationMatrix2D" {
         let centers = param_points(params, 0)
         let center = if centers.is_empty() { cv.point2f(0.0, 0.0) } else { centers[0] }

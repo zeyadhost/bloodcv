@@ -327,6 +327,25 @@ def main():
     check("imgproc.equalizeHist", lambda: (lambda r: r["status"] == 0 and len(r["outs"][0]["data"]) == 64 or (_ for _ in ()).throw(AssertionError(r)))(c.call("imgproc.equalizeHist", [gray])))
     check("imgproc.integral", lambda: (lambda r: r["status"] == 0 and r["outs"][0]["sizes"] == [9, 9] and r["outs"][0]["typ"] == 4 or (_ for _ in ()).throw(AssertionError(r)))(c.call("imgproc.integral", [gray])))
 
+    y_plane = mat_enc(2, 2, 0, bytes([81] * 4), step0=5)
+    uv_plane = mat_enc(1, 1, 8, bytes([90, 240]))
+
+    def t_nv12():
+        # A red tile distinguishes the wire default (BGR) from explicit RGBA.
+        for params, typ, pixel in [([], 16, [0, 0, 254]), ([p_i64(94), p_i64(1)], 24, [254, 0, 0, 255])]:
+            r = c.call("imgproc.cvtColorTwoPlane", [y_plane, uv_plane], params)
+            assert r["status"] == 0, r
+            dst = r["outs"][0]
+            assert dst["typ"] == typ and dst["sizes"] == [2, 2] and dst["data"] == bytes(pixel * 4), r
+    check("imgproc.cvtColorTwoPlane#nv12", t_nv12)
+
+    def t_nv12_errors():
+        r = c.call("imgproc.cvtColorTwoPlane", [y_plane, mat_enc(1, 2, 8, bytes(4))], [p_i64(90)])
+        assert r["status"] == -215, r
+        r = c.call("imgproc.cvtColorTwoPlane", [y_plane, uv_plane], [p_i64(6)])
+        assert r["status"] == -206, r
+    check("imgproc.cvtColorTwoPlane#errors", t_nv12_errors)
+
     # Drawing + contours + moments + boundingRect chain
     rect_img = mat_enc(32, 32, 0, bytes(32 * 32))
     drawn = c.call("imgproc.rectangle", [rect_img], [p_i64vec([4, 4, 16, 16]), p_scalar([255, 255, 255, 255]), p_i64(-1)])
@@ -549,7 +568,6 @@ def sweep_fixtures():
     F["core.subtractScalarFrom"]["params"] = [p_scalar([255,255,255,255])]
 
     F["imgproc.adaptiveThreshold"] = {"ins": [img8]}
-    F["imgproc.cvtColorTwoPlane"] = {"ins": [m(32, 32, 0, 128), m(16, 16, 14, 128)], "params": [p_i64(91)]}
     F["core.invert"] = {"ins": [m2x2], "params": [p_i64(0)]}
     F["imgproc.boxFilter"] = {"ins": [img8]}
     F["imgproc.sqrBoxFilter"] = {"ins": [img8]}

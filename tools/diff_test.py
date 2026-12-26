@@ -581,9 +581,9 @@ def depth_class(typ):
 def gen_case_for_op(op: str, spec: dict, rng: random.Random, idx: int):
     """Returns (params, ins, pre, tol_override_or_None)."""
     import gen_cases_broadcast, gen_cases_core2, gen_cases_core_linalg, gen_cases_imgproc1
-    import gen_cases_hist_nd, gen_cases_integral, gen_cases_layout_nd, gen_cases_reduce_arg, gen_cases_svb, gen_cases_transforms
+    import gen_cases_yuv, gen_cases_hist_nd, gen_cases_integral, gen_cases_layout_nd, gen_cases_reduce_arg, gen_cases_svb, gen_cases_transforms
     for generator in (gen_cases_core2, gen_cases_core_linalg, gen_cases_svb, gen_cases_layout_nd,
-                      gen_cases_broadcast, gen_cases_reduce_arg, gen_cases_imgproc1, gen_cases_transforms,
+                      gen_cases_broadcast, gen_cases_reduce_arg, gen_cases_yuv, gen_cases_imgproc1, gen_cases_transforms,
                       gen_cases_hist_nd, gen_cases_integral):
         case = generator.gen_case(op, spec, rng, idx)
         if case is not None:

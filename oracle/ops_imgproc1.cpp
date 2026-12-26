@@ -13,8 +13,10 @@ REGISTER_OP("imgproc.cvtColor", ([](const OpInputs& i, const std::vector<uint8_t
 }), std::vector<ParamSpec>({P("code", "i64", "6"), P("dstCn", "i64", "0")}), M(1, false, "", "", "exact"));
 
 REGISTER_OP("imgproc.cvtColorTwoPlane", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
-    ensure_outs(o, 1); cv::cvtColorTwoPlane(i.at(0), i.at(1), o[0], static_cast<int>(get_i64(p, 0, 91)));
-}), std::vector<ParamSpec>({P("code", "i64", "91")}), M(1, false, "", "", "exact"));
+    ensure_outs(o, 1);
+    cv::cvtColorTwoPlane(i.at(0), i.at(1), o[0], static_cast<int>(get_i64(p, 0, cv::COLOR_YUV2BGR_NV12)),
+                         static_cast<cv::AlgorithmHint>(get_i64(p, 1, cv::ALGO_HINT_DEFAULT)));
+}), std::vector<ParamSpec>({P("code", "i64", "91"), P("hint", "i64", "0")}), M(1, false, "", "", "exact"));
 
 REGISTER_OP("imgproc.threshold", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>& s, std::vector<int64_t>&) {
     ensure_outs(o, 1); s = {cv::threshold(i.at(0), o[0], get_f64(p, 0, 128.0), get_f64(p, 1, 255.0), static_cast<int>(get_i64(p, 2, 0)))};
