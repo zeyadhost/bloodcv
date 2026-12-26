@@ -1285,14 +1285,16 @@ def assemble_features(modules_info, topo, macro_numeric_by_mod, macro_owner, mac
     preproc = build_preproc_defs(modules_info)
     jobs = []
     for m in FEATURE_MODULES:
-        for hrel in list_public_headers(m):
+        for hrel in sorted(list_public_headers(m)):
             jobs.append((m, hrel, preproc))
     # Ensure worker uses fork so patched hdr_parser + defs are present
     recs_by_mod = {m: [] for m in FEATURE_MODULES}
     enums_by_mod = {m: [] for m in FEATURE_MODULES}
     hdr_parser_counts = {}
     with multiprocessing.get_context("fork").Pool(processes=min(12, os.cpu_count() or 4)) as pool:
-        for m, hrel, recs, enums, hpc in pool.imap_unordered(parse_header_worker, jobs, chunksize=4):
+        # Duplicated declarations (e.g. SIMD nlanes) retain the first header.
+        # Parse concurrently but consume headers in a stable order before deduplication.
+        for m, hrel, recs, enums, hpc in pool.imap(parse_header_worker, jobs, chunksize=4):
             recs_by_mod[m].extend(recs)
             enums_by_mod[m].extend(enums)
             hdr_parser_counts[m] = hdr_parser_counts.get(m, 0) + 1

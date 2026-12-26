@@ -60,6 +60,8 @@ is tracked live in `PORTING.md` and `inventory/features.json`.
   Replaced the old 240-case report with 3,000 reproducible comparisons.
 - Corrected weighted-sum rounding at vector tails, SVD back substitution order, N-D allocation
   reuse and transpose dispatch for unsupported pixel sizes.
+- Made header selection deterministic when parallel workers encounter identical declarations
+  in different SIMD backends. Added a check for evidence links and repeated regeneration.
 - Added `Mat.pack_nd` for non-overlapping byte strides. The runner now reads padded
   histogram inputs correctly and checks nonempty output strides during differential replay.
 - Fixed the zero-dimensional noArray smoke fixture and made differential failures,

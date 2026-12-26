@@ -16,6 +16,9 @@ python3 tools/gen_inventory.py --update-status
 
 # Re-render PORTING.md only from existing inventory/*.json
 python3 tools/gen_porting_md.py
+
+# Check evidence links, three clean rebuilds and the incremental update
+python3 tools/check_inventory.py --rebuild
 ```
 
 `features.json` is **byte-identical across repeated full runs** when status overrides do not change
@@ -134,6 +137,11 @@ group order is `class`, `struct`, `method`, `function`, `enum`, `constant`, `typ
   `cv::` -> `cv.<sub_ns>.<UPPER>`. Non-core `#define` macros (`namespace == ""`) -> `cv.<m>.<UPPER>`.
 
 #### Extraction & deduplication rules
+
+Header parsing runs concurrently. The generator consumes worker results in sorted header
+order before selecting the first occurrence of a declaration. This keeps duplicated
+SIMD constants such as `nlanes` tied to the same source and overload index on every run.
+
 - Uses OpenCV's own `modules/python/src2/hdr_parser.py` (`CppHeaderParser.parse(..., wmode=False)`) via a
   subclass that preserves `hdr_parser`'s block stack, public/protected/private section tracking, `#if`
   evaluation (safe fallback evaluator where undefined identifiers evaluate to `0`, plus numeric `#define`
