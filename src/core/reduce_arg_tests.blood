@@ -1,0 +1,168 @@
+namespace cv
+
+// Adapted from modules/core/test/ref_reduce_arg.impl.hpp. Reconstruct
+// each source coordinate independently to avoid mirroring the production
+// kernel's contiguous suffix and stride arithmetic.
+priv fn arg_reference(src: Mat, dst: Mat, axis: u64, maximum: bool, last: bool) fails { Error } {
+    let dims = src.dims().to_u64()
+    assert dst.dims() == src.dims() && dst.typ() == CV_32SC1
+    let shape = [0u64; 4]
+    for d in 0..dims {
+        shape[d] = src.nd_size(d)?.to_u64()
+        let size = if d == axis { 1u64 } else { shape[d] }
+        assert dst.nd_size(d)?.to_u64() == size
+    }
+    let coords = [0u64; 4]
+    for i in 0..dst.total() {
+        let rem = i
+        let d = dims
+        while d > 0 {
+            d -= 1u64
+            if d != axis {
+                coords[d] = rem % shape[d]
+                rem /= shape[d]
+            }
+        }
+        let best = 0.0f64
+        let winner = 0u32
+        for j in 0..shape[axis] {
+            coords[axis] = j
+            let index = 0u64
+            for k in 0..dims { index = index * shape[k] + coords[k] }
+            let x = load_num_at(src.buf_view(), index * src.elem_size(), src.depth())
+            let replace = if maximum {
+                if last { x >= best } else { x > best }
+            } else {
+                if last { x <= best } else { x < best }
+            }
+            if j == 0 || replace {
+                best = x
+                winner = j.to_u32()
+            }
+        }
+        assert std.bytes.load_u32_le(dst.buf_view(), i * 4u64) == winner
+    }
+}
+
+// Core_reduceArgMinMax/ElemWiseTest.accuracy, test_arithm.cpp:1506-1568,
+// 1578-1624 and 1681. Keep the 1000 randomized trials and -1 RNG seed,
+// using short value ranges to include repeated extrema in floating inputs.
+test "Core_reduceArgMinMax ElemWiseTest accuracy" {
+    let rng = rng_new(std.u64.MAX)
+    let depths = [CV_8U, CV_8S, CV_16U, CV_16S, CV_32S, CV_32F, CV_64F]
+    for _ in 0..1000u64 {
+        let dims = 2u64 + rng.next().to_u64() % 3u64
+        let shape = [1i64; 4]
+        for d in 0..dims { shape[d] = 1i64 + (rng.next() % 8u32).to_i64() }
+        let depth = depths[rng.next().to_u64() % depths.len()]
+        let src = Mat.empty()
+        src.create_nd(shape[0u64..dims], depth)?
+        let esz = src.elem_size()
+        let count = src.total()
+        {
+            let data = src.buf_mut()
+            for i in 0..count {
+                let value = (rng.next() % 17u32).to_f64() - 8.0
+                store_num_at(mut data, i * esz, depth, value)
+            }
+        }
+        let last = rng.next() % 2u32 == 0
+        let maximum = rng.next() % 2u32 == 0
+        let axis = (rng.next().to_u64() % (dims * 2u64)).to_i32() - dims.to_i32()
+        let dst = Mat.empty()
+        if maximum {
+            reduce_arg_max_with(src.view_of(), mut dst, axis, last)?
+        } else {
+            reduce_arg_min_with(src.view_of(), mut dst, axis, last)?
+        }
+        let normalized = if axis < 0 { dims.to_i32() + axis } else { axis }
+        arg_reference(src, dst, normalized.to_u64(), maximum, last)?
+    }
+}
+
+test "arg reductions preserve strided output padding and respect ROI boundaries" {
+    let parent = Mat.from_slice(3, 5, CV_8UC1, [0,5,5,9,0, 0,4,8,4,0, 0,7,2,2,0])?
+    let src = parent.roi(rect(1, 0, 3, 3))?
+    let dst = Mat.wrap_strided(3, 1, CV_32SC1, 12)?
+    {
+        let bytes = dst.buf_mut()
+        for byte in mut bytes { byte = 0xabu8 }
+    }
+    reduce_arg_min(src, mut dst, 1)?
+    assert dst.step() == 12
+    assert dst.view_of().at(0, 0, 0) == 0.0
+    assert dst.view_of().at(1, 0, 0) == 0.0
+    assert dst.view_of().at(2, 0, 0) == 1.0
+    reduce_arg_min_with(src, mut dst, -1, true)?
+    assert dst.view_of().at(0, 0, 0) == 1.0
+    assert dst.view_of().at(1, 0, 0) == 2.0
+    assert dst.view_of().at(2, 0, 0) == 2.0
+    for i in 4u64..12u64 {
+        assert dst.buf_view()[i] == 0xabu8 && dst.buf_view()[12u64 + i] == 0xabu8
+    }
+    reduce_arg_max(src, mut dst, -2)?
+    assert dst.rows == 1 && dst.cols == 3
+    assert dst.view_of().at(0, 0, 0) == 2.0
+    assert dst.view_of().at(0, 1, 0) == 1.0
+    assert dst.view_of().at(0, 2, 0) == 0.0
+}
+
+test "arg reductions handle tile boundaries and wrapped axes" {
+    let m = Mat.full(5, 259, CV_16SC1, scalar(3.0))?
+    let dst = Mat.empty()
+    for c in 0..259u64 {
+        m.set_val(1, c, 0, -1.0)
+        m.set_val(3, c, 0, -1.0)
+    }
+    reduce_arg_min_with(m.view_of(), mut dst, 4, true)?
+    for c in 0..259u64 { assert dst.view_of().at(0, c, 0) == 3.0 }
+    reduce_arg_max_with(m.view_of(), mut dst, -4, true)?
+    for c in 0..259u64 { assert dst.view_of().at(0, c, 0) == 4.0 }
+}
+
+test "arg reductions keep leading NaNs and apply tie rules to signed zero" {
+    let nan = std.f64.from_bits(0x7ff8000000000000u64)
+    for depth in [CV_32F, CV_64F] {
+        let src = Mat.zeros(2, 3, depth)?
+        src.set_val(0, 0, 0, nan)
+        src.set_val(1, 1, 0, nan)
+        src.set_val(1, 2, 0, -0.0)
+        let dst = Mat.empty()
+        reduce_arg_min_with(src.view_of(), mut dst, 1, true)?
+        assert dst.view_of().at(0, 0, 0) == 0.0 && dst.view_of().at(1, 0, 0) == 2.0
+        reduce_arg_max(src.view_of(), mut dst, 1)?
+        assert dst.view_of().at(0, 0, 0) == 0.0 && dst.view_of().at(1, 0, 0) == 0.0
+    }
+}
+
+test "empty reduction dimensions clear a reused destination and preserve other empty axes" {
+    let src = Mat.new2(3, 0, CV_64FC1)?
+    let dst = Mat.full(3, 1, CV_32SC1, scalar(17.0))?
+    reduce_arg_min(src.view_of(), mut dst, 1)?
+    for r in 0..3u64 { assert dst.view_of().at(r, 0, 0) == 0.0 }
+    reduce_arg_max(src.view_of(), mut dst, 0)?
+    assert dst.is_empty() && dst.rows == 1 && dst.cols == 0 && dst.typ() == CV_32SC1
+}
+
+test "arg reductions report bad axes channels and unsupported half depth" {
+    let dst = Mat.empty()
+    let src = Mat.new2(5, 3, CV_32FC1)?
+    let multi = Mat.new2(2, 4, CV_8UC2)?
+    let half = Mat.new2(2, 4, CV_16FC1)?
+    let bad_axis = try {
+        reduce_arg_min(src.view_of(), mut dst, -3)?
+        0i32
+    } catch { e => e.code }
+    assert bad_axis == ERR_STS_ASSERT
+    let bad_channels = try {
+        reduce_arg_max(multi.view_of(), mut dst, 0)?
+        0i32
+    } catch { e => e.code }
+    assert bad_channels == ERR_STS_ASSERT
+    let bad_depth = try {
+        reduce_arg_max(half.view_of(), mut dst, 0)?
+        0i32
+    } catch { e => e.code }
+    assert bad_depth == ERR_BAD_DEPTH
+    assert (try reduce_arg_min(MatView.empty(), mut dst, 0)).is_err()
+}

@@ -1,0 +1,121 @@
+namespace cv
+
+// OpenCV modules/core/src/minmax.dispatch.cpp, reduceMinMaxApply.
+// All seven supported scalar formats convert exactly to f64. Seeding
+// with sample zero preserves the native comparison order even for NaNs.
+@inline
+priv fn arg_replace(x: f64, best: f64, maximum: bool, last: bool) -> bool {
+    let better = if maximum { x > best } else { x < best }
+    better || (last && x == best)
+}
+
+priv fn arg_reduce(src: MatView, mut dst: Mat, axis: i32, last: bool, maximum: bool) fails { Error } {
+    let dims = src.dims().to_i64()
+    cv_assert(dims > 0 && src.channels() == 1, "reduceArg: expected a single-channel array")?
+    // The native expression is (axis + dims) % dims, with signed remainder.
+    // Widen the addition to avoid overflow near INT_MAX.
+    let normalized = (axis.to_i64() + dims) % dims
+    cv_assert(normalized >= 0, "reduceArg: invalid axis")?
+    let dim = normalized.to_u64()
+    let count = src.nd_size(dim)?.to_u64()
+    let shape = [0i64; 32]
+    for d in 0..dims.to_u64() {
+        shape[d] = if d == dim { 1i64 } else { src.nd_size(d)? }
+    }
+    dst.create_nd(shape[0u64..dims.to_u64()], CV_32SC1)?
+    let depth = src.depth()
+    if count == 0 || depth == CV_16F {
+        // Native reduceMinMax zeroes the indices before depth dispatch.
+        if dst.is_continuous() {
+            let out = dst.buf_mut()
+            for byte in mut out { byte = 0u8 }
+        } else {
+            for y in 0..dst.rows.to_u64() {
+                let row = dst.row_mut(y)
+                for byte in mut row { byte = 0u8 }
+            }
+        }
+        if depth == CV_16F { fail_code(ERR_BAD_DEPTH, "Unsupported matrix type.")? }
+        return
+    }
+    if dst.is_empty() { return }
+
+    // Interpret the input as outer x count x inner. For a padded 2-D
+    // matrix either the outer stride or the reduction stride is a row.
+    let inner = 1u64
+    for d in (dim + 1)..dims.to_u64() { inner *= shape[d].to_u64() }
+    let outer = dst.total() / inner
+    let size = src.elem_size1()
+    let stride = if dims == 2 && dim == 0 { src.step() } else { inner * size }
+    let in_step = if dims == 2 && dim == 1 { src.step() } else { count * stride }
+    let out_step = if dims == 2 && dim == 1 { dst.step() } else { inner * 4u64 }
+    let data = src.bytes_view()
+    let out = dst.buf_mut()
+
+    if inner == 1 {
+        for k in 0..outer {
+            let start = k * in_step
+            let best = load_num_at(data, start, depth)
+            let index = 0u32
+            for j in 1u64..count {
+                let x = load_num_at(data, start + j * stride, depth)
+                if arg_replace(x, best, maximum, last) {
+                    best = x
+                    index = j.to_u32()
+                }
+            }
+            std.bytes.store_u32_le_slice(mut out, k * out_step, index)
+        }
+        return
+    }
+
+    // Process a block of neighboring reductions together, avoiding
+    // column-by-column cache misses and rereads at the winning indices.
+    let values = [0.0f64; 128]
+    let indices = [0u32; 128]
+    for k in 0..outer {
+        let col = 0u64
+        while col < inner {
+            let width = if inner - col < 128u64 { inner - col } else { 128u64 }
+            let base = k * in_step + col * size
+            for i in 0..width {
+                values[i] = load_num_at(data, base + i * size, depth)
+                indices[i] = 0u32
+            }
+            for j in 1u64..count {
+                let start = base + j * stride
+                for i in 0..width {
+                    let x = load_num_at(data, start + i * size, depth)
+                    if arg_replace(x, values[i], maximum, last) {
+                        values[i] = x
+                        indices[i] = j.to_u32()
+                    }
+                }
+            }
+            for i in 0..width {
+                std.bytes.store_u32_le_slice(mut out, k * out_step + (col + i) * 4u64, indices[i])
+            }
+            col += width
+        }
+    }
+}
+
+/// Index of the first minimum along axis. The reduced dimension retains size one.
+pub fn reduce_arg_min(src: MatView, mut dst: Mat, axis: i32) fails { Error } {
+    reduce_arg_min_with(src, mut dst, axis, false)?
+}
+
+/// Set last_index to return the last occurrence of each minimum.
+pub fn reduce_arg_min_with(src: MatView, mut dst: Mat, axis: i32, last_index: bool) fails { Error } {
+    arg_reduce(src, mut dst, axis, last_index, false)?
+}
+
+/// Index of the first maximum along axis. The reduced dimension retains size one.
+pub fn reduce_arg_max(src: MatView, mut dst: Mat, axis: i32) fails { Error } {
+    reduce_arg_max_with(src, mut dst, axis, false)?
+}
+
+/// Set last_index to return the last occurrence of each maximum.
+pub fn reduce_arg_max_with(src: MatView, mut dst: Mat, axis: i32, last_index: bool) fails { Error } {
+    arg_reduce(src, mut dst, axis, last_index, true)?
+}
