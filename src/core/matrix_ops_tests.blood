@@ -74,16 +74,16 @@ test "transpose flip rotate repeat on non-square matrices" {
     assert r90.view_of().at(0u64, 1u64, 0u64) == 1.0
     assert r90.view_of().at(2u64, 1u64, 0u64) == 3.0
 
-    let rinv = Mat.empty()
+    let rinv = Mat.full(2, 3, CV_8UC1, scalar(77.0))?
     rotate(m.view_of(), mut rinv, 999)?
     assert rinv.rows == 2 && rinv.cols == 3
-    assert rinv.view_of().at(1u64, 2u64, 0u64) == 6.0
+    assert rinv.view_of().at(1u64, 2u64, 0u64) == 77.0
 
     let rep = Mat.empty()
     repeat(m.view_of(), mut rep, 2, 3)?
     assert rep.rows == 4 && rep.cols == 9
     assert rep.view_of().at(3u64, 8u64, 0u64) == 6.0
-    assert rep.view_of().at(2u64, 4u64, 0u64) == 5.0
+    assert rep.view_of().at(2u64, 4u64, 0u64) == 2.0
 }
 
 test "split merge extract insert mix channels" {
@@ -119,4 +119,39 @@ test "split merge extract insert mix channels" {
     let empty_m = Mat.empty()
     let parts_empty = split(empty_m.view_of())?
     assert parts_empty.len() == 0u64
+}
+
+test "set_to with empty multichannel mask is memory-safe unmasked fill (avoids upstream UB)" {
+    let m = Mat.full(2, 3, CV_16UC2, scalar2(9.0, 9.0))?
+    // Use a 0x5 3-channel slice view over a small backing buffer so mcn = 3 but mask is empty.
+    let backing = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    let v = MatView.from_slice(backing, 0, 5, CV_8UC3, 15u64)?
+    assert v.is_empty() && v.channels() == 3
+    
+    m.set_to(scalar4(70000.0, 70000.0, 300.5, 2.5), v)?
+    // All elements written: channel 0 clamps to 65535, channel 1 clamps to 65535 (not mcn=3 partial write).
+    assert m.view_of().at(0u64, 0u64, 0u64) == 65535.0
+    assert m.view_of().at(1u64, 2u64, 0u64) == 65535.0
+    assert m.view_of().at(1u64, 2u64, 1u64) == 65535.0
+}
+
+test "repeat tiles whole blocks not individual rows" {
+    let m = Mat.zeros(2, 2, CV_8UC1)?
+    m.set_val(0u64, 0u64, 0u64, 1.0)
+    m.set_val(0u64, 1u64, 0u64, 2.0)
+    m.set_val(1u64, 0u64, 0u64, 3.0)
+    m.set_val(1u64, 1u64, 0u64, 4.0)
+    let d = Mat.empty()
+    repeat(m.view_of(), mut d, 2, 2)?
+    assert d.rows == 4 && d.cols == 4
+    // Expected:
+    // 1 2 1 2
+    // 3 4 3 4
+    // 1 2 1 2
+    // 3 4 3 4
+    assert d.view_of().at(0u64, 0u64, 0u64) == 1.0
+    assert d.view_of().at(0u64, 3u64, 0u64) == 2.0
+    assert d.view_of().at(1u64, 0u64, 0u64) == 3.0
+    assert d.view_of().at(2u64, 1u64, 0u64) == 2.0
+    assert d.view_of().at(3u64, 2u64, 0u64) == 3.0
 }

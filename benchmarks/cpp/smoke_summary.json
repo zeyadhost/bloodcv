@@ -1,0 +1,107 @@
+{
+  "impl": "opencv_cpp",
+  "version": "4.14.0",
+  "binary": "/home/zy/.t3/projects/bloodcv/benchmarks/cpp/build/cv_bench",
+  "binary_bytes": 284032,
+  "trials": 3,
+  "iters_per_trial": 8,
+  "warmup": 2,
+  "cold_startup_ms": {
+    "runs": 30,
+    "mean": 4.705,
+    "median": 4.6089,
+    "min": 2.9437,
+    "p95": 5.4201,
+    "max": 9.8095,
+    "note": "wall ms of fresh subprocess `./cv_bench --cold` (1920x1080 CV_8UC3 zeros) without LD_PRELOAD"
+  },
+  "runs": [
+    {
+      "tag": "t1_default",
+      "mode": "default",
+      "threads": 1,
+      "records": 67,
+      "raw_file": "results_smoke_t1_default.json",
+      "wall_s": 18.728,
+      "median_ms_geomean": 1.4519312269119813,
+      "checksum_all_stable": true,
+      "checksum_unstable_ops": [],
+      "alloc_stats_process_run": {
+        "alloc_calls": 390024,
+        "realloc_calls": 0,
+        "free_calls": 389957,
+        "bytes_allocated_total": 2403722392,
+        "live_bytes": 28761,
+        "peak_live_bytes": 49865832
+      }
+    },
+    {
+      "tag": "t14_default",
+      "mode": "default",
+      "threads": 14,
+      "records": 67,
+      "raw_file": "results_smoke_t14_default.json",
+      "wall_s": 13.833,
+      "median_ms_geomean": 0.8663641964674753,
+      "checksum_all_stable": true,
+      "checksum_unstable_ops": [],
+      "alloc_stats_process_run": {
+        "alloc_calls": 499113,
+        "realloc_calls": 0,
+        "free_calls": 498945,
+        "bytes_allocated_total": 3754664621,
+        "live_bytes": 40640,
+        "peak_live_bytes": 49877708
+      }
+    },
+    {
+      "tag": "t1_small",
+      "mode": "small",
+      "threads": 1,
+      "records": 67,
+      "raw_file": "results_smoke_t1_small.json",
+      "wall_s": 7.507,
+      "median_ms_geomean": 0.15276546318158055,
+      "checksum_all_stable": true,
+      "checksum_unstable_ops": [],
+      "alloc_stats_process_run": {
+        "alloc_calls": 60344,
+        "realloc_calls": 0,
+        "free_calls": 60277,
+        "bytes_allocated_total": 399313578,
+        "live_bytes": 28587,
+        "peak_live_bytes": 6343305
+      }
+    },
+    {
+      "tag": "t14_small",
+      "mode": "small",
+      "threads": 14,
+      "records": 67,
+      "raw_file": "results_smoke_t14_small.json",
+      "wall_s": 8.008,
+      "median_ms_geomean": 0.13566810060069195,
+      "checksum_all_stable": true,
+      "checksum_unstable_ops": [],
+      "alloc_stats_process_run": {
+        "alloc_calls": 89748,
+        "realloc_calls": 0,
+        "free_calls": 89580,
+        "bytes_allocated_total": 465417508,
+        "live_bytes": 40511,
+        "peak_live_bytes": 6355224
+      }
+    }
+  ],
+  "speedups_vs_t1": {
+    "default": {
+      "t14_median_speedup_geomean": 1.6759,
+      "workloads_compared": 67
+    },
+    "small": {
+      "t14_median_speedup_geomean": 1.126,
+      "workloads_compared": 67
+    }
+  },
+  "alloc_counter_selftest": "exact 100 malloc/free verified by build_bench.py (alloc_calls=100, free_calls=100, peak_live_bytes=6400, live_bytes=0)"
+}

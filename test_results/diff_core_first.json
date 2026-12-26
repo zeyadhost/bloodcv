@@ -1,0 +1,3420 @@
+{
+  "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+  "seed": 20261226,
+  "cases_per_op": 150,
+  "totals": {
+    "pass": 1989,
+    "fail": 111,
+    "unimplemented_blood": 0,
+    "unsupported_oracle": 0
+  },
+  "implemented_ops_count": 14,
+  "verified_ops_count": 10,
+  "verified_ops": [
+    "core.convertScaleAbs",
+    "core.copyTo",
+    "core.extractChannel",
+    "core.flip",
+    "core.insertChannel",
+    "core.merge",
+    "core.setIdentity",
+    "core.setTo",
+    "core.split",
+    "core.transpose"
+  ],
+  "failing_ops": [
+    "core.convertTo",
+    "core.mixChannels",
+    "core.repeat",
+    "core.rotate"
+  ],
+  "by_op": {
+    "core.transpose": {
+      "pass": 150,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.flip": {
+      "pass": 150,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.rotate": {
+      "pass": 80,
+      "fail": 70,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.repeat": {
+      "pass": 127,
+      "fail": 23,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.copyTo": {
+      "pass": 150,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.setTo": {
+      "pass": 150,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.setIdentity": {
+      "pass": 150,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.convertTo": {
+      "pass": 146,
+      "fail": 4,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.convertScaleAbs": {
+      "pass": 150,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.split": {
+      "pass": 150,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.merge": {
+      "pass": 150,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.mixChannels": {
+      "pass": 136,
+      "fail": 14,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.extractChannel": {
+      "pass": 150,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.insertChannel": {
+      "pass": 150,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    }
+  },
+  "failure_samples": [
+    {
+      "req_id": 301,
+      "op": "core.rotate",
+      "idx": 0,
+      "detail": "out mat 0: 713 byte(s) differ (first at byte 0: 0x00 vs 0x13)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          4,
+          44,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 304,
+      "op": "core.rotate",
+      "idx": 3,
+      "detail": "out mat 0: 255 byte(s) differ (first at byte 0: 0xde vs 0xf7)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          16,
+          16,
+          1,
+          32,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          9,
+          13,
+          2
+        ]
+      ]
+    },
+    {
+      "req_id": 305,
+      "op": "core.rotate",
+      "idx": 4,
+      "detail": "out mat 0: 374 byte(s) differ (first at byte 0: 0x00 vs 0xbb)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          2,
+          28,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 306,
+      "op": "core.rotate",
+      "idx": 5,
+      "detail": "out mat 0: 4084 byte(s) differ (first at byte 0: 0xa0 vs 0x11)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          16,
+          16,
+          29,
+          272,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 307,
+      "op": "core.rotate",
+      "idx": 6,
+      "detail": "out mat 0: 55 byte(s) differ (first at byte 0: 0x01 vs 0x40)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          1,
+          7,
+          6,
+          80,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 310,
+      "op": "core.rotate",
+      "idx": 9,
+      "detail": "out mat 0: 47 byte(s) differ (first at byte 0: 0x00 vs 0x1e)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          10,
+          16,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          5
+        ]
+      ]
+    },
+    {
+      "req_id": 311,
+      "op": "core.rotate",
+      "idx": 10,
+      "detail": "out mat 0: 46 byte(s) differ (first at byte 0: 0x00 vs 0x70)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          4,
+          16,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 312,
+      "op": "core.rotate",
+      "idx": 11,
+      "detail": "out mat 0: 12 byte(s) differ (first at byte 0: 0x00 vs 0x50)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          2,
+          22,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          5
+        ]
+      ]
+    },
+    {
+      "req_id": 314,
+      "op": "core.rotate",
+      "idx": 13,
+      "detail": "out mat 0: 137 byte(s) differ (first at byte 0: 0x15 vs 0xac)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          5,
+          7,
+          4,
+          44,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          3,
+          4,
+          16
+        ]
+      ]
+    },
+    {
+      "req_id": 316,
+      "op": "core.rotate",
+      "idx": 15,
+      "detail": "out mat 0: 116 byte(s) differ (first at byte 0: 0xff vs 0x18)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          9,
+          13,
+          0,
+          13,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          3,
+          4,
+          18
+        ]
+      ]
+    },
+    {
+      "req_id": 317,
+      "op": "core.rotate",
+      "idx": 16,
+      "detail": "out mat 0: 20 byte(s) differ (first at byte 0: 0x48 vs 0x15)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          4,
+          12,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 322,
+      "op": "core.rotate",
+      "idx": 21,
+      "detail": "out mat 0: 52 byte(s) differ (first at byte 0: 0xe1 vs 0x06)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          4,
+          16,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          17,
+          11,
+          9
+        ]
+      ]
+    },
+    {
+      "req_id": 327,
+      "op": "core.rotate",
+      "idx": 26,
+      "detail": "out mat 0: 190 byte(s) differ (first at byte 0: 0x00 vs 0x12)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          14,
+          64,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          2
+        ]
+      ]
+    },
+    {
+      "req_id": 328,
+      "op": "core.rotate",
+      "idx": 27,
+      "detail": "out mat 0: 1020 byte(s) differ (first at byte 0: 0x49 vs 0x0f)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          16,
+          16,
+          11,
+          64,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 330,
+      "op": "core.rotate",
+      "idx": 29,
+      "detail": "out mat 0: 24 byte(s) differ (first at byte 0: 0x00 vs 0x2b)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          3,
+          14,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 331,
+      "op": "core.rotate",
+      "idx": 30,
+      "detail": "out mat 0: 64 byte(s) differ (first at byte 0: 0x63 vs 0xf2)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          11,
+          32,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 333,
+      "op": "core.rotate",
+      "idx": 32,
+      "detail": "out mat 0: 40 byte(s) differ (first at byte 0: 0x00 vs 0x20)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          4,
+          48,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          16,
+          16,
+          8
+        ]
+      ]
+    },
+    {
+      "req_id": 338,
+      "op": "core.rotate",
+      "idx": 37,
+      "detail": "out mat 0: 374 byte(s) differ (first at byte 0: 0x68 vs 0x2b)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          9,
+          22,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 344,
+      "op": "core.rotate",
+      "idx": 43,
+      "detail": "out mat 0: 96 byte(s) differ (first at byte 0: 0x00 vs 0xea)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          6,
+          32,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 350,
+      "op": "core.rotate",
+      "idx": 49,
+      "detail": "out mat 0: 186 byte(s) differ (first at byte 0: 0x00 vs 0xe6)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          1,
+          14,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          8,
+          8,
+          26
+        ]
+      ]
+    },
+    {
+      "req_id": 352,
+      "op": "core.rotate",
+      "idx": 51,
+      "detail": "out mat 0: 78 byte(s) differ (first at byte 0: 0x00 vs 0xb5)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          28,
+          80,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 353,
+      "op": "core.rotate",
+      "idx": 52,
+      "detail": "out mat 0: 6 byte(s) differ (first at byte 0: 0x2e vs 0x80)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          1,
+          1,
+          18,
+          38,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 355,
+      "op": "core.rotate",
+      "idx": 54,
+      "detail": "out mat 0: 70 byte(s) differ (first at byte 0: 0x00 vs 0xa3)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          5,
+          7,
+          2,
+          46,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 357,
+      "op": "core.rotate",
+      "idx": 56,
+      "detail": "out mat 0: 1525 byte(s) differ (first at byte 0: 0x60 vs 0xc7)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          16,
+          16,
+          18,
+          128,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 359,
+      "op": "core.rotate",
+      "idx": 58,
+      "detail": "out mat 0: 32 byte(s) differ (first at byte 0: 0x00 vs 0x2f)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          9,
+          8,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 360,
+      "op": "core.rotate",
+      "idx": 59,
+      "detail": "out mat 0: 256 byte(s) differ (first at byte 0: 0xcd vs 0x4d)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          11,
+          32,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 364,
+      "op": "core.rotate",
+      "idx": 63,
+      "detail": "out mat 0: 255 byte(s) differ (first at byte 0: 0xcd vs 0xe8)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          10,
+          32,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 365,
+      "op": "core.rotate",
+      "idx": 64,
+      "detail": "out mat 0: 28 byte(s) differ (first at byte 0: 0x00 vs 0xf0)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          7,
+          1,
+          24,
+          16,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 366,
+      "op": "core.rotate",
+      "idx": 65,
+      "detail": "out mat 0: 372 byte(s) differ (first at byte 0: 0x00 vs 0x2e)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          3,
+          22,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          1,
+          1,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 367,
+      "op": "core.rotate",
+      "idx": 66,
+      "detail": "out mat 0: 112 byte(s) differ (first at byte 0: 0x2e vs 0x34)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          7,
+          1,
+          14,
+          32,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          9,
+          13,
+          8
+        ]
+      ]
+    },
+    {
+      "req_id": 370,
+      "op": "core.rotate",
+      "idx": 69,
+      "detail": "out mat 0: 256 byte(s) differ (first at byte 0: 0xcd vs 0x4f)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          5,
+          32,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 376,
+      "op": "core.rotate",
+      "idx": 75,
+      "detail": "out mat 0: 14 byte(s) differ (first at byte 0: 0x00 vs 0xcd)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          7,
+          1,
+          2,
+          2,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 378,
+      "op": "core.rotate",
+      "idx": 77,
+      "detail": "out mat 0: 48 byte(s) differ (first at byte 0: 0x00 vs 0x5a)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          13,
+          40,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 381,
+      "op": "core.rotate",
+      "idx": 80,
+      "detail": "out mat 0: 35 byte(s) differ (first at byte 0: 0x00 vs 0xcb)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          5,
+          7,
+          0,
+          23,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          4,
+          4,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 382,
+      "op": "core.rotate",
+      "idx": 81,
+      "detail": "out mat 0: 24 byte(s) differ (first at byte 0: 0x44 vs 0x08)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          3,
+          40,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 383,
+      "op": "core.rotate",
+      "idx": 82,
+      "detail": "out mat 0: 4 byte(s) differ (first at byte 0: 0x95 vs 0x85)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          1,
+          1,
+          11,
+          4,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          1,
+          7,
+          16
+        ]
+      ]
+    },
+    {
+      "req_id": 384,
+      "op": "core.rotate",
+      "idx": 83,
+      "detail": "out mat 0: 78 byte(s) differ (first at byte 0: 0x00 vs 0xfe)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          28,
+          48,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          2
+        ]
+      ]
+    },
+    {
+      "req_id": 385,
+      "op": "core.rotate",
+      "idx": 84,
+      "detail": "out mat 0: 508 byte(s) differ (first at byte 0: 0x00 vs 0xd1)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          6,
+          96,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 387,
+      "op": "core.rotate",
+      "idx": 86,
+      "detail": "out mat 0: 6127 byte(s) differ (first at byte 0: 0x60 vs 0x91)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          16,
+          16,
+          22,
+          416,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 393,
+      "op": "core.rotate",
+      "idx": 92,
+      "detail": "out mat 0: 32 byte(s) differ (first at byte 0: 0x08 vs 0x1f)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          3,
+          24,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 394,
+      "op": "core.rotate",
+      "idx": 93,
+      "detail": "out mat 0: 18 byte(s) differ (first at byte 0: 0x48 vs 0xc8)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          16,
+          9,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          9,
+          13,
+          26
+        ]
+      ]
+    },
+    {
+      "req_id": 397,
+      "op": "core.rotate",
+      "idx": 96,
+      "detail": "out mat 0: 2 byte(s) differ (first at byte 0: 0x00 vs 0xf9)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          1,
+          1,
+          2,
+          34,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          5
+        ]
+      ]
+    },
+    {
+      "req_id": 399,
+      "op": "core.rotate",
+      "idx": 98,
+      "detail": "out mat 0: 16 byte(s) differ (first at byte 0: 0x00 vs 0x9d)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          1,
+          1,
+          14,
+          16,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 402,
+      "op": "core.rotate",
+      "idx": 101,
+      "detail": "out mat 0: 116 byte(s) differ (first at byte 0: 0x65 vs 0x17)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          9,
+          13,
+          0,
+          13,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 403,
+      "op": "core.rotate",
+      "idx": 102,
+      "detail": "out mat 0: 255 byte(s) differ (first at byte 0: 0xc1 vs 0x14)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          4,
+          64,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 406,
+      "op": "core.rotate",
+      "idx": 105,
+      "detail": "out mat 0: 12 byte(s) differ (first at byte 0: 0x00 vs 0x3b)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          3,
+          22,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 407,
+      "op": "core.rotate",
+      "idx": 106,
+      "detail": "out mat 0: 192 byte(s) differ (first at byte 0: 0xcd vs 0x8e)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          29,
+          64,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 409,
+      "op": "core.rotate",
+      "idx": 108,
+      "detail": "out mat 0: 1484 byte(s) differ (first at byte 0: 0x60 vs 0x82)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          6,
+          88,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 411,
+      "op": "core.rotate",
+      "idx": 110,
+      "detail": "out mat 0: 127 byte(s) differ (first at byte 0: 0x09 vs 0x74)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          13,
+          56,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 413,
+      "op": "core.rotate",
+      "idx": 112,
+      "detail": "out mat 0: 467 byte(s) differ (first at byte 0: 0x6b vs 0x92)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          9,
+          13,
+          25,
+          52,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          5
+        ]
+      ]
+    },
+    {
+      "req_id": 416,
+      "op": "core.rotate",
+      "idx": 115,
+      "detail": "out mat 0: 24 byte(s) differ (first at byte 0: 0xec vs 0x27)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          5,
+          24,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 417,
+      "op": "core.rotate",
+      "idx": 116,
+      "detail": "out mat 0: 105 byte(s) differ (first at byte 0: 0x20 vs 0x30)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          5,
+          7,
+          17,
+          37,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          7,
+          1,
+          26
+        ]
+      ]
+    },
+    {
+      "req_id": 420,
+      "op": "core.rotate",
+      "idx": 119,
+      "detail": "out mat 0: 127 byte(s) differ (first at byte 0: 0x00 vs 0x2f)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          2,
+          16,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          17,
+          11,
+          24
+        ]
+      ]
+    },
+    {
+      "req_id": 421,
+      "op": "core.rotate",
+      "idx": 120,
+      "detail": "out mat 0: 117 byte(s) differ (first at byte 0: 0x00 vs 0x66)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          9,
+          13,
+          1,
+          13,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 423,
+      "op": "core.rotate",
+      "idx": 122,
+      "detail": "out mat 0: 258 byte(s) differ (first at byte 0: 0x00 vs 0x39)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          5,
+          7,
+          12,
+          56,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 424,
+      "op": "core.rotate",
+      "idx": 123,
+      "detail": "out mat 0: 48 byte(s) differ (first at byte 0: 0x00 vs 0x72)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          16,
+          12,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 426,
+      "op": "core.rotate",
+      "idx": 125,
+      "detail": "out mat 0: 36 byte(s) differ (first at byte 0: 0x00 vs 0x52)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          16,
+          12,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 429,
+      "op": "core.rotate",
+      "idx": 128,
+      "detail": "out mat 0: 1022 byte(s) differ (first at byte 0: 0xba vs 0xab)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          16,
+          16,
+          5,
+          76,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 432,
+      "op": "core.rotate",
+      "idx": 131,
+      "detail": "out mat 0: 17 byte(s) differ (first at byte 0: 0x00 vs 0xac)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          1,
+          7,
+          4,
+          28,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 433,
+      "op": "core.rotate",
+      "idx": 132,
+      "detail": "out mat 0: 744 byte(s) differ (first at byte 0: 0x41 vs 0x4f)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          5,
+          56,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 435,
+      "op": "core.rotate",
+      "idx": 134,
+      "detail": "out mat 0: 374 byte(s) differ (first at byte 0: 0xe9 vs 0x07)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          3,
+          22,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          5
+        ]
+      ]
+    },
+    {
+      "req_id": 436,
+      "op": "core.rotate",
+      "idx": 135,
+      "detail": "out mat 0: 6 byte(s) differ (first at byte 0: 0x00 vs 0xb3)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          0,
+          35,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 437,
+      "op": "core.rotate",
+      "idx": 136,
+      "detail": "out mat 0: 934 byte(s) differ (first at byte 0: 0x00 vs 0x53)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          9,
+          13,
+          6,
+          120,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 438,
+      "op": "core.rotate",
+      "idx": 137,
+      "detail": "out mat 0: 7 byte(s) differ (first at byte 0: 0x00 vs 0x2c)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          1,
+          7,
+          1,
+          10,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          5
+        ]
+      ]
+    },
+    {
+      "req_id": 439,
+      "op": "core.rotate",
+      "idx": 138,
+      "detail": "out mat 0: 255 byte(s) differ (first at byte 0: 0x2f vs 0xa3)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          11,
+          32,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 440,
+      "op": "core.rotate",
+      "idx": 139,
+      "detail": "out mat 0: 191 byte(s) differ (first at byte 0: 0xde vs 0x38)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          20,
+          80,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 441,
+      "op": "core.rotate",
+      "idx": 140,
+      "detail": "out mat 0: 998 byte(s) differ (first at byte 0: 0xa0 vs 0x54)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          28,
+          144,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          16
+        ]
+      ]
+    },
+    {
+      "req_id": 444,
+      "op": "core.rotate",
+      "idx": 143,
+      "detail": "out mat 0: 255 byte(s) differ (first at byte 0: 0x2f vs 0x18)",
+      "params": [
+        [
+          "i64",
+          -1
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          10,
+          48,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 445,
+      "op": "core.rotate",
+      "idx": 144,
+      "detail": "out mat 0: 3041 byte(s) differ (first at byte 0: 0xc0 vs 0x61)",
+      "params": [
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          16,
+          16,
+          20,
+          192,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 448,
+      "op": "core.rotate",
+      "idx": 147,
+      "detail": "out mat 0: 7 byte(s) differ (first at byte 0: 0x00 vs 0x98)",
+      "params": [
+        [
+          "i64",
+          99
+        ]
+      ],
+      "in_shapes": [
+        [
+          1,
+          7,
+          1,
+          7,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          1,
+          1,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 452,
+      "op": "core.repeat",
+      "idx": 1,
+      "detail": "out mat 0: 88 byte(s) differ (first at byte 48: 0x5e vs 0x0c)",
+      "params": [
+        [
+          "i64",
+          2
+        ],
+        [
+          "i64",
+          2
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          13,
+          40,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 453,
+      "op": "core.repeat",
+      "idx": 2,
+      "detail": "out mat 0: 24 byte(s) differ (first at byte 4: 0xee vs 0xd7)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          1
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          0,
+          20,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          1,
+          1,
+          8
+        ]
+      ]
+    },
+    {
+      "req_id": 458,
+      "op": "core.repeat",
+      "idx": 7,
+      "detail": "out mat 0: 352 byte(s) differ (first at byte 11: 0x41 vs 0xda)",
+      "params": [
+        [
+          "i64",
+          2
+        ],
+        [
+          "i64",
+          1
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          1,
+          11,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 470,
+      "op": "core.repeat",
+      "idx": 19,
+      "detail": "out mat 0: 634 byte(s) differ (first at byte 32: 0xa7 vs 0xcc)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          1
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          11,
+          32,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 482,
+      "op": "core.repeat",
+      "idx": 31,
+      "detail": "out mat 0: 432 byte(s) differ (first at byte 24: 0x21 vs 0x42)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          7,
+          1,
+          26,
+          40,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 485,
+      "op": "core.repeat",
+      "idx": 34,
+      "detail": "out mat 0: 32 byte(s) differ (first at byte 4: 0x9b vs 0xce)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          1
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          0,
+          36,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 503,
+      "op": "core.repeat",
+      "idx": 52,
+      "detail": "out mat 0: 4641 byte(s) differ (first at byte 312: 0x69 vs 0x2d)",
+      "params": [
+        [
+          "i64",
+          2
+        ],
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          9,
+          13,
+          6,
+          120,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          16,
+          16,
+          25
+        ]
+      ]
+    },
+    {
+      "req_id": 509,
+      "op": "core.repeat",
+      "idx": 58,
+      "detail": "out mat 0: 1656 byte(s) differ (first at byte 104: 0xc8 vs 0xbe)",
+      "params": [
+        [
+          "i64",
+          2
+        ],
+        [
+          "i64",
+          1
+        ]
+      ],
+      "in_shapes": [
+        [
+          9,
+          13,
+          26,
+          104,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          9,
+          13,
+          17
+        ]
+      ]
+    },
+    {
+      "req_id": 513,
+      "op": "core.repeat",
+      "idx": 62,
+      "detail": "out mat 0: 2104 byte(s) differ (first at byte 44: 0xb9 vs 0x69)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          2
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          3,
+          22,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 527,
+      "op": "core.repeat",
+      "idx": 76,
+      "detail": "out mat 0: 84 byte(s) differ (first at byte 7: 0x71 vs 0x92)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          1
+        ]
+      ],
+      "in_shapes": [
+        [
+          5,
+          7,
+          1,
+          10,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          17,
+          11,
+          25
+        ]
+      ]
+    },
+    {
+      "req_id": 529,
+      "op": "core.repeat",
+      "idx": 78,
+      "detail": "out mat 0: 1216 byte(s) differ (first at byte 64: 0x2e vs 0x32)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          2
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          5,
+          44,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          5
+        ]
+      ]
+    },
+    {
+      "req_id": 536,
+      "op": "core.repeat",
+      "idx": 85,
+      "detail": "out mat 0: 144 byte(s) differ (first at byte 24: 0xbd vs 0xca)",
+      "params": [
+        [
+          "i64",
+          2
+        ],
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          8,
+          8,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 541,
+      "op": "core.repeat",
+      "idx": 90,
+      "detail": "out mat 0: 2010 byte(s) differ (first at byte 168: 0x98 vs 0x25)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          5,
+          7,
+          27,
+          88,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 542,
+      "op": "core.repeat",
+      "idx": 91,
+      "detail": "out mat 0: 312 byte(s) differ (first at byte 48: 0xd7 vs 0xb3)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          4,
+          16,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 544,
+      "op": "core.repeat",
+      "idx": 93,
+      "detail": "out mat 0: 1433 byte(s) differ (first at byte 48: 0xbd vs 0xa2)",
+      "params": [
+        [
+          "i64",
+          2
+        ],
+        [
+          "i64",
+          1
+        ]
+      ],
+      "in_shapes": [
+        [
+          16,
+          16,
+          17,
+          48,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 549,
+      "op": "core.repeat",
+      "idx": 98,
+      "detail": "out mat 0: 64 byte(s) differ (first at byte 16: 0x65 vs 0x37)",
+      "params": [
+        [
+          "i64",
+          2
+        ],
+        [
+          "i64",
+          2
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          2,
+          8,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 557,
+      "op": "core.repeat",
+      "idx": 106,
+      "detail": "out mat 0: 4962 byte(s) differ (first at byte 209: 0xa9 vs 0x0b)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          2
+        ]
+      ],
+      "in_shapes": [
+        [
+          9,
+          13,
+          26,
+          128,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          7,
+          1,
+          25
+        ]
+      ]
+    },
+    {
+      "req_id": 563,
+      "op": "core.repeat",
+      "idx": 112,
+      "detail": "out mat 0: 957 byte(s) differ (first at byte 48: 0x05 vs 0x8c)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          3,
+          16,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 579,
+      "op": "core.repeat",
+      "idx": 128,
+      "detail": "out mat 0: 138 byte(s) differ (first at byte 72: 0x5a vs 0xee)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          6,
+          56,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 585,
+      "op": "core.repeat",
+      "idx": 134,
+      "detail": "out mat 0: 364 byte(s) differ (first at byte 64: 0xa6 vs 0x24)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          2
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          6,
+          32,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          9,
+          13,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 587,
+      "op": "core.repeat",
+      "idx": 136,
+      "detail": "out mat 0: 160 byte(s) differ (first at byte 8: 0xe3 vs 0xe4)",
+      "params": [
+        [
+          "i64",
+          3
+        ],
+        [
+          "i64",
+          1
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          1,
+          8,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 593,
+      "op": "core.repeat",
+      "idx": 142,
+      "detail": "out mat 0: 672 byte(s) differ (first at byte 48: 0xd7 vs 0xb8)",
+      "params": [
+        [
+          "i64",
+          2
+        ],
+        [
+          "i64",
+          1
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          19,
+          64,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          5,
+          7,
+          16
+        ]
+      ]
+    },
+    {
+      "req_id": 597,
+      "op": "core.repeat",
+      "idx": 146,
+      "detail": "out mat 0: 1005 byte(s) differ (first at byte 72: 0xfe vs 0xe2)",
+      "params": [
+        [
+          "i64",
+          2
+        ],
+        [
+          "i64",
+          3
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          17,
+          24,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 1075,
+      "op": "core.convertTo",
+      "idx": 24,
+      "detail": "out mat 0: 260/768 elements exceed tolerance; first: elem 0: -inf vs -inf (diff nan); max_err=0",
+      "params": [
+        [
+          "i64",
+          7
+        ],
+        [
+          "f64",
+          1.000000000000001
+        ],
+        [
+          "f64",
+          0.0
+        ]
+      ],
+      "in_shapes": [
+        [
+          16,
+          16,
+          20,
+          192,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1088,
+      "op": "core.convertTo",
+      "idx": 37,
+      "detail": "out mat 0: 16/35 elements exceed tolerance; first: elem 2: -inf vs -inf (diff nan); max_err=0",
+      "params": [
+        [
+          "i64",
+          7
+        ],
+        [
+          "f64",
+          255.0
+        ],
+        [
+          "f64",
+          0.0
+        ]
+      ],
+      "in_shapes": [
+        [
+          5,
+          7,
+          3,
+          14,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "req_id": 1123,
+      "op": "core.convertTo",
+      "idx": 72,
+      "detail": "out mat 0: 36/64 elements exceed tolerance; first: elem 0: -inf vs -inf (diff nan); max_err=0",
+      "params": [
+        [
+          "i64",
+          7
+        ],
+        [
+          "f64",
+          2.0
+        ],
+        [
+          "f64",
+          -5.0
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          28,
+          80,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          10
+        ]
+      ]
+    },
+    {
+      "req_id": 1147,
+      "op": "core.convertTo",
+      "idx": 96,
+      "detail": "out mat 0: 9/16 elements exceed tolerance; first: elem 0: inf vs inf (diff nan); max_err=0",
+      "params": [
+        [
+          "i64",
+          7
+        ],
+        [
+          "f64",
+          255.0
+        ],
+        [
+          "f64",
+          0.0
+        ]
+      ],
+      "in_shapes": [
+        [
+          4,
+          4,
+          4,
+          16,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": [
+        [
+          2,
+          3,
+          8
+        ]
+      ]
+    },
+    {
+      "req_id": 1657,
+      "op": "core.mixChannels",
+      "idx": 6,
+      "detail": "out mat 0: 28 byte(s) differ (first at byte 12: 0x64 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            3,
+            0,
+            2,
+            0,
+            1,
+            2,
+            -1,
+            1
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          7,
+          1,
+          21,
+          12,
+          0,
+          0
+        ],
+        [
+          7,
+          1,
+          13,
+          8,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1667,
+      "op": "core.mixChannels",
+      "idx": 16,
+      "detail": "out mat 0: 48 byte(s) differ (first at byte 4: 0x41 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            1,
+            0,
+            2,
+            2,
+            3,
+            0
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          3,
+          4,
+          13,
+          64,
+          0,
+          0
+        ],
+        [
+          3,
+          4,
+          21,
+          84,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1683,
+      "op": "core.mixChannels",
+      "idx": 32,
+      "detail": "out mat 0: 233 byte(s) differ (first at byte 8: 0xb1 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            0,
+            1,
+            -1,
+            0,
+            1,
+            0
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          13,
+          88,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1688,
+      "op": "core.mixChannels",
+      "idx": 37,
+      "detail": "out mat 0: 105 byte(s) differ (first at byte 45: 0x01 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            2,
+            3,
+            0,
+            3,
+            -1,
+            0,
+            2,
+            2
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          9,
+          13,
+          16,
+          39,
+          1,
+          0
+        ],
+        [
+          9,
+          13,
+          8,
+          26,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1723,
+      "op": "core.mixChannels",
+      "idx": 72,
+      "detail": "out mat 0: 158 byte(s) differ (first at byte 3: 0x4b vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            -1,
+            0,
+            1,
+            2,
+            2,
+            1,
+            4,
+            0
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          17,
+          11,
+          16,
+          33,
+          1,
+          0
+        ],
+        [
+          17,
+          11,
+          16,
+          33,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1726,
+      "op": "core.mixChannels",
+      "idx": 75,
+      "detail": "out mat 0: 461 byte(s) differ (first at byte 1: 0x08 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            -1,
+            0,
+            -1,
+            0,
+            -1,
+            3,
+            -1,
+            0
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          16,
+          16,
+          8,
+          38,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1734,
+      "op": "core.mixChannels",
+      "idx": 83,
+      "detail": "out mat 0: 243 byte(s) differ (first at byte 8: 0xe0 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            2,
+            3,
+            2,
+            1,
+            3,
+            3,
+            1,
+            0
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          8,
+          8,
+          5,
+          44,
+          1,
+          0
+        ],
+        [
+          8,
+          8,
+          21,
+          96,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1737,
+      "op": "core.mixChannels",
+      "idx": 86,
+      "detail": "out mat 0: 70 byte(s) differ (first at byte 0: 0x62 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            -1,
+            2,
+            -1,
+            3,
+            0,
+            2,
+            -1,
+            2
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          5,
+          7,
+          8,
+          14,
+          1,
+          0
+        ],
+        [
+          5,
+          7,
+          0,
+          10,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1750,
+      "op": "core.mixChannels",
+      "idx": 99,
+      "detail": "out mat 0: 2 byte(s) differ (first at byte 8: 0x01 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            2,
+            2,
+            2,
+            2,
+            0,
+            0
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          18,
+          34,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1752,
+      "op": "core.mixChannels",
+      "idx": 101,
+      "detail": "out mat 0: 24 byte(s) differ (first at byte 0: 0xcd vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            0,
+            1,
+            0,
+            2,
+            0,
+            1
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          2,
+          3,
+          13,
+          24,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1764,
+      "op": "core.mixChannels",
+      "idx": 113,
+      "detail": "out mat 0: 121 byte(s) differ (first at byte 5: 0x03 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            0,
+            2,
+            0,
+            0,
+            1,
+            0
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          5,
+          7,
+          13,
+          72,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1769,
+      "op": "core.mixChannels",
+      "idx": 118,
+      "detail": "out mat 0: 32 byte(s) differ (first at byte 4: 0xc7 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            3,
+            1,
+            1,
+            1
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          5,
+          7,
+          0,
+          7,
+          0,
+          0
+        ],
+        [
+          5,
+          7,
+          16,
+          21,
+          0,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1784,
+      "op": "core.mixChannels",
+      "idx": 133,
+      "detail": "out mat 0: 245 byte(s) differ (first at byte 13: 0x02 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            2,
+            0,
+            0,
+            0
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          16,
+          16,
+          8,
+          38,
+          0,
+          0
+        ],
+        [
+          16,
+          16,
+          0,
+          48,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    },
+    {
+      "req_id": 1785,
+      "op": "core.mixChannels",
+      "idx": 134,
+      "detail": "out mat 0: 441 byte(s) differ (first at byte 8: 0x01 vs 0x00)",
+      "params": [
+        [
+          "i64vec",
+          [
+            3,
+            1,
+            -1,
+            1
+          ]
+        ]
+      ],
+      "in_shapes": [
+        [
+          9,
+          13,
+          13,
+          104,
+          0,
+          0
+        ],
+        [
+          9,
+          13,
+          13,
+          120,
+          1,
+          0
+        ]
+      ],
+      "pre_shapes": []
+    }
+  ],
+  "timing_s": {
+    "oracle": 0.1896829605102539,
+    "blood": 0.061086177825927734
+  }
+}

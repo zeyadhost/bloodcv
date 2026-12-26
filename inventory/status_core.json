@@ -1,0 +1,941 @@
+{
+  "core:cv:Mat#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat",
+    "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:Range#0": {
+    "blood_files": [
+      "src/core/types.blood"
+    ],
+    "blood_symbol": "cv.Range",
+    "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:RotatedRect#0": {
+    "blood_files": [
+      "src/core/types.blood"
+    ],
+    "blood_symbol": "cv.RotatedRect",
+    "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:TermCriteria#0": {
+    "blood_files": [
+      "src/core/types.blood"
+    ],
+    "blood_symbol": "cv.TermCriteria",
+    "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:convertScaleAbs#0": {
+    "blood_files": [
+      "src/core/convert.blood"
+    ],
+    "blood_symbol": "cv.convert_scale_abs",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.convertScaleAbs, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.convertScaleAbs --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:copyTo#1": {
+    "blood_files": [
+      "src/core/copy.blood"
+    ],
+    "blood_symbol": "cv.copy_to_mask",
+    "notes": "Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::channels#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.channels",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::clone#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.deep_clone",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::col#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.col",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::colRange#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.col_range",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::colRange#1": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.col_range",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::convertTo#0": {
+    "blood_files": [
+      "src/core/convert.blood"
+    ],
+    "blood_symbol": "cv.convert_to",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.convertTo, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.convertTo --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:cv::Mat::copyTo#0": {
+    "blood_files": [
+      "src/core/copy.blood"
+    ],
+    "blood_symbol": "cv.Mat.copy_to",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::copyTo#1": {
+    "blood_files": [
+      "src/core/copy.blood"
+    ],
+    "blood_symbol": "cv.copy_to_mask",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.copyTo, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.copyTo --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:cv::Mat::create#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.create",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::create#1": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.create",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::create#2": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.create",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::create#3": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.create",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::depth#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.depth",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::elemSize#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.elem_size",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::elemSize1#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.elem_size1",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::empty#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.is_empty",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::eye#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.eye",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::eye#1": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.eye",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::isContinuous#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.is_continuous",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::isSubmatrix#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.is_submatrix",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::ones#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.ones",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::ones#1": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.ones",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::ones#2": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.ones",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::release#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.release",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::row#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.row",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::rowRange#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.row_range",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::rowRange#1": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.row_range",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::setTo#0": {
+    "blood_files": [
+      "src/core/setto.blood"
+    ],
+    "blood_symbol": "cv.Mat.set_to",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity. Note: avoids upstream UB on empty mask with mismatched channels (see TESTING.md).",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.setTo, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.setTo --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:cv::Mat::total#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.total",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::total#1": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.total",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::type#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.type",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::zeros#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.zeros",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::zeros#1": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.zeros",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:cv::Mat::zeros#2": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.Mat.zeros",
+    "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:extractChannel#0": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.extract_channel",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.extractChannel, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.extractChannel --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:flip#0": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.flip",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.flip, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.flip --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:insertChannel#0": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.insert_channel",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.insertChannel, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.insertChannel --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:merge#0": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.merge",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.merge, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.merge --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:mixChannels#2": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.mix_channels",
+    "notes": "cv.mix_channels verified 500/500 cases for single-dst (ndsts=1) slices; multi-dst (ndsts>1) general vector overload not yet covered.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact"
+  },
+  "core:cv:repeat#0": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.repeat",
+    "notes": "Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:repeat#1": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.repeat",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.repeat, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.repeat --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:rotate#0": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.rotate",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.rotate, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.rotate --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:setIdentity#0": {
+    "blood_files": [
+      "src/core/setto.blood"
+    ],
+    "blood_symbol": "cv.Mat.set_identity",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.setIdentity, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.setIdentity --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:split#0": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.split",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.split, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.split --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  },
+  "core:cv:split#1": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.split",
+    "notes": "Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [],
+      "upstream": []
+    }
+  },
+  "core:cv:transpose#0": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.transpose",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.transpose, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.transpose --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+  }
+}

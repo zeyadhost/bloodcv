@@ -103,8 +103,10 @@ pub fn rotate(src: MatView, mut dst: Mat, rotate_mode: i32) fails { Error } {
         dst.create(src.cols, src.rows, src.type())?
         270
     } else {
+        // OpenCV `rotate` default branch creates (rows, cols) and `rotateImpl` default does not
+        // write `dst` (`matrix_transform.cpp:1433-1448`, `1381-1398`): preallocated dst stays unchanged.
         dst.create(src.rows, src.cols, src.type())?
-        0
+        return
     }
     let sb = src.bytes_view()
     let sstep = src.step()
@@ -139,18 +141,19 @@ pub fn repeat(src: MatView, mut dst: Mat, ny: i32, nx: i32) fails { Error } {
     let out_rows = src.rows * ny
     let out_cols = src.cols * nx
     dst.create(out_rows, out_cols, src.type())?
+    if src.is_empty() {
+        return
+    }
     let srb = src.cols.to_u64() * src.elem_size()
     let dm = dst.mut_view()
-    for r in 0..src.rows.to_u64() {
-        let srow = src.row(r)
-        for ry in 0..ny.to_u64() {
-            let dr = r * ny.to_u64() + ry
-            let drow = dm.row_mut(dr)
-            for rx in 0..nx.to_u64() {
-                let db = rx * srb
-                for i in 0..srb {
-                    drow[db + i] = srow[i]
-                }
+    for dr in 0..out_rows.to_u64() {
+        let sr = dr % src.rows.to_u64()
+        let srow = src.row(sr)
+        let drow = dm.row_mut(dr)
+        for rx in 0..nx.to_u64() {
+            let db = rx * srb
+            for i in 0..srb {
+                drow[db + i] = srow[i]
             }
         }
     }

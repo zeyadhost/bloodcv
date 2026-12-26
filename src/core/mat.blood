@@ -384,7 +384,7 @@ pub fn Mat.is_continuous(m: Mat) -> bool {
 pub fn Mat.is_submatrix(m: Mat) -> bool { m.sub }
 
 pub fn Mat.flags(m: Mat) -> i32 {
-    let f = CV_MAT_MAGIC_VAL | m.typ
+    let f = MAT_MAGIC_VAL | m.typ
     if m.is_continuous() { f = f | CV_MAT_CONT_FLAG }
     if m.sub { f = f | CV_SUBMAT_FLAG }
     f
@@ -423,7 +423,7 @@ pub fn MatView.is_continuous(v: MatView) -> bool {
 pub fn MatView.is_submatrix(v: MatView) -> bool { v.sub }
 
 pub fn MatView.flags(v: MatView) -> i32 {
-    let f = CV_MAT_MAGIC_VAL | v.typ
+    let f = MAT_MAGIC_VAL | v.typ
     if v.is_continuous() { f = f | CV_MAT_CONT_FLAG }
     if v.sub { f = f | CV_SUBMAT_FLAG }
     f

@@ -14,3 +14,8 @@ __pycache__/
 /results/
 benchmarks/build/
 oracle/build/
+
+test_results/upstream/*.log
+outINT.png
+outVNG.png
+out.png

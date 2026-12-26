@@ -1,0 +1,117 @@
+namespace cv_runner
+
+priv fn process_frame_body(body: [u8]) -> std.bytes.Bytes {
+    let req_id: u64 = 0u64
+    let status: i32 = 0
+    let out_mats: Vec<cv.Mat> = Vec.new<cv.Mat>()
+    let scalars: Vec<f64> = Vec.new<f64>()
+    let ints: Vec<i64> = Vec.new<i64>()
+
+    try {
+        let c = Cursor { data: body, pos: 0u64 }
+        req_id = c.next_u64()?
+        let op = c.next_str()?
+        let np = c.next_u32()?.to_u64()
+        let params: Vec<Param> = Vec.with_capacity<Param>(np)
+        for _ in 0..np {
+            params.push(decode_param(mut c)?)
+        }
+        let nin = c.next_u32()?.to_u64()
+        let ins: Vec<cv.Mat> = Vec.with_capacity<cv.Mat>(nin)
+        let kinds: Vec<u8> = Vec.with_capacity<u8>(nin)
+        for _ in 0..nin {
+            let dm = decode_mat(mut c)?
+            ins.push(move dm.0)
+            kinds.push(dm.1)
+        }
+        let npre = c.next_u32()?.to_u64()
+        let pre: Vec<cv.Mat> = Vec.with_capacity<cv.Mat>(npre)
+        for _ in 0..npre {
+            let dm = decode_mat(mut c)?
+            pre.push(move dm.0)
+        }
+
+        let out = dispatch_op(op, ins.view_of(), kinds.view_of(), params.view_of(), move pre)?
+        status = out.status
+        out_mats.append_move(move out.mats)
+        scalars.append_move(move out.scalars)
+        ints.append_move(move out.ints)
+    } catch {
+        cv.Error { code, .. } => {
+            status = code
+            out_mats.clear()
+            scalars.clear()
+            ints.clear()
+        }
+    }
+
+    let body_w = std.bytes.Bytes.new()
+    body_w.push_u64_le(req_id)
+    body_w.push_u32_le(status.to_u32())
+    body_w.push_u32_le(0u32)
+    body_w.push_u32_le(out_mats.len().to_u32())
+    for m in out_mats {
+        encode_mat(mut body_w, m)
+    }
+    body_w.push_u32_le(scalars.len().to_u32())
+    for v in scalars {
+        body_w.push_u64_le(v.to_bits())
+    }
+    body_w.push_u32_le(ints.len().to_u32())
+    for v in ints {
+        body_w.push_u64_le(v.to_u64())
+    }
+    body_w
+}
+
+fn read_all_stdin() -> Vec<u8> needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let acc = std.bytes.Bytes.new()
+    let chunk = std.bytes.Bytes.with_capacity(262144u64)
+    loop (n: u64 = 0u64) {
+        let got = std.sys.Stdio.read_in(mut chunk)?
+        if got == 0u64 {
+            break acc.len()
+        }
+        acc.push_bytes(chunk.view_of())
+        chunk.clear()
+        continue(n + got)
+    }
+    std.bytes.Bytes.into_vec(move acc)
+}
+
+pub fn run_loop() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let input = read_all_stdin()?
+    let out = std.bytes.Bytes.with_capacity(input.len() * 2u64 + 1024u64)
+    let pos: u64 = 0u64
+    let total = input.len()
+    while pos < total {
+        if pos + 8u64 > total {
+            break
+        }
+        let magic = std.bytes.load_u32_le(input, pos)
+        let blen = std.bytes.load_u32_le(input, pos + 4u64).to_u64()
+        pos = pos + 8u64
+        if magic != REQ_MAGIC || pos + blen > total {
+            std.sys.Stdio.eprintln("bloodcv runner: bad BCV1 frame header")
+            return 2u8
+        }
+        let body = input[pos..pos + blen]
+        let resp_body = process_frame_body(body)
+        out.push_u32_le(RESP_MAGIC)
+        out.push_u32_le(resp_body.len().to_u32())
+        out.push_bytes(resp_body.view_of())
+        pos = pos + blen
+    }
+    std.sys.Stdio.write_out(out.view_of())?
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            run_loop()?
+        } catch {
+            _ => 1u8
+        }
+    }
+}

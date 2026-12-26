@@ -1,0 +1,121 @@
+{
+  "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+  "seed": 20261226,
+  "cases_per_op": 500,
+  "totals": {
+    "pass": 7000,
+    "fail": 0,
+    "unimplemented_blood": 0,
+    "unsupported_oracle": 0
+  },
+  "implemented_ops_count": 14,
+  "verified_ops_count": 14,
+  "verified_ops": [
+    "core.convertScaleAbs",
+    "core.convertTo",
+    "core.copyTo",
+    "core.extractChannel",
+    "core.flip",
+    "core.insertChannel",
+    "core.merge",
+    "core.mixChannels",
+    "core.repeat",
+    "core.rotate",
+    "core.setIdentity",
+    "core.setTo",
+    "core.split",
+    "core.transpose"
+  ],
+  "failing_ops": [],
+  "by_op": {
+    "core.transpose": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.flip": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.rotate": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.repeat": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.copyTo": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.setTo": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.setIdentity": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.convertTo": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.convertScaleAbs": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.split": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.merge": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.mixChannels": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.extractChannel": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.insertChannel": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    }
+  },
+  "failure_samples": [],
+  "timing_s": {
+    "oracle": 0.45795583724975586,
+    "blood": 0.18592286109924316
+  }
+}

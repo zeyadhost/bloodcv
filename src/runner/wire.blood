@@ -1,0 +1,270 @@
+namespace cv_runner
+
+// Binary differential wire protocol (`docs/TEST_PROTOCOL.md`, BCV1 request / RCV1 response).
+
+pub const REQ_MAGIC: u32 = 0x42435631
+pub const RESP_MAGIC: u32 = 0x52435631
+
+/// Reserved status for an op not yet implemented in BloodCV (never an OpenCV error code, and
+/// never treated as a parity pass by `tools/diff_test.py`).
+pub const STATUS_NOT_IMPLEMENTED_BLOOD: i32 = -9991
+
+pub struct Cursor {
+    data: [u8]
+    pos: u64
+}
+
+pub fn Cursor.next_u8(mut c: Cursor) -> u8 fails { cv.Error } {
+    cv.cv_assert(c.pos < c.data.len(), "truncated u8")?
+    let v = c.data[c.pos]
+    c.pos = c.pos + 1u64
+    v
+}
+
+pub fn Cursor.next_u32(mut c: Cursor) -> u32 fails { cv.Error } {
+    cv.cv_assert(c.pos + 4u64 <= c.data.len(), "truncated u32")?
+    let v = std.bytes.load_u32_le(c.data, c.pos)
+    c.pos = c.pos + 4u64
+    v
+}
+
+pub fn Cursor.next_u64(mut c: Cursor) -> u64 fails { cv.Error } {
+    cv.cv_assert(c.pos + 8u64 <= c.data.len(), "truncated u64")?
+    let v = std.bytes.load_u64_le(c.data, c.pos)
+    c.pos = c.pos + 8u64
+    v
+}
+
+pub fn Cursor.next_i32(mut c: Cursor) -> i32 fails { cv.Error } {
+    let u = c.next_u32()?
+    u.to_i32()
+}
+
+pub fn Cursor.next_i64(mut c: Cursor) -> i64 fails { cv.Error } {
+    let u = c.next_u64()?
+    u.to_i64()
+}
+
+pub fn Cursor.next_f64(mut c: Cursor) -> f64 fails { cv.Error } {
+    let b = c.next_u64()?
+    std.f64.from_bits(b)
+}
+
+priv fn cur_skip(mut c: Cursor, n: u64) fails { cv.Error } {
+    cv.cv_assert(c.pos + n <= c.data.len() && c.pos + n >= c.pos, "truncated byte block")?
+    c.pos = c.pos + n
+}
+
+pub fn cur_slice(c: Cursor, start: u64, n: u64) -> [u8] from { c } fails { cv.Error } {
+    cv.cv_assert(start + n <= c.data.len(), "slice out of range")?
+    c.data[start..start + n]
+}
+
+pub fn Cursor.next_str(mut c: Cursor) -> str fails { cv.Error } {
+    let n = c.next_u32()?.to_u64()
+    let sstart = c.pos
+    cur_skip(mut c, n)?
+    let s = cur_slice(c, sstart, n)?
+    std.text.from_utf8_slice(s) ?? ""
+}
+
+pub enum Param {
+    F(f64),
+    I(i64),
+    Txt(str),
+    Sc(cv.Scalar),
+    Iv(Vec<i64>),
+    Dv(Vec<f64>),
+}
+
+pub fn decode_param(mut c: Cursor) -> Param fails { cv.Error } {
+    let k = c.next_u8()?
+    if k == 0u8 {
+        Param.F(c.next_f64()?)
+    } else if k == 1u8 {
+        Param.I(c.next_i64()?)
+    } else if k == 2u8 {
+        Param.Txt(c.next_str()?)
+    } else if k == 3u8 {
+        let v0 = c.next_f64()?
+        let v1 = c.next_f64()?
+        let v2 = c.next_f64()?
+        let v3 = c.next_f64()?
+        Param.Sc(cv.scalar4(v0, v1, v2, v3))
+    } else if k == 4u8 {
+        let n = c.next_u32()?.to_u64()
+        let v: Vec<i64> = Vec.with_capacity<i64>(n)
+        for _ in 0..n {
+            v.push(c.next_i64()?)
+        }
+        Param.Iv(move v)
+    } else if k == 5u8 {
+        let n = c.next_u32()?.to_u64()
+        let v: Vec<f64> = Vec.with_capacity<f64>(n)
+        for _ in 0..n {
+            v.push(c.next_f64()?)
+        }
+        Param.Dv(move v)
+    } else {
+        cv.fail_code(cv.ERR_STS_PARSE_ERROR, "unknown BCV1 param kind")?
+        Param.F(0.0)
+    }
+}
+
+pub fn p_i64(ps: [Param], i: u64, def: i64) -> i64 {
+    if i >= ps.len() { return def }
+    match ps[i] {
+        .I(v) => v,
+        .F(v) => v.to_i64(),
+        _ => def,
+    }
+}
+
+pub fn p_f64(ps: [Param], i: u64, def: f64) -> f64 {
+    if i >= ps.len() { return def }
+    match ps[i] {
+        .F(v) => v,
+        .I(v) => v.to_f64(),
+        .Sc(s) => s.v0,
+        _ => def,
+    }
+}
+
+pub fn p_scalar(ps: [Param], i: u64, def: cv.Scalar) -> cv.Scalar {
+    if i >= ps.len() { return def }
+    match ps[i] {
+        .Sc(v) => v,
+        .F(v) => cv.scalar_all(v),
+        .I(v) => cv.scalar_all(v.to_f64()),
+        _ => def,
+    }
+}
+
+pub fn p_i64vec(ps: [Param], i: u64) -> Vec<i64> {
+    if i >= ps.len() { return Vec.new<i64>() }
+    match ps[i] {
+        .Iv(v) => v.clone(),
+        .I(v) => {
+            let r: Vec<i64> = [v]
+            r
+        },
+        _ => Vec.new<i64>(),
+    }
+}
+
+pub fn in_view(ins: [cv.Mat], idx: u64) -> cv.MatView from { ins } {
+    if idx < ins.len() { ins[idx].view_of() } else { cv.MatView.empty() }
+}
+
+pub fn ia_view(ins: [cv.Mat], kinds: [u8], idx: u64) -> cv.MatView from { ins } {
+    if idx < ins.len() && idx < kinds.len() && kinds[idx] == 0u8 {
+        ins[idx].view_of()
+    } else {
+        cv.MatView.empty()
+    }
+}
+
+/// Decodes one input matrix record, mirroring `oracle/protocol.cpp` `decode_mat` (`kind == 1 ||
+/// ndims == 0 || typ < 0` gives empty `Mat`; `steps[0] == 0` gives contiguous row stride).
+pub fn decode_mat(mut c: Cursor) -> (cv.Mat, u8) fails { cv.Error } {
+    let kind = c.next_u8()?
+    let ndims_u = c.next_u32()?
+    let typ = c.next_i32()?
+    if ndims_u > 32u32 {
+        cv.fail_code(cv.ERR_STS_BAD_SIZE, "unsupported ndims")?
+    }
+    let ndims = ndims_u.to_u64()
+    let sizes: Vec<i32> = Vec.with_capacity<i32>(ndims)
+    for _ in 0..ndims {
+        sizes.push(c.next_i32()?)
+    }
+    let steps: Vec<u64> = Vec.with_capacity<u64>(ndims)
+    for _ in 0..ndims {
+        steps.push(c.next_u64()?)
+    }
+    let data_len = c.next_u64()?
+    let dstart = c.pos
+    cur_skip(mut c, data_len)?
+    let roi_parent = c.next_u8()?
+    let _ = roi_parent
+    let data = cur_slice(c, dstart, data_len)?
+
+    if kind == 1u8 || ndims == 0u64 || typ < 0 {
+        return (cv.Mat.empty(), kind)
+    }
+    if ndims >= 3u64 {
+        let s64: Vec<i64> = []
+        for s in sizes {
+            s64.push(s.to_i64())
+        }
+        let m = cv.Mat.empty()
+        m.create_nd(s64, typ)?
+        let total_bytes = m.total() * m.elem_size()
+        if data.len() >= total_bytes {
+            let buf = m.buf_mut()
+            for i in 0..total_bytes {
+                buf[i] = data[i]
+            }
+        }
+        return (m, kind)
+    }
+
+    let rows = if ndims >= 1u64 { sizes[0] } else { 0 }
+    let cols = if ndims >= 2u64 { sizes[1] } else { 1 }
+    let esz = cv.elem_size(typ)
+    let rb = cols.to_u64() * esz
+    let step0 = if steps.len() > 0u64 && steps[0] != 0u64 { steps[0] } else { rb }
+    if rows < 0 || cols < 0 {
+        cv.cv_assert(false, "negative matrix dimension")?
+    }
+    if rows == 0 || cols == 0 {
+        let m = cv.Mat.empty()
+        m.create(rows, cols, typ)?
+        return (m, kind)
+    }
+    let m = cv.Mat.from_strided_slice(rows, cols, typ, step0, data)?
+    (m, kind)
+}
+
+/// Encodes one output matrix in response format (`encode_mat` in `oracle/protocol.cpp`).
+pub fn encode_mat(mut w: std.bytes.Bytes, m: cv.Mat) {
+    let ndims: u64 = if m.dims() > 0 { m.dims().to_u64() } else { 0u64 }
+    w.push_u32_le(ndims.to_u32())
+    w.push_u32_le(m.type().to_u32())
+    let esz = m.elem_size()
+    for i in 0..ndims {
+        let s = m.nd_size(i) ?? 0
+        w.push_u32_le(s.to_i32().to_u32())
+    }
+    if ndims == 2u64 || ndims == 1u64 {
+        w.push_u64_le(m.step())
+        w.push_u64_le(esz)
+    } else if ndims > 2u64 {
+        for i in 0..ndims {
+            let st: u64 = esz
+            for j in (i + 1u64)..ndims {
+                let sj = m.nd_size(j) ?? 1
+                st = st * sj.to_u64()
+            }
+            w.push_u64_le(st)
+        }
+    }
+
+    let ok = ndims >= 1u64 && !m.is_empty()
+    let data_len: u64 = if ok { m.total() * esz } else { 0u64 }
+    w.push_u64_le(data_len)
+    if data_len == 0u64 {
+        return
+    }
+    if m.is_continuous() || m.dims() > 2 {
+        let bv = m.buf_view()
+        if bv.len() >= data_len {
+            w.push_bytes(bv[0u64..data_len])
+        }
+    } else {
+        let v = m.view_of()
+        for r in 0..m.rows.to_u64() {
+            w.push_bytes(v.row(r))
+        }
+    }
+}

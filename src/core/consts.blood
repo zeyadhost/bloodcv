@@ -17,10 +17,12 @@ pub const CV_MAX_DIM: i32 = 32
 pub const CV_MAT_DEPTH_MASK: i32 = 7
 pub const CV_MAT_CN_MASK: i32 = 4088
 pub const CV_MAT_TYPE_MASK: i32 = 4095
-pub const CV_MAT_MAGIC_VAL: i32 = 0x42ff0000
+pub const CV_MAT_MAGIC_VAL: i32 = 0x42420000
+pub const MAT_MAGIC_VAL: i32 = 0x42ff0000
 pub const CV_MAT_CONT_FLAG: i32 = 16384
 pub const CV_SUBMAT_FLAG: i32 = 32768
-pub const CV_AUTO_STEP: u64 = 0
+pub const CV_AUTO_STEP: i32 = 0x7fffffff
+pub const MAT_AUTO_STEP: u64 = 0u64
 
 // Common channel-specific type codes (`CV_MAKETYPE(depth, cn)`).
 pub const CV_8UC1: i32 = 0

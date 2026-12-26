@@ -1,0 +1,2054 @@
+{
+  "core:cv:BORDER_CONSTANT#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.BORDER_CONSTANT",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 0 equals pinned OpenCV 4.14.0 constant (BORDER_CONSTANT = 0) verified by tools/verify_constants.py"
+  },
+  "core:cv:BORDER_DEFAULT#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.BORDER_DEFAULT",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (BORDER_DEFAULT = 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:BORDER_ISOLATED#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.BORDER_ISOLATED",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 16 equals pinned OpenCV 4.14.0 constant (BORDER_ISOLATED = 16) verified by tools/verify_constants.py"
+  },
+  "core:cv:BORDER_REFLECT#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.BORDER_REFLECT",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (BORDER_REFLECT = 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:BORDER_REFLECT101#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.BORDER_REFLECT101",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (BORDER_REFLECT101 = 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:BORDER_REFLECT_101#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.BORDER_REFLECT_101",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (BORDER_REFLECT_101 = 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:BORDER_REPLICATE#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.BORDER_REPLICATE",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (BORDER_REPLICATE = 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:BORDER_TRANSPARENT#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.BORDER_TRANSPARENT",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 5 equals pinned OpenCV 4.14.0 constant (BORDER_TRANSPARENT = 5) verified by tools/verify_constants.py"
+  },
+  "core:cv:BORDER_WRAP#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.BORDER_WRAP",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 3 equals pinned OpenCV 4.14.0 constant (BORDER_WRAP = 3) verified by tools/verify_constants.py"
+  },
+  "core:cv:CMP_EQ#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CMP_EQ",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 0 equals pinned OpenCV 4.14.0 constant (CMP_EQ = 0) verified by tools/verify_constants.py"
+  },
+  "core:cv:CMP_GE#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CMP_GE",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (CMP_GE = 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:CMP_GT#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CMP_GT",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (CMP_GT = 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:CMP_LE#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CMP_LE",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (CMP_LE = 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:CMP_LT#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CMP_LT",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 3 equals pinned OpenCV 4.14.0 constant (CMP_LT = 3) verified by tools/verify_constants.py"
+  },
+  "core:cv:CMP_NE#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CMP_NE",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 5 equals pinned OpenCV 4.14.0 constant (CMP_NE = 5) verified by tools/verify_constants.py"
+  },
+  "core:cv:COVAR_COLS#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.COVAR_COLS",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 16 equals pinned OpenCV 4.14.0 constant (COVAR_COLS = 16) verified by tools/verify_constants.py"
+  },
+  "core:cv:COVAR_NORMAL#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.COVAR_NORMAL",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (COVAR_NORMAL = 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:COVAR_ROWS#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.COVAR_ROWS",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 8 equals pinned OpenCV 4.14.0 constant (COVAR_ROWS = 8) verified by tools/verify_constants.py"
+  },
+  "core:cv:COVAR_SCALE#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.COVAR_SCALE",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (COVAR_SCALE = 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:COVAR_SCRAMBLED#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.COVAR_SCRAMBLED",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 0 equals pinned OpenCV 4.14.0 constant (COVAR_SCRAMBLED = 0) verified by tools/verify_constants.py"
+  },
+  "core:cv:COVAR_USE_AVG#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.COVAR_USE_AVG",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (COVAR_USE_AVG = 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16F#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16F",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 7 equals pinned OpenCV 4.14.0 constant (#define CV_16F 7) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16FC1#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16FC1",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 7 equals pinned OpenCV 4.14.0 constant (#define CV_16FC1 7) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16FC2#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16FC2",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 15 equals pinned OpenCV 4.14.0 constant (#define CV_16FC2 15) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16FC3#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16FC3",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 23 equals pinned OpenCV 4.14.0 constant (#define CV_16FC3 23) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16FC4#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16FC4",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 31 equals pinned OpenCV 4.14.0 constant (#define CV_16FC4 31) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16S#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16S",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 3 equals pinned OpenCV 4.14.0 constant (#define CV_16S 3) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16SC1#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16SC1",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 3 equals pinned OpenCV 4.14.0 constant (#define CV_16SC1 3) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16SC2#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16SC2",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 11 equals pinned OpenCV 4.14.0 constant (#define CV_16SC2 11) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16SC3#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16SC3",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 19 equals pinned OpenCV 4.14.0 constant (#define CV_16SC3 19) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16SC4#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16SC4",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 27 equals pinned OpenCV 4.14.0 constant (#define CV_16SC4 27) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16U#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16U",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (#define CV_16U 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16UC1#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16UC1",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (#define CV_16UC1 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16UC2#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16UC2",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 10 equals pinned OpenCV 4.14.0 constant (#define CV_16UC2 10) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16UC3#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16UC3",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 18 equals pinned OpenCV 4.14.0 constant (#define CV_16UC3 18) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_16UC4#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_16UC4",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 26 equals pinned OpenCV 4.14.0 constant (#define CV_16UC4 26) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_32F#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_32F",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 5 equals pinned OpenCV 4.14.0 constant (#define CV_32F 5) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_32FC1#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_32FC1",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 5 equals pinned OpenCV 4.14.0 constant (#define CV_32FC1 5) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_32FC2#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_32FC2",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 13 equals pinned OpenCV 4.14.0 constant (#define CV_32FC2 13) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_32FC3#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_32FC3",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 21 equals pinned OpenCV 4.14.0 constant (#define CV_32FC3 21) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_32FC4#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_32FC4",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 29 equals pinned OpenCV 4.14.0 constant (#define CV_32FC4 29) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_32S#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_32S",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (#define CV_32S 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_32SC1#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_32SC1",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (#define CV_32SC1 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_32SC2#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_32SC2",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 12 equals pinned OpenCV 4.14.0 constant (#define CV_32SC2 12) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_32SC3#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_32SC3",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 20 equals pinned OpenCV 4.14.0 constant (#define CV_32SC3 20) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_32SC4#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_32SC4",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 28 equals pinned OpenCV 4.14.0 constant (#define CV_32SC4 28) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_64F#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_64F",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 6 equals pinned OpenCV 4.14.0 constant (#define CV_64F 6) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_64FC1#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_64FC1",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 6 equals pinned OpenCV 4.14.0 constant (#define CV_64FC1 6) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_64FC2#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_64FC2",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 14 equals pinned OpenCV 4.14.0 constant (#define CV_64FC2 14) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_64FC3#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_64FC3",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 22 equals pinned OpenCV 4.14.0 constant (#define CV_64FC3 22) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_64FC4#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_64FC4",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 30 equals pinned OpenCV 4.14.0 constant (#define CV_64FC4 30) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_8S#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_8S",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (#define CV_8S 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_8SC1#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_8SC1",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (#define CV_8SC1 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_8SC2#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_8SC2",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 9 equals pinned OpenCV 4.14.0 constant (#define CV_8SC2 9) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_8SC3#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_8SC3",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 17 equals pinned OpenCV 4.14.0 constant (#define CV_8SC3 17) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_8SC4#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_8SC4",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 25 equals pinned OpenCV 4.14.0 constant (#define CV_8SC4 25) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_8U#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_8U",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 0 equals pinned OpenCV 4.14.0 constant (#define CV_8U 0) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_8UC1#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_8UC1",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 0 equals pinned OpenCV 4.14.0 constant (#define CV_8UC1 0) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_8UC2#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_8UC2",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 8 equals pinned OpenCV 4.14.0 constant (#define CV_8UC2 8) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_8UC3#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_8UC3",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 16 equals pinned OpenCV 4.14.0 constant (#define CV_8UC3 16) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_8UC4#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_8UC4",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 24 equals pinned OpenCV 4.14.0 constant (#define CV_8UC4 24) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_AUTO_STEP#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_AUTO_STEP",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2147483647 equals pinned OpenCV 4.14.0 constant (#define CV_AUTO_STEP 2147483647) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_CN_MAX#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_CN_MAX",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 512 equals pinned OpenCV 4.14.0 constant (#define CV_CN_MAX 512) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_CN_SHIFT#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_CN_SHIFT",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 3 equals pinned OpenCV 4.14.0 constant (#define CV_CN_SHIFT 3) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_DEPTH_MAX#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_DEPTH_MAX",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 8 equals pinned OpenCV 4.14.0 constant (#define CV_DEPTH_MAX 8) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_MAT_CN_MASK#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_MAT_CN_MASK",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4088 equals pinned OpenCV 4.14.0 constant (#define CV_MAT_CN_MASK 4088) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_MAT_CONT_FLAG#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_MAT_CONT_FLAG",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 16384 equals pinned OpenCV 4.14.0 constant (#define CV_MAT_CONT_FLAG 16384) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_MAT_DEPTH_MASK#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_MAT_DEPTH_MASK",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 7 equals pinned OpenCV 4.14.0 constant (#define CV_MAT_DEPTH_MASK 7) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_MAT_MAGIC_VAL#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_MAT_MAGIC_VAL",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1111621632 equals pinned OpenCV 4.14.0 constant (#define CV_MAT_MAGIC_VAL 1111621632) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_MAT_TYPE_MASK#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_MAT_TYPE_MASK",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4095 equals pinned OpenCV 4.14.0 constant (#define CV_MAT_TYPE_MASK 4095) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_MAX_DIM#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_MAX_DIM",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 32 equals pinned OpenCV 4.14.0 constant (#define CV_MAX_DIM 32) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_SUBMAT_FLAG#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_SUBMAT_FLAG",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 32768 equals pinned OpenCV 4.14.0 constant (#define CV_SUBMAT_FLAG 32768) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_TERMCRIT_EPS#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_TERMCRIT_EPS",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (#define CV_TERMCRIT_EPS 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_TERMCRIT_ITER#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_TERMCRIT_ITER",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (#define CV_TERMCRIT_ITER 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:CV_TERMCRIT_NUMBER#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.CV_TERMCRIT_NUMBER",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (#define CV_TERMCRIT_NUMBER 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:DECOMP_CHOLESKY#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DECOMP_CHOLESKY",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 3 equals pinned OpenCV 4.14.0 constant (DECOMP_CHOLESKY = 3) verified by tools/verify_constants.py"
+  },
+  "core:cv:DECOMP_EIG#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DECOMP_EIG",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (DECOMP_EIG = 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:DECOMP_LU#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DECOMP_LU",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 0 equals pinned OpenCV 4.14.0 constant (DECOMP_LU = 0) verified by tools/verify_constants.py"
+  },
+  "core:cv:DECOMP_NORMAL#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DECOMP_NORMAL",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 16 equals pinned OpenCV 4.14.0 constant (DECOMP_NORMAL = 16) verified by tools/verify_constants.py"
+  },
+  "core:cv:DECOMP_QR#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DECOMP_QR",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (DECOMP_QR = 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:DECOMP_SVD#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DECOMP_SVD",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (DECOMP_SVD = 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:DFT_COMPLEX_INPUT#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DFT_COMPLEX_INPUT",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 64 equals pinned OpenCV 4.14.0 constant (DFT_COMPLEX_INPUT = 64) verified by tools/verify_constants.py"
+  },
+  "core:cv:DFT_COMPLEX_OUTPUT#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DFT_COMPLEX_OUTPUT",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 16 equals pinned OpenCV 4.14.0 constant (DFT_COMPLEX_OUTPUT = 16) verified by tools/verify_constants.py"
+  },
+  "core:cv:DFT_INVERSE#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DFT_INVERSE",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (DFT_INVERSE = 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:DFT_REAL_OUTPUT#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DFT_REAL_OUTPUT",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 32 equals pinned OpenCV 4.14.0 constant (DFT_REAL_OUTPUT = 32) verified by tools/verify_constants.py"
+  },
+  "core:cv:DFT_ROWS#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DFT_ROWS",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (DFT_ROWS = 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:DFT_SCALE#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.DFT_SCALE",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (DFT_SCALE = 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:GEMM_1_T#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.GEMM_1_T",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (GEMM_1_T = 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:GEMM_2_T#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.GEMM_2_T",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (GEMM_2_T = 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:GEMM_3_T#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.GEMM_3_T",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (GEMM_3_T = 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:KMEANS_PP_CENTERS#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.KMEANS_PP_CENTERS",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (KMEANS_PP_CENTERS = 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:KMEANS_RANDOM_CENTERS#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.KMEANS_RANDOM_CENTERS",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 0 equals pinned OpenCV 4.14.0 constant (KMEANS_RANDOM_CENTERS = 0) verified by tools/verify_constants.py"
+  },
+  "core:cv:KMEANS_USE_INITIAL_LABELS#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.KMEANS_USE_INITIAL_LABELS",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (KMEANS_USE_INITIAL_LABELS = 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:NORM_HAMMING#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.NORM_HAMMING",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 6 equals pinned OpenCV 4.14.0 constant (NORM_HAMMING = 6) verified by tools/verify_constants.py"
+  },
+  "core:cv:NORM_HAMMING2#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.NORM_HAMMING2",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 7 equals pinned OpenCV 4.14.0 constant (NORM_HAMMING2 = 7) verified by tools/verify_constants.py"
+  },
+  "core:cv:NORM_INF#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.NORM_INF",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (NORM_INF = 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:NORM_L1#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.NORM_L1",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (NORM_L1 = 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:NORM_L2#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.NORM_L2",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (NORM_L2 = 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:NORM_L2SQR#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.NORM_L2SQR",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 5 equals pinned OpenCV 4.14.0 constant (NORM_L2SQR = 5) verified by tools/verify_constants.py"
+  },
+  "core:cv:NORM_MINMAX#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.NORM_MINMAX",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 32 equals pinned OpenCV 4.14.0 constant (NORM_MINMAX = 32) verified by tools/verify_constants.py"
+  },
+  "core:cv:NORM_RELATIVE#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.NORM_RELATIVE",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 8 equals pinned OpenCV 4.14.0 constant (NORM_RELATIVE = 8) verified by tools/verify_constants.py"
+  },
+  "core:cv:NORM_TYPE_MASK#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.NORM_TYPE_MASK",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 7 equals pinned OpenCV 4.14.0 constant (NORM_TYPE_MASK = 7) verified by tools/verify_constants.py"
+  },
+  "core:cv:REDUCE_AVG#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.REDUCE_AVG",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (REDUCE_AVG = 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:REDUCE_MAX#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.REDUCE_MAX",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (REDUCE_MAX = 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:REDUCE_MIN#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.REDUCE_MIN",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 3 equals pinned OpenCV 4.14.0 constant (REDUCE_MIN = 3) verified by tools/verify_constants.py"
+  },
+  "core:cv:REDUCE_SUM#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.REDUCE_SUM",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 0 equals pinned OpenCV 4.14.0 constant (REDUCE_SUM = 0) verified by tools/verify_constants.py"
+  },
+  "core:cv:REDUCE_SUM2#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.REDUCE_SUM2",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 4 equals pinned OpenCV 4.14.0 constant (REDUCE_SUM2 = 4) verified by tools/verify_constants.py"
+  },
+  "core:cv:ROTATE_180#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.ROTATE_180",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (ROTATE_180 = 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:ROTATE_90_CLOCKWISE#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.ROTATE_90_CLOCKWISE",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 0 equals pinned OpenCV 4.14.0 constant (ROTATE_90_CLOCKWISE = 0) verified by tools/verify_constants.py"
+  },
+  "core:cv:ROTATE_90_COUNTERCLOCKWISE#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.ROTATE_90_COUNTERCLOCKWISE",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 2 equals pinned OpenCV 4.14.0 constant (ROTATE_90_COUNTERCLOCKWISE = 2) verified by tools/verify_constants.py"
+  },
+  "core:cv:SORT_ASCENDING#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.SORT_ASCENDING",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 0 equals pinned OpenCV 4.14.0 constant (SORT_ASCENDING = 0) verified by tools/verify_constants.py"
+  },
+  "core:cv:SORT_DESCENDING#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.SORT_DESCENDING",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 16 equals pinned OpenCV 4.14.0 constant (SORT_DESCENDING = 16) verified by tools/verify_constants.py"
+  },
+  "core:cv:SORT_EVERY_COLUMN#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.SORT_EVERY_COLUMN",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 1 equals pinned OpenCV 4.14.0 constant (SORT_EVERY_COLUMN = 1) verified by tools/verify_constants.py"
+  },
+  "core:cv:SORT_EVERY_ROW#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.SORT_EVERY_ROW",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Exact value 0 equals pinned OpenCV 4.14.0 constant (SORT_EVERY_ROW = 0) verified by tools/verify_constants.py"
+  }
+}

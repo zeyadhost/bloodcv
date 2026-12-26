@@ -1,0 +1,103 @@
+namespace cv_runner
+
+pub struct OpOut {
+    status: i32
+    mats: Vec<cv.Mat>
+    scalars: Vec<f64>
+    ints: Vec<i64>
+}
+
+priv fn ensure_pre_slots(mut pre: Vec<cv.Mat>, n: u64) {
+    loop (i: u64 = pre.len()) {
+        if i >= n {
+            break
+        }
+        pre.push(cv.Mat.empty())
+        continue(i + 1u64)
+    }
+}
+
+fn scalar_to_f64_list(s: cv.Scalar) -> Vec<f64> {
+    let r: Vec<f64> = [s.v0, s.v1, s.v2, s.v3]
+    r
+}
+
+/// Dispatches `op` to native BloodCV `cv.*` functions. Mirrors `oracle/` handlers' input and
+/// output slot conventions. Unimplemented ops return `status = STATUS_NOT_IMPLEMENTED_BLOOD`.
+pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pre: Vec<cv.Mat>) -> OpOut fails { cv.Error } {
+    let out = OpOut { status: 0, mats: move pre, scalars: Vec.new<f64>(), ints: Vec.new<i64>() }
+
+    if op == "core.transpose" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.transpose(ia_view(ins, kinds, 0u64), mut out.mats[0])?
+    } else if op == "core.flip" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.flip(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32())?
+    } else if op == "core.rotate" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.rotate(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32())?
+    } else if op == "core.repeat" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.repeat(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 1).to_i32(), p_i64(params, 1u64, 1).to_i32())?
+    } else if op == "core.copyTo" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.copy_to_mask(ia_view(ins, kinds, 0u64), mut out.mats[0], ia_view(ins, kinds, 1u64))?
+    } else if op == "core.setTo" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        if out.mats[0].is_empty() && ins.len() > 0u64 && !ins[0].is_empty() {
+            let cl = ins[0].deep_clone()?
+            out.mats[0] = move cl
+        }
+        out.mats[0].set_to(p_scalar(params, 0u64, cv.scalar_zero()), ia_view(ins, kinds, 1u64))?
+    } else if op == "core.setIdentity" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        if out.mats[0].is_empty() && ins.len() > 0u64 && !ins[0].is_empty() {
+            let cl = ins[0].deep_clone()?
+            out.mats[0] = move cl
+        }
+        out.mats[0].set_identity(p_scalar(params, 0u64, cv.scalar_all(1.0)))?
+    } else if op == "core.convertTo" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.convert_to(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, -1).to_i32(), p_f64(params, 1u64, 1.0), p_f64(params, 2u64, 0.0))?
+    } else if op == "core.convertScaleAbs" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.convert_scale_abs(ia_view(ins, kinds, 0u64), mut out.mats[0], p_f64(params, 0u64, 1.0), p_f64(params, 1u64, 0.0))?
+    } else if op == "core.split" {
+        let parts = cv.split(ia_view(ins, kinds, 0u64))?
+        out.mats = move parts
+    } else if op == "core.merge" {
+        let views: Vec<cv.MatView> = []
+        for i in 0..ins.len() {
+            views.push(ins[i].view_of())
+        }
+        let m = cv.Mat.empty()
+        cv.merge(views.view_of(), mut m)?
+        let one: Vec<cv.Mat> = [m]
+        out.mats = move one
+    } else if op == "core.mixChannels" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        let ft = p_i64vec(params, 0u64)
+        let pairs = (ft.len() / 2u64).to_i32()
+        if out.mats[0].is_empty() && ins.len() > 0u64 && pairs > 0 {
+            out.mats[0].create(ins[0].rows, ins[0].cols, cv.make_type(ins[0].depth(), pairs))?
+        }
+        let srcs: Vec<cv.MatView> = []
+        for i in 0..ins.len() {
+            srcs.push(ins[i].view_of())
+        }
+        cv.mix_channels(srcs.view_of(), mut out.mats[0], ft.view_of())?
+    } else if op == "core.extractChannel" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.extract_channel(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32())?
+    } else if op == "core.insertChannel" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        if out.mats[0].is_empty() && ins.len() > 1u64 {
+            let cl = ins[1].deep_clone()?
+            out.mats[0] = move cl
+        }
+        cv.insert_channel(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32())?
+    } else {
+        out.status = STATUS_NOT_IMPLEMENTED_BLOOD
+    }
+    out
+}
