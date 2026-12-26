@@ -680,3 +680,20 @@ pub fn Mat.buf_mut(mut m: Mat) -> [u8] from { m } {
     let n = m.buf.len()
     m.buf.slice_mut(0u64, n)
 }
+
+/// Mutable logical row slice (`cols * elem_size` bytes) of owned `Mat` (`mut m: Mat`).
+pub fn Mat.row_mut(mut m: Mat, r: u64) -> [u8] from { m } {
+    let step = m.row_step
+    let w = m.cols.to_u64() * elem_size(m.typ)
+    m.buf.slice_mut(r * step, r * step + w)
+}
+
+/// Generic single-channel saturating store into an owned `Mat` at `(r, c)` channel `ch`.
+pub fn Mat.set_val(mut m: Mat, r: u64, c: u64, ch: u64, val: f64) {
+    let t = m.typ
+    let off = r * m.row_step + (c * type_channels(t).to_u64() + ch) * elem_size1(t)
+    let d = type_depth(t)
+    let esz1 = elem_size1(t)
+    let s = m.buf.slice_mut(off, off + esz1)
+    store_num_at(mut s, 0u64, d, val)
+}

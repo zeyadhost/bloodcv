@@ -1,0 +1,339 @@
+namespace cv
+
+// Layout and channel ops: transpose, flip, rotate, repeat, split, merge, extractChannel,
+// insertChannel, mixChannels (single destination `dst`). Sources:
+// `matrix_transform.cpp:501/1079/1401`, `copy.cpp:851`, `split.dispatch.cpp:215`,
+// `merge.dispatch.cpp:116`, `channels.cpp:95/421/449`.
+
+/// `cv::transpose(src, dst)` — requires `elemSize <= 32` (`-215` assert). Empty `src` releases `dst`.
+pub fn transpose(src: MatView, mut dst: Mat) fails { Error } {
+    cv_assert(src.elem_size() <= 32u64, "transpose requires elemSize <= 32")?
+    if src.is_empty() {
+        dst.release()
+        return
+    }
+    let rows = src.rows.to_u64()
+    let cols = src.cols.to_u64()
+    let esz = src.elem_size()
+    dst.create(src.cols, src.rows, src.type())?
+    let sstep = src.step()
+    let sb = src.bytes_view()
+    let dm = dst.mut_view()
+    for c in 0..cols {
+        let d_row = dm.row_mut(c)
+        for r in 0..rows {
+            let s_off = r * sstep + c * esz
+            let d_off = r * esz
+            for b in 0..esz {
+                d_row[d_off + b] = sb[s_off + b]
+            }
+        }
+    }
+}
+
+/// `cv::flip(src, dst, flipMode)` (`flipMode > 0` horizontal, `0` vertical, `< 0` both).
+/// Matches OpenCV's `width == 1` / `height == 1` special-case rewrites and `copyTo` fallback.
+pub fn flip(src: MatView, mut dst: Mat, flip_mode: i32) fails { Error } {
+    cv_assert(src.dims() <= 2, "flip expects dims <= 2")?
+    let fm: i32 = if flip_mode < 0 {
+        let f0: i32 = if src.cols == 1 { 0 } else { flip_mode }
+        if src.rows == 1 { 1 } else { f0 }
+    } else {
+        flip_mode
+    }
+    if (src.cols == 1 && fm > 0) || (src.rows == 1 && fm == 0) {
+        copy_to(src, mut dst)?
+        return
+    }
+    dst.create(src.rows, src.cols, src.type())?
+    let esz = src.elem_size()
+    let rows = src.rows.to_u64()
+    let cols = src.cols.to_u64()
+    let dm = dst.mut_view()
+    for r in 0..rows {
+        let drow = dm.row_mut(r)
+        if fm > 0 {
+            let srow = src.row(r)
+            for c in 0..cols {
+                let so = (cols - 1u64 - c) * esz
+                let doff = c * esz
+                for b in 0..esz {
+                    drow[doff + b] = srow[so + b]
+                }
+            }
+        } else if fm == 0 {
+            let sr = rows - 1u64 - r
+            let srow = src.row(sr)
+            for i in 0..(cols * esz) {
+                drow[i] = srow[i]
+            }
+        } else {
+            let sr = rows - 1u64 - r
+            let srow = src.row(sr)
+            for c in 0..cols {
+                let so = (cols - 1u64 - c) * esz
+                let doff = c * esz
+                for b in 0..esz {
+                    drow[doff + b] = srow[so + b]
+                }
+            }
+        }
+    }
+}
+
+/// `cv::rotate(src, dst, rotateMode)` — `ROTATE_90_CLOCKWISE` (0), `ROTATE_180` (1),
+/// `ROTATE_90_COUNTERCLOCKWISE` (2); any other value falls through to an identity copy with
+/// unswapped size (`matrix_transform.cpp:1433`). Empty `src` releases `dst`.
+pub fn rotate(src: MatView, mut dst: Mat, rotate_mode: i32) fails { Error } {
+    cv_assert(src.dims() <= 2, "rotate expects dims <= 2")?
+    if src.is_empty() {
+        dst.release()
+        return
+    }
+    let rows = src.rows.to_u64()
+    let cols = src.cols.to_u64()
+    let esz = src.elem_size()
+    let angle: i32 = if rotate_mode == ROTATE_90_CLOCKWISE {
+        dst.create(src.cols, src.rows, src.type())?
+        90
+    } else if rotate_mode == ROTATE_180 {
+        dst.create(src.rows, src.cols, src.type())?
+        180
+    } else if rotate_mode == ROTATE_90_COUNTERCLOCKWISE {
+        dst.create(src.cols, src.rows, src.type())?
+        270
+    } else {
+        dst.create(src.rows, src.cols, src.type())?
+        0
+    }
+    let sb = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    let drows = dm.rows.to_u64()
+    let dcols = dm.cols.to_u64()
+    for dr in 0..drows {
+        let drow = dm.row_mut(dr)
+        for dc in 0..dcols {
+            let (sr, sc) = if angle == 90 {
+                (rows - 1u64 - dc, dr)
+            } else if angle == 180 {
+                (rows - 1u64 - dr, cols - 1u64 - dc)
+            } else if angle == 270 {
+                (dc, cols - 1u64 - dr)
+            } else {
+                (dr, dc)
+            }
+            let soff = sr * sstep + sc * esz
+            let doff = dc * esz
+            for b in 0..esz {
+                drow[doff + b] = sb[soff + b]
+            }
+        }
+    }
+}
+
+/// `cv::repeat(src, ny, nx, dst)` — asserts `ny > 0 && nx > 0` (`-215`).
+pub fn repeat(src: MatView, mut dst: Mat, ny: i32, nx: i32) fails { Error } {
+    cv_assert(ny > 0 && nx > 0, "repeat counts ny and nx must be positive")?
+    cv_assert(src.rows >= 0 && src.cols >= 0, "invalid src size")?
+    let out_rows = src.rows * ny
+    let out_cols = src.cols * nx
+    dst.create(out_rows, out_cols, src.type())?
+    let srb = src.cols.to_u64() * src.elem_size()
+    let dm = dst.mut_view()
+    for r in 0..src.rows.to_u64() {
+        let srow = src.row(r)
+        for ry in 0..ny.to_u64() {
+            let dr = r * ny.to_u64() + ry
+            let drow = dm.row_mut(dr)
+            for rx in 0..nx.to_u64() {
+                let db = rx * srb
+                for i in 0..srb {
+                    drow[db + i] = srow[i]
+                }
+            }
+        }
+    }
+}
+
+/// `cv::split(src, mv)` — returns `cn` single-channel `CV_MAKETYPE(depth, 1)` matrices; returns an
+/// empty vector when `src` is empty (`_mv.release()` behavior).
+pub fn split(src: MatView) -> Vec<Mat> fails { Error } {
+    let out_mats: Vec<Mat> = Vec.new<Mat>()
+    if src.is_empty() {
+        return out_mats
+    }
+    let cn = src.channels().to_u64()
+    let stype = make_type(src.depth(), 1)
+    let esz1 = src.elem_size1()
+    let rows = src.rows.to_u64()
+    let cols = src.cols.to_u64()
+    for ch in 0..cn {
+        let m = Mat.new2(src.rows, src.cols, stype)?
+        for r in 0..rows {
+            let srow = src.row(r)
+            let drow = m.row_mut(r)
+            for c in 0..cols {
+                let so = (c * cn + ch) * esz1
+                let doff = c * esz1
+                for b in 0..esz1 {
+                    drow[doff + b] = srow[so + b]
+                }
+            }
+        }
+        out_mats.push(move m)
+    }
+    out_mats
+}
+
+/// `cv::merge(mv, dst)` — concatenates channels of same-size, same-depth source matrices.
+pub fn merge(srcs: [MatView], mut dst: Mat) fails { Error } {
+    cv_assert(srcs.len() > 0u64 && !srcs[0].is_empty(), "merge requires non-empty sources")?
+    let depth = srcs[0].depth()
+    let rows = srcs[0].rows
+    let cols = srcs[0].cols
+    let total_cn: i32 = 0
+    for s in srcs {
+        cv_assert(s.rows == rows && s.cols == cols && s.depth() == depth, "merge source size/depth mismatch")?
+        total_cn += s.channels()
+    }
+    cv_assert(total_cn > 0 && total_cn <= CV_CN_MAX, "merge total channel count out of range")?
+    dst.create(rows, cols, make_type(depth, total_cn))?
+    let esz1 = srcs[0].elem_size1()
+    let cols_u = cols.to_u64()
+    let rows_u = rows.to_u64()
+    let dm = dst.mut_view()
+    let ch_base: u64 = 0u64
+    for si in 0..srcs.len() {
+        let s = srcs[si]
+        let scn = s.channels().to_u64()
+        let esz = scn * esz1
+        for r in 0..rows_u {
+            let sb = s.row(r)
+            let drow = dm.row_mut(r)
+            for c in 0..cols_u {
+                let so = c * esz
+                let doff = (c * total_cn.to_u64()) * esz1 + ch_base
+                for b in 0..esz {
+                    drow[doff + b] = sb[so + b]
+                }
+            }
+        }
+        ch_base += esz
+    }
+}
+
+/// `cv::extractChannel(src, dst, coi)` — extracts channel `coi` into 1-channel `dst`.
+pub fn extract_channel(src: MatView, mut dst: Mat, coi: i32) fails { Error } {
+    cv_assert(coi >= 0 && coi < src.channels(), "coi out of range in extractChannel")?
+    dst.create(src.rows, src.cols, make_type(src.depth(), 1))?
+    let esz1 = src.elem_size1()
+    let cols = src.cols.to_u64()
+    let cn = src.channels().to_u64()
+    let dm = dst.mut_view()
+    for r in 0..src.rows.to_u64() {
+        let srow = src.row(r)
+        let drow = dm.row_mut(r)
+        for c in 0..cols {
+            let so = (c * cn + coi.to_u64()) * esz1
+            let doff = c * esz1
+            for b in 0..esz1 {
+                drow[doff + b] = srow[so + b]
+            }
+        }
+    }
+}
+
+/// `cv::insertChannel(src, dst, coi)` — writes 1-channel `src` into channel `coi` of preallocated
+/// `dst` in place (does not resize `dst`; asserts same size and depth, `scn == 1`).
+pub fn insert_channel(src: MatView, mut dst: Mat, coi: i32) fails { Error } {
+    cv_assert(src.rows == dst.rows && src.cols == dst.cols && src.depth() == dst.depth(), "insertChannel src/dst size or depth mismatch")?
+    cv_assert(coi >= 0 && coi < dst.channels() && src.channels() == 1, "insertChannel invalid coi or src channels")?
+    let esz1 = src.elem_size1()
+    let dcn = dst.channels().to_u64()
+    let dch = coi.to_u64()
+    let cols = src.cols.to_u64()
+    let dm = dst.mut_view()
+    for r in 0..src.rows.to_u64() {
+        let srow = src.row(r)
+        let drow = dm.row_mut(r)
+        for c in 0..cols {
+            let so = c * esz1
+            let doff = (c * dcn + dch) * esz1
+            for b in 0..esz1 {
+                drow[doff + b] = srow[so + b]
+            }
+        }
+    }
+}
+
+/// `cv::mixChannels(src, dst, fromTo, npairs)` for a single destination matrix `dst` (destination
+/// index 0 in `fromTo`; `dst` is already allocated with matching size/depth). `from < 0` zeroes
+/// destination channel; negative/out-of-range `to` or mismatched source fails with `-215`.
+priv fn resolve_mix_src(srcs: [MatView], i0: i64, depth: i32, rows: u64, cols: u64) -> bool fails { Error } {
+    let rem: i64 = i0
+    for s in srcs {
+        let scn = s.channels().to_i64()
+        if rem < scn {
+            cv_assert(s.depth() == depth && s.rows.to_u64() == rows && s.cols.to_u64() == cols, "mixChannels source depth/size mismatch")?
+            return true
+        }
+        rem -= scn
+    }
+    false
+}
+
+pub fn mix_channels(srcs: [MatView], mut dst: Mat, from_to: [i64]) fails { Error } {
+    let n = from_to.len()
+    if n == 0u64 {
+        return
+    }
+    cv_assert(n % 2u64 == 0u64, "fromTo must have even length")?
+    cv_assert(srcs.len() > 0u64 && !dst.is_empty(), "mixChannels requires non-empty srcs and dst")?
+    let depth = dst.depth()
+    let esz1 = dst.elem_size1()
+    let dcn = dst.channels().to_u64()
+    let cols = dst.cols.to_u64()
+    let rows = dst.rows.to_u64()
+    let npairs = n / 2u64
+
+    for i in 0..npairs {
+        let i0 = from_to[i * 2u64]
+        let i1 = from_to[i * 2u64 + 1u64]
+        cv_assert(i1 >= 0 && i1 < dcn.to_i64(), "mixChannels destination channel out of range")?
+        if i0 >= 0 {
+            cv_assert(resolve_mix_src(srcs, i0, depth, rows, cols)?, "mixChannels source channel out of range")?
+        }
+    }
+
+    let dm = dst.mut_view()
+    for r in 0..rows {
+        let drow = dm.row_mut(r)
+        for c in 0..cols {
+            for i in 0..npairs {
+                let i0 = from_to[i * 2u64]
+                let i1 = from_to[i * 2u64 + 1u64].to_u64()
+                let doff = (c * dcn + i1) * esz1
+                if i0 < 0 {
+                    for b in 0..esz1 {
+                        drow[doff + b] = 0u8
+                    }
+                } else {
+                    let rem = i0.to_u64()
+                    for s in srcs {
+                        let scn = s.channels().to_u64()
+                        if rem < scn {
+                            let srow = s.row(r)
+                            let so = (c * scn + rem) * esz1
+                            for b in 0..esz1 {
+                                drow[doff + b] = srow[so + b]
+                            }
+                            break
+                        }
+                        rem -= scn
+                    }
+                }
+            }
+        }
+    }
+}

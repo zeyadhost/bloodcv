@@ -1,0 +1,148 @@
+namespace cv
+
+// `Mat::convertTo` and `cv::convertScaleAbs` (`modules/core/src/convert.dispatch.cpp:248`,
+// `modules/core/src/convert_scale.dispatch.cpp:90`, `modules/core/src/convert_scale.simd.hpp`).
+
+const DBL_EPSILON: f64 = 2.220446049250313e-16
+
+/// Exact width-type rule of `getConvertScaleFunc` (`DEF_CVT_SCALE_FUNC` table in
+/// `convert_scale.simd.hpp`): `double` scale for `32s->32s` and `64f->32s/32f/64f/16f` and any
+/// `*->64f`; `float` scale for all other depth pairs.
+pub fn convert_scale_uses_double(sdepth: i32, ddepth: i32) -> bool {
+    if ddepth == CV_64F {
+        true
+    } else if sdepth == CV_32S && ddepth == CV_32S {
+        true
+    } else if sdepth == CV_64F && (ddepth == CV_32S || ddepth == CV_32F || ddepth == CV_16F) {
+        true
+    } else {
+        false
+    }
+}
+
+/// Direct (`noScale`) conversion from one channel sample in `src` at `soff` of `sdepth` into
+/// `dst` at `doff` of `ddepth`, matching `getConvertFunc` (`saturate_cast` without float scaling).
+@inline
+pub fn convert_direct_elem(src: [u8], soff: u64, sdepth: i32, mut dst: [u8], doff: u64, ddepth: i32) {
+    if sdepth == ddepth {
+        let esz1 = elem_size1(sdepth)
+        for i in 0..esz1 {
+            dst[doff + i] = src[soff + i]
+        }
+        return
+    }
+    let v = load_num_at(src, soff, sdepth)
+    store_num_at(mut dst, doff, ddepth, v)
+}
+
+/// Scaled conversion of one sample `src[sdepth]` with parameters `(alpha, beta)` into `ddepth`.
+/// Uses `float` `a`/`b` rounding and `f32` FMA where upstream uses `wtype = float`, and `f64` FMA
+/// where upstream uses `wtype = double` (or promotes `64F` source products to `double`).
+@inline
+pub fn convert_scaled_elem(src: [u8], soff: u64, sdepth: i32, mut dst: [u8], doff: u64, ddepth: i32, alpha: f64, beta: f64, no_scale: bool) {
+    if no_scale {
+        convert_direct_elem(src, soff, sdepth, mut dst, doff, ddepth)
+        return
+    }
+    let use_double_scale = convert_scale_uses_double(sdepth, ddepth)
+    if use_double_scale {
+        let v = load_num_at(src, soff, sdepth)
+        let r = std.f64.fma(v, alpha, beta)
+        store_num_at(mut dst, doff, ddepth, r)
+    } else {
+        let a32 = alpha.to_f32()
+        let b32 = beta.to_f32()
+        if sdepth == CV_64F {
+            // In C++ `src[j]` is double so `src[j]*a + b` promotes float a,b to double.
+            let v = load_num_at(src, soff, CV_64F)
+            let r = v * a32.to_f64() + b32.to_f64()
+            store_num_at(mut dst, doff, ddepth, r)
+        } else {
+            let v32 = load_num_at(src, soff, sdepth).to_f32()
+            let r32 = std.f32.fma(v32, a32, b32)
+            store_num_at(mut dst, doff, ddepth, r32.to_f64())
+        }
+    }
+}
+
+/// `Mat::convertTo(dst, rtype, alpha, beta)` (`rtype < 0` keeps `src` depth; channel count always
+/// `src.channels()` for non-empty `src`, matching `convert.dispatch.cpp:278-280`).
+pub fn convert_to(src: MatView, mut dst: Mat, rtype: i32, alpha: f64, beta: f64) fails { Error } {
+    if src.is_empty() {
+        let t = if rtype >= 0 { rtype & CV_MAT_TYPE_MASK } else { src.type() }
+        let r = src.rows
+        let c = src.cols
+        dst.release()
+        dst.create(r, c, t)?
+        return
+    }
+    let sdepth = src.depth()
+    let ddepth = if rtype >= 0 { type_depth(rtype) } else { sdepth }
+    let no_scale = (alpha - 1.0).abs() < DBL_EPSILON && beta.abs() < DBL_EPSILON
+    if sdepth == ddepth && no_scale {
+        copy_to(src, mut dst)?
+        return
+    }
+    let dtype = make_type(ddepth, src.channels())
+    dst.create(src.rows, src.cols, dtype)?
+
+    let esz1_s = src.elem_size1()
+    let esz1_d = elem_size1(ddepth)
+    let nch = (src.cols.to_u64() * src.channels().to_u64())
+    let sstep = src.step()
+    let sbytes = src.bytes_view()
+    let dm = dst.mut_view()
+    let drows = src.rows.to_u64()
+
+    for r in 0..drows {
+        let drow = dm.span_mut(r)
+        let sbase = r * sstep
+        for k in 0..nch {
+            convert_scaled_elem(sbytes, sbase + k * esz1_s, sdepth, mut drow, k * esz1_d, ddepth, alpha, beta, no_scale)
+        }
+    }
+}
+
+/// `m.convertTo(dst, rtype, alpha, beta)` method form.
+pub fn Mat.convert_to(m: Mat, mut dst: Mat, rtype: i32, alpha: f64, beta: f64) fails { Error } {
+    convert_to(m.view_of(), mut dst, rtype, alpha, beta)?
+}
+
+/// `cv::convertScaleAbs(src, dst, alpha, beta)` — output is always `CV_8U` with `src` channels
+/// (`convert_scale.dispatch.cpp:90`). Upstream `getCvtScaleAbsFunc` table has `0` for `CV_16F`,
+/// failing `CV_Assert(func != 0)` with `-215`.
+pub fn convert_scale_abs(src: MatView, mut dst: Mat, alpha: f64, beta: f64) fails { Error } {
+    let sdepth = src.depth()
+    cv_assert(sdepth != CV_16F, "convertScaleAbs does not support CV_16F in baseline table")?
+    let dtype = make_type(CV_8U, src.channels())
+    dst.create(src.rows, src.cols, dtype)?
+    if src.is_empty() {
+        return
+    }
+    let nch = src.cols.to_u64() * src.channels().to_u64()
+    let sstep = src.step()
+    let sbytes = src.bytes_view()
+    let a32 = alpha.to_f32()
+    let b32 = beta.to_f32()
+    let dm = dst.mut_view()
+    for r in 0..src.rows.to_u64() {
+        let drow = dm.span_mut(r)
+        let sbase = r * sstep
+        for k in 0..nch {
+            let soff = sbase + k * src.elem_size1()
+            let val = if sdepth == CV_64F {
+                let v = load_num_at(sbytes, soff, sdepth)
+                (v * a32.to_f64() + b32.to_f64()).abs()
+            } else {
+                let v32 = load_num_at(sbytes, soff, sdepth).to_f32()
+                std.f32.fma(v32, a32, b32).abs().to_f64()
+            }
+            drow[k] = sat_u8_f64(val)
+        }
+    }
+}
+
+/// Method form `m.convertScaleAbs(dst, alpha, beta)`.
+pub fn Mat.convert_scale_abs(m: Mat, mut dst: Mat, alpha: f64, beta: f64) fails { Error } {
+    convert_scale_abs(m.view_of(), mut dst, alpha, beta)?
+}

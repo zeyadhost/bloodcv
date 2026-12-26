@@ -1,0 +1,98 @@
+namespace cv
+
+// `Mat::copyTo` (`modules/core/src/copy.cpp:427` and `:549`).
+// Integer bitwise copy is byte-identical; honors `src` and `dst` strides, and OpenCV's masked
+// `copyTo` rule of zero-initializing `dst` only when `create` reallocated it.
+
+priv fn copy_rows_into(src: [u8], sstep: u64, mut dst: MatMut, row_bytes: u64, rows: u64) {
+    for r in 0..rows {
+        let s = src[r * sstep .. r * sstep + row_bytes]
+        let d = dst.row_mut(r)
+        for i in 0..row_bytes {
+            d[i] = s[i]
+        }
+    }
+}
+
+/// Unmasked `src.copyTo(dst)` (`copy_to(src, mut dst)`).
+pub fn copy_to(src: MatView, mut dst: Mat) fails { Error } {
+    if src.is_empty() {
+        let r = src.rows
+        let c = src.cols
+        let t = src.type()
+        dst.release()
+        dst.create(r, c, t)?
+        return
+    }
+    dst.create(src.rows, src.cols, src.type())?
+    let rb = src.cols.to_u64() * src.elem_size()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    copy_rows_into(src.bytes_view(), sstep, mut dm, rb, src.rows.to_u64())
+}
+
+/// Masked `src.copyTo(dst, mask)` (`mask.empty()` behaves as unmasked `copyTo`).
+pub fn copy_to_mask(src: MatView, mut dst: Mat, mask: MatView) fails { Error } {
+    if mask.is_empty() {
+        copy_to(src, mut dst)?
+        return
+    }
+    let cn = src.channels()
+    let mcn = mask.channels()
+    cv_assert(mask.depth() == CV_8U && (mcn == 1 || mcn == cn), "mask depth/channels must be 8U with 1 or src channels")?
+    cv_assert(src.rows == mask.rows && src.cols == mask.cols, "mask size must match src size")?
+
+    let reused = !dst.is_empty() && dst.rows == src.rows && dst.cols == src.cols && dst.type() == src.type()
+    dst.create(src.rows, src.cols, src.type())?
+    let dm = dst.mut_view()
+    if !reused {
+        set_to_mut(mut dm, scalar_zero(), MatView.empty())?
+    }
+
+    let esz = src.elem_size()
+    let esz1 = src.elem_size1()
+    let esz_u = esz
+    let sstep = src.step()
+    let mstep = mask.step()
+    let sbytes = src.bytes_view()
+    let mbytes = mask.bytes_view()
+    let rows = src.rows.to_u64()
+    let cols = src.cols.to_u64()
+
+    for r in 0..rows {
+        let drow = dm.row_mut(r)
+        let sbase = r * sstep
+        let mbase = r * mstep
+        if mcn == 1 {
+            for c in 0..cols {
+                if mbytes[mbase + c] != 0u8 {
+                    let sb = sbase + c * esz_u
+                    let db = c * esz_u
+                    for b in 0..esz_u {
+                        drow[db + b] = sbytes[sb + b]
+                    }
+                }
+            }
+        } else {
+            for ch_idx in 0..(cols * cn.to_u64()) {
+                if mbytes[mbase + ch_idx] != 0u8 {
+                    let sb = sbase + ch_idx * esz1
+                    let db = ch_idx * esz1
+                    for b in 0..esz1 {
+                        drow[db + b] = sbytes[sb + b]
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Method form `m.copyTo(dst)`.
+pub fn Mat.copy_to(m: Mat, mut dst: Mat) fails { Error } {
+    copy_to(m.view_of(), mut dst)?
+}
+
+/// Method form `m.copyTo(dst, mask)`.
+pub fn Mat.copy_to_mask(m: Mat, mut dst: Mat, mask: MatView) fails { Error } {
+    copy_to_mask(m.view_of(), mut dst, mask)?
+}

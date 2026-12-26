@@ -1,0 +1,122 @@
+namespace cv
+
+test "copy_to and masked copy_to match semantics on strided sources" {
+    let src = Mat.full(3, 4, CV_8UC2, scalar2(10.0, 20.0))?
+    let dst = Mat.new2(2, 2, CV_32FC1)?
+    copy_to(src.view_of(), mut dst)?
+    assert dst.rows == 3 && dst.cols == 4 && dst.type() == CV_8UC2
+    assert dst.view_of().at(2u64, 3u64, 1u64) == 20.0
+
+    let pre = Mat.full(3, 4, CV_8UC2, scalar2(77.0, 88.0))?
+    let mask = Mat.zeros(3, 4, CV_8UC1)?
+    copy_to_mask(src.view_of(), mut pre, mask.view_of())?
+    assert pre.view_of().at(1u64, 1u64, 0u64) == 77.0
+
+    let fresh = Mat.empty()
+    copy_to_mask(src.view_of(), mut fresh, mask.view_of())?
+    assert fresh.view_of().at(1u64, 1u64, 0u64) == 0.0
+
+    let bad_mask = Mat.zeros(2, 2, CV_8UC1)?
+    let bad = try copy_to_mask(src.view_of(), mut fresh, bad_mask.view_of())
+    assert bad.is_err()
+}
+
+test "convert_to depth changes and saturate_cast scaling" {
+    let s = Mat.full(2, 3, CV_32FC1, scalar(300.6))?
+    let d = Mat.empty()
+    convert_to(s.view_of(), mut d, CV_8U, 1.0, 0.0)?
+    assert d.type() == CV_8UC1
+    assert d.view_of().at(0u64, 0u64, 0u64) == 255.0
+
+    let s2 = Mat.full(2, 2, CV_8UC1, scalar(10.0))?
+    let d2 = Mat.empty()
+    convert_to(s2.view_of(), mut d2, CV_8U, 2.5, -1.0)?
+    assert d2.view_of().at(1u64, 1u64, 0u64) == 24.0
+
+    convert_scale_abs(s2.view_of(), mut d2, -1.0, 0.0)?
+    assert d2.type() == CV_8UC1
+    assert d2.view_of().at(0u64, 0u64, 0u64) == 10.0
+}
+
+test "transpose flip rotate repeat on non-square matrices" {
+    let m = Mat.zeros(2, 3, CV_8UC1)?
+    let vals: [f64] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    let idx: u64 = 0u64
+    for r in 0u64..2u64 {
+        for c in 0u64..3u64 {
+            m.set_val(r, c, 0u64, vals[idx])
+            idx += 1u64
+        }
+    }
+
+    let t = Mat.empty()
+    transpose(m.view_of(), mut t)?
+    assert t.rows == 3 && t.cols == 2
+    assert t.view_of().at(0u64, 1u64, 0u64) == 4.0
+    assert t.view_of().at(2u64, 0u64, 0u64) == 3.0
+    assert t.view_of().at(2u64, 1u64, 0u64) == 6.0
+
+    let f = Mat.empty()
+    flip(m.view_of(), mut f, 1)?
+    assert f.view_of().at(0u64, 0u64, 0u64) == 3.0
+    assert f.view_of().at(1u64, 2u64, 0u64) == 4.0
+
+    flip(m.view_of(), mut f, 0)?
+    assert f.view_of().at(0u64, 0u64, 0u64) == 4.0
+
+    flip(m.view_of(), mut f, -1)?
+    assert f.view_of().at(0u64, 0u64, 0u64) == 6.0
+
+    let r90 = Mat.empty()
+    rotate(m.view_of(), mut r90, ROTATE_90_CLOCKWISE)?
+    assert r90.rows == 3 && r90.cols == 2
+    assert r90.view_of().at(0u64, 0u64, 0u64) == 4.0
+    assert r90.view_of().at(0u64, 1u64, 0u64) == 1.0
+    assert r90.view_of().at(2u64, 1u64, 0u64) == 3.0
+
+    let rinv = Mat.empty()
+    rotate(m.view_of(), mut rinv, 999)?
+    assert rinv.rows == 2 && rinv.cols == 3
+    assert rinv.view_of().at(1u64, 2u64, 0u64) == 6.0
+
+    let rep = Mat.empty()
+    repeat(m.view_of(), mut rep, 2, 3)?
+    assert rep.rows == 4 && rep.cols == 9
+    assert rep.view_of().at(3u64, 8u64, 0u64) == 6.0
+    assert rep.view_of().at(2u64, 4u64, 0u64) == 5.0
+}
+
+test "split merge extract insert mix channels" {
+    let m = Mat.full(2, 2, CV_8UC3, scalar3(11.0, 22.0, 33.0))?
+    let parts = split(m.view_of())?
+    assert parts.len() == 3u64
+    assert parts[1].view_of().at(1u64, 1u64, 0u64) == 22.0
+
+    let merged = Mat.empty()
+    let views: [MatView] = [parts[0].view_of(), parts[1].view_of(), parts[2].view_of()]
+    merge(views, mut merged)?
+    assert merged.type() == CV_8UC3
+    assert merged.view_of().at(0u64, 1u64, 2u64) == 33.0
+
+    let ch1 = Mat.empty()
+    extract_channel(m.view_of(), mut ch1, 1)?
+    assert ch1.type() == CV_8UC1 && ch1.view_of().at(0u64, 0u64, 0u64) == 22.0
+
+    let one = Mat.full(2, 2, CV_8UC1, scalar(99.0))?
+    let m2 = Mat.full(2, 2, CV_8UC3, scalar3(1.0, 2.0, 3.0))?
+    insert_channel(one.view_of(), mut m2, 2)?
+    assert m2.view_of().at(0u64, 0u64, 0u64) == 1.0
+    assert m2.view_of().at(0u64, 0u64, 1u64) == 2.0
+    assert m2.view_of().at(0u64, 0u64, 2u64) == 99.0
+
+    let srcs: [MatView] = [one.view_of(), parts[0].view_of()]
+    let pairs: [i64] = [0, 2, 1, 0, -1, 1]
+    mix_channels(srcs, mut m2, pairs)?
+    assert m2.view_of().at(0u64, 0u64, 2u64) == 99.0
+    assert m2.view_of().at(0u64, 0u64, 0u64) == 11.0
+    assert m2.view_of().at(0u64, 0u64, 1u64) == 0.0
+
+    let empty_m = Mat.empty()
+    let parts_empty = split(empty_m.view_of())?
+    assert parts_empty.len() == 0u64
+}
