@@ -96,6 +96,56 @@ pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pr
             out.mats[0] = move cl
         }
         cv.insert_channel(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32())?
+    } else if op == "core.randu" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        if out.mats[0].is_empty() {
+            let sh = p_i64vec(params, 3u64)
+            if sh.len() >= 3u64 {
+                out.mats[0].create(sh[0].to_i32(), sh[1].to_i32(), sh[2].to_i32())?
+            } else if ins.len() > 0u64 && !ins[0].is_empty() {
+                out.mats[0].create(ins[0].rows, ins[0].cols, ins[0].type())?
+            }
+        }
+        let r = cv.rng_new(p_i64(params, 2u64, 12345).to_u64())
+        r.randu(mut out.mats[0], p_scalar(params, 0u64, cv.scalar_zero()), p_scalar(params, 1u64, cv.scalar_all(255.0)))?
+    } else if op == "core.randn" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        if out.mats[0].is_empty() {
+            let sh = p_i64vec(params, 3u64)
+            if sh.len() >= 3u64 {
+                out.mats[0].create(sh[0].to_i32(), sh[1].to_i32(), sh[2].to_i32())?
+            } else if ins.len() > 0u64 && !ins[0].is_empty() {
+                out.mats[0].create(ins[0].rows, ins[0].cols, ins[0].type())?
+            }
+        }
+        let r = cv.rng_new(p_i64(params, 2u64, 12345).to_u64())
+        r.randn(mut out.mats[0], p_scalar(params, 0u64, cv.scalar_zero()), p_scalar(params, 1u64, cv.scalar_all(1.0)))?
+    } else if op == "core.randShuffle" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        let cl = ins[0].deep_clone()?
+        out.mats[0] = move cl
+        let r = cv.rng_new(p_i64(params, 1u64, 12345).to_u64())
+        r.rand_shuffle(mut out.mats[0], p_f64(params, 0u64, 1.0))?
+    } else if op == "core.magnitude" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.magnitude(in_view(ins, 0u64), in_view(ins, 1u64), mut out.mats[0])?
+    } else if op == "core.phase" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.phase(in_view(ins, 0u64), in_view(ins, 1u64), mut out.mats[0], p_i64(params, 0u64, 0) != 0)?
+    } else if op == "core.cartToPolar" {
+        let mag = cv.Mat.empty()
+        let ang = cv.Mat.empty()
+        cv.cart_to_polar(in_view(ins, 0u64), in_view(ins, 1u64), mut mag, mut ang, p_i64(params, 0u64, 0) != 0)?
+        out.mats.clear()
+        out.mats.push(move mag)
+        out.mats.push(move ang)
+    } else if op == "core.polarToCart" {
+        let xo = cv.Mat.empty()
+        let yo = cv.Mat.empty()
+        cv.polar_to_cart(in_view(ins, 0u64), in_view(ins, 1u64), mut xo, mut yo, p_i64(params, 0u64, 0) != 0)?
+        out.mats.clear()
+        out.mats.push(move xo)
+        out.mats.push(move yo)
     } else {
         out.status = STATUS_NOT_IMPLEMENTED_BLOOD
     }

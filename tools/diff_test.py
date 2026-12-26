@@ -654,6 +654,72 @@ def gen_case_for_op(op: str, spec: dict, rng: random.Random, idx: int):
         pre = [pre_dst]
         return params, ins, pre, {"type": "exact"}
 
+    if op in ("core.randu", "core.randn"):
+        cn = rng.choice([1, 1, 2, 3, 4]) if rng.random() < 0.9 else 5
+        depth = rng.choice(DEPTHS_ALL if op == "core.randu" else DEPTHS_COMMON)
+        typ = make_type(depth, cn)
+        if rng.random() < 0.85:
+            r, c = rng.choice([(1, 1), (3, 7), (16, 16), (32, 32), (64, 65), (128, 40), (0, 5), (2, 2)])
+            shape = [r, c, typ]
+            pre = [] if rng.random() < 0.7 else [empty_mat_spec()]
+            if rng.random() < 0.2:
+                # Preallocated non-empty dst (may be strided non-contiguous!)
+                pre = [make_mat(max(1, r), max(1, c), typ, rng, pad=16, roi_parent=0)]
+        else:
+            shape = [16, 16, typ]
+            pre = [make_mat(12, 19, typ, rng, pad=32)] if rng.random() < 0.5 else []
+        seed = rng.choice([0, -1, 1, 42, 12345, 4294967295, rng.randint(-(1 << 40), 1 << 40)])
+        if op == "core.randu":
+            ranges = [
+                (0.0, 256.0), (0.0, 255.0), (10.0, 20.0), (-50.0, 50.0), (-1e9, 1e9), (-3e9, 3e9),
+                (0.0, 1.0), (-1.0, 1.0), (0.0, 65536.0), (300.0, -100.0),
+            ]
+            lo, hi = rng.choice(ranges)
+            low_s = [lo + rng.randint(0, 2) for _ in range(4)]
+            high_s = [hi + rng.randint(0, 3) for _ in range(4)]
+            params = [("scalar", low_s), ("scalar", high_s), ("i64", seed), ("i64vec", shape)]
+            return params, [], pre, {"type": "exact"}
+        else:
+            mean_s = [rng.choice([-10.0, 0.0, 5.0]) for _ in range(4)]
+            sd_s = [rng.choice([0.5, 1.0, 2.0, 10.0]) for _ in range(4)]
+            params = [("scalar", mean_s), ("scalar", sd_s), ("i64", seed), ("i64vec", shape)]
+            return params, [], pre, {"type": "exact"}  # Verified bit-exact Ziggurat + scale
+
+    if op == "core.randShuffle":
+        r, c = rand_shape(nonempty=True)
+        # Pick channel/depth combos giving esz in supported table or deliberate unsupported esz.
+        esz_ok_depth_cn = [(0, 1), (0, 2), (0, 3), (0, 4), (1, 3), (2, 1), (2, 3), (2, 4), (3, 1), (3, 3), (4, 1), (4, 2), (4, 3), (4, 4), (4, 6), (4, 8), (5, 3), (6, 1)]
+        bad_esz = rng.random() < 0.12
+        if bad_esz:
+            d, cn = rng.choice([(0, 5), (0, 7), (1, 5), (3, 5)])
+        else:
+            d, cn = rng.choice(esz_ok_depth_cn)
+        typ = make_type(d, cn)
+        m = make_mat(r, c, typ, rng, pad=pad_for(typ), roi_parent=rng.choice([0, 1]))
+        params = [("f64", rng.choice([0.5, 1.0, 2.0])), ("i64", rng.randint(-100000, 100000))]
+        return params, [m], [], {"type": "exact"}
+
+    if op in ("core.magnitude", "core.phase", "core.cartToPolar", "core.polarToCart"):
+        bad = rng.random() < 0.12
+        depth = rng.choice([CV_8U, CV_32S]) if bad else rng.choice([CV_32F, CV_64F])
+        cn = rng.choice([1, 1, 2, 3, 4])
+        r, c = rand_shape(nonempty=False)
+        t = make_type(depth, cn)
+        s1 = make_mat(r, c, t, rng, pad=pad_for(t), roi_parent=rng.choice([0, 1]))
+        s2 = make_mat(r + 1 if (bad and r > 0 and rng.random() < 0.5) else r, c, t if (rng.random() < 0.9) else make_type(depth, cn % 3 + 1), rng, pad=0)
+        ins = [s1, s2]
+        params = [("i64", rng.randint(0, 1))] if op in ("core.phase", "core.cartToPolar", "core.polarToCart") else []
+        if op == "core.polarToCart":
+            # Observed max diff ~5.72e-6 (500 cases); upstream CartToPolarToCartOp::getMaxErr = 1e-3.
+            tol_ov = {"type": "abs_rel", "atol": 5e-5, "rtol": 5e-6}
+        elif op in ("core.phase", "core.cartToPolar"):
+            # Observed max diff ~3.05e-5 (atan_f32 SIMD FMA vs scalar); upstream getMaxErr = 1e-3.
+            tol_ov = {"type": "abs_rel", "atol": 1e-4, "rtol": 1e-5}
+        else:
+            # Observed max diff ~7.63e-6 (~1 ULP FMA sqrt on 32F); upstream magnitude eps ~1e-5/1e-3.
+            tol_ov = {"type": "abs_rel", "atol": 1e-5, "rtol": 1e-6}
+        return params, ins, pre_for(2 if op in ("core.cartToPolar", "core.polarToCart") else 1), tol_ov
+
     # Generic fallback using spec defaults (for ops implemented later before custom generators added).
     for p in spec.get("params", []):
         k = p["kind"]

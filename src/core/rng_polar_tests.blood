@@ -1,0 +1,118 @@
+namespace cv
+
+test "RNG next state transition and seed zero default" {
+    let r0 = rng_new(0u64)
+    assert r0.get_state() == 0xffffffffu64
+    let r = rng_new(12345u64)
+    let v1 = r.next()
+    // state1 = 12345 * 4164903690 + 0 = 51402645075300 -> low32 and high32
+    let expected_s1: u64 = 12345u64 * 4164903690u64
+    assert v1 == expected_s1.to_u32()
+    assert r.get_state() == expected_s1
+
+    // Deterministic repeat for same seed
+    let ra = rng_new(777u64)
+    let rb = rng_new(777u64)
+    for _ in 0..20u64 {
+        assert ra.next() == rb.next()
+    }
+}
+
+test "randu integer bounds and bit-exact repeatability" {
+    let m1 = randu_seeded(16, 17, CV_8UC1, scalar(10.0), scalar(20.0), 42u64)?
+    let m2 = randu_seeded(16, 17, CV_8UC1, scalar(10.0), scalar(20.0), 42u64)?
+    assert buf_eq_test(m1.view_of(), m2.view_of())
+    for r in 0..16u64 {
+        for c in 0..17u64 {
+            let v = m1.view_of().at(r, c, 0u64)
+            assert v >= 10.0 && v < 20.0
+        }
+    }
+    // Non-power-of-2 range exercises DivStruct exact modulo path.
+    let m3 = randu_seeded(11, 13, CV_8U, scalar(0.0), scalar(251.0), 99u64)?
+    for r in 0..11u64 {
+        for c in 0..13u64 {
+            let v = m3.view_of().at(r, c, 0u64)
+            assert v >= 0.0 && v < 251.0
+        }
+    }
+    let mf = randu_seeded(5, 6, CV_32FC1, scalar(-2.0), scalar(3.0), 7u64)?
+    for r in 0..5u64 {
+        for c in 0..6u64 {
+            let v = mf.view_of().at(r, c, 0u64)
+            assert v >= -2.0 && v < 3.0
+        }
+    }
+}
+
+fn buf_eq_test(a: cv.MatView, b: cv.MatView) -> bool {
+    for r in 0..a.rows.to_u64() {
+        let ra = a.row(r)
+        let rb = b.row(r)
+        for i in 0..ra.len() {
+            if ra[i] != rb[i] { return false }
+        }
+    }
+    true
+}
+
+test "randn statistics and randShuffle permutation" {
+    let mn = randn_seeded(40, 40, CV_32FC1, scalar(5.0), scalar(2.0), 1234u64)?
+    let s = mn.view_of()
+    let sum: f64 = 0.0
+    for r in 0..40u64 {
+        for c in 0..40u64 {
+            sum = sum + s.at(r, c, 0u64)
+        }
+    }
+    let avg = sum / 1600.0
+    assert (avg - 5.0).abs() < 0.5
+
+    let src = Mat.zeros(4, 5, CV_8UC1)?
+    for i in 0..20u64 {
+        src.set_val(i / 5u64, i % 5u64, 0u64, i.to_f64())
+    }
+    let shuf = src.deep_clone()?
+    let r = rng_new(99u64)
+    r.rand_shuffle(mut shuf, 1.0)?
+    // Multiset of values must be preserved (permutation of 0..20).
+    let seen = Vec.filled<u8>(20u64, 0u8)
+    for i in 0..20u64 {
+        let v = shuf.view_of().at(i / 5u64, i % 5u64, 0u64).to_i32()
+        assert v >= 0 && v < 20
+        seen[v.to_u64()] = 1u8
+    }
+    for i in 0..20u64 {
+        assert seen[i] == 1u8
+    }
+}
+
+test "magnitude phase cartToPolar polarToCart basic values and asserts" {
+    let x = Mat.full(2, 2, CV_32FC1, scalar(3.0))?
+    let y = Mat.full(2, 2, CV_32FC1, scalar(4.0))?
+    let mag = Mat.empty()
+    magnitude(x.view_of(), y.view_of(), mut mag)?
+    assert (mag.view_of().at(0u64, 0u64, 0u64) - 5.0).abs() < 1e-5
+
+    // x=1, y=1 -> 45 degrees in degrees mode
+    let x1 = Mat.full(1, 2, CV_32FC1, scalar(1.0))?
+    let y1 = Mat.full(1, 2, CV_32FC1, scalar(1.0))?
+    let mg = Mat.empty()
+    let an = Mat.empty()
+    cart_to_polar(x1.view_of(), y1.view_of(), mut mg, mut an, true)?
+    assert (an.view_of().at(0u64, 0u64, 0u64) - 45.0).abs() < 0.05
+
+    let back_x = Mat.empty()
+    let back_y = Mat.empty()
+    polar_to_cart(mg.view_of(), an.view_of(), mut back_x, mut back_y, true)?
+    assert (back_x.view_of().at(0u64, 0u64, 0u64) - 1.0).abs() < 1e-3
+    assert (back_y.view_of().at(0u64, 0u64, 0u64) - 1.0).abs() < 1e-3
+
+    // Integer depth rejected with -215 like OpenCV
+    let u8x = Mat.zeros(2, 2, CV_8UC1)?
+    let e = try magnitude(u8x.view_of(), u8x.view_of(), mut mag)
+    assert e.is_err()
+    if e is .Err(err) {
+        assert err.code == -215
+    }
+}

@@ -1239,7 +1239,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
+      "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.; Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
       "overload_group": "core:cv:Mat",
       "qualified_name": "cv::Mat",
       "signature": "class Mat",
@@ -2212,9 +2212,11 @@
       "verified_evidence": null
     },
     {
-      "blood_files": [],
+      "blood_files": [
+        "src/core/rng.blood"
+      ],
       "blood_name": "cv.Rng",
-      "blood_symbol": null,
+      "blood_symbol": "cv.Rng",
       "class_name": null,
       "cpp_name": "RNG",
       "defaults": [],
@@ -2227,13 +2229,15 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "",
+      "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
       "overload_group": "core:cv:RNG",
       "qualified_name": "cv::RNG",
       "signature": "class RNG",
-      "status": "pending",
+      "status": "implemented_unverified",
       "tests": {
-        "blood": [],
+        "blood": [
+          "src/core/rng_polar_tests.blood"
+        ],
         "differential": [],
         "upstream": []
       },
@@ -2287,7 +2291,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
+      "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.; Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
       "overload_group": "core:cv:Range",
       "qualified_name": "cv::Range",
       "signature": "class Range",
@@ -2376,7 +2380,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
+      "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.; Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
       "overload_group": "core:cv:RotatedRect",
       "qualified_name": "cv::RotatedRect",
       "signature": "class RotatedRect",
@@ -2900,7 +2904,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
+      "notes": "Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.; Native Blood struct/type implemented with core semantics; class layout/methods mapped with documented language-level ownership differences.",
       "overload_group": "core:cv:TermCriteria",
       "qualified_name": "cv::TermCriteria",
       "signature": "class TermCriteria",
@@ -35880,7 +35884,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::channels",
       "qualified_name": "cv::Mat::channels",
       "signature": "int channels() const",
@@ -35888,7 +35892,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -36795,7 +36800,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::clone",
       "qualified_name": "cv::Mat::clone",
       "signature": "Mat clone() const",
@@ -36803,7 +36808,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -37032,7 +37038,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::col",
       "qualified_name": "cv::Mat::col",
       "signature": "Mat col(int x) const",
@@ -37040,7 +37046,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -37211,7 +37218,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::colRange",
       "qualified_name": "cv::Mat::colRange",
       "signature": "Mat colRange(const Range& r) const",
@@ -37219,7 +37226,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -37245,7 +37253,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::colRange",
       "qualified_name": "cv::Mat::colRange",
       "signature": "Mat colRange(int startcol, int endcol) const",
@@ -37253,7 +37261,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -38384,7 +38393,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -39270,7 +39280,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::copyTo",
       "qualified_name": "cv::Mat::copyTo",
       "signature": "void copyTo(OutputArray m) const",
@@ -39278,7 +39288,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -39341,7 +39352,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -40320,7 +40332,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::create",
       "qualified_name": "cv::Mat::create",
       "signature": "void create(Size size, int type)",
@@ -40328,7 +40340,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -40505,7 +40518,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::create",
       "qualified_name": "cv::Mat::create",
       "signature": "void create(const std::vector<int>& sizes, int type)",
@@ -40513,7 +40526,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -40782,7 +40796,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::create",
       "qualified_name": "cv::Mat::create",
       "signature": "void create(int ndims, const int* sizes, int type)",
@@ -40790,7 +40804,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -40905,7 +40920,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::create",
       "qualified_name": "cv::Mat::create",
       "signature": "void create(int rows, int cols, int type)",
@@ -40913,7 +40928,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -42569,7 +42585,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::depth",
       "qualified_name": "cv::Mat::depth",
       "signature": "int depth() const",
@@ -42577,7 +42593,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -44359,7 +44376,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::elemSize",
       "qualified_name": "cv::Mat::elemSize",
       "signature": "size_t elemSize() const",
@@ -44367,7 +44384,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -44625,7 +44643,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::elemSize1",
       "qualified_name": "cv::Mat::elemSize1",
       "signature": "size_t elemSize1() const",
@@ -44633,7 +44651,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -45297,7 +45316,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::empty",
       "qualified_name": "cv::Mat::empty",
       "signature": "bool empty() const",
@@ -45305,7 +45324,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -46613,7 +46633,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::eye",
       "qualified_name": "cv::Mat::eye",
       "signature": "MatExpr eye(Size size, int type)",
@@ -46621,7 +46641,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -46676,7 +46697,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::eye",
       "qualified_name": "cv::Mat::eye",
       "signature": "MatExpr eye(int rows, int cols, int type)",
@@ -46684,7 +46705,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -56371,7 +56393,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::isContinuous",
       "qualified_name": "cv::Mat::isContinuous",
       "signature": "bool isContinuous() const",
@@ -56379,7 +56401,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -57192,7 +57215,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::isSubmatrix",
       "qualified_name": "cv::Mat::isSubmatrix",
       "signature": "bool isSubmatrix() const",
@@ -57200,7 +57223,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -63342,7 +63366,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::ones",
       "qualified_name": "cv::Mat::ones",
       "signature": "MatExpr ones(Size size, int type)",
@@ -63350,7 +63374,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -63405,7 +63430,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::ones",
       "qualified_name": "cv::Mat::ones",
       "signature": "MatExpr ones(int ndims, const int* sz, int type)",
@@ -63413,7 +63438,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -63468,7 +63494,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::ones",
       "qualified_name": "cv::Mat::ones",
       "signature": "MatExpr ones(int rows, int cols, int type)",
@@ -63476,7 +63502,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -80941,7 +80968,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::release",
       "qualified_name": "cv::Mat::release",
       "signature": "void release()",
@@ -80949,7 +80976,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -82551,7 +82579,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::row",
       "qualified_name": "cv::Mat::row",
       "signature": "Mat row(int y) const",
@@ -82559,7 +82587,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -82730,7 +82759,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::rowRange",
       "qualified_name": "cv::Mat::rowRange",
       "signature": "Mat rowRange(const Range& r) const",
@@ -82738,7 +82767,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -82764,7 +82794,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::rowRange",
       "qualified_name": "cv::Mat::rowRange",
       "signature": "Mat rowRange(int startrow, int endrow) const",
@@ -82772,7 +82802,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -84546,7 +84577,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -87689,7 +87721,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::total",
       "qualified_name": "cv::Mat::total",
       "signature": "size_t total() const",
@@ -87697,7 +87729,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -87785,7 +87818,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "1 default args: endDim=INT_MAX; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "1 default args: endDim=INT_MAX; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::total",
       "qualified_name": "cv::Mat::total",
       "signature": "size_t total(int startDim, int endDim = INT_MAX) const",
@@ -87793,7 +87826,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -88341,7 +88375,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::type",
       "qualified_name": "cv::Mat::type",
       "signature": "int type() const",
@@ -88349,7 +88383,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -95668,7 +95703,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::zeros",
       "qualified_name": "cv::Mat::zeros",
       "signature": "MatExpr zeros(Size size, int type)",
@@ -95676,7 +95711,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -95731,7 +95767,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::zeros",
       "qualified_name": "cv::Mat::zeros",
       "signature": "MatExpr zeros(int ndims, const int* sz, int type)",
@@ -95739,7 +95775,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -95794,7 +95831,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
+      "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.; Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
       "overload_group": "core:cv:cv::Mat::zeros",
       "qualified_name": "cv::Mat::zeros",
       "signature": "MatExpr zeros(int rows, int cols, int type)",
@@ -95802,7 +95839,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [],
         "upstream": []
@@ -108084,9 +108122,11 @@
       "verified_evidence": null
     },
     {
-      "blood_files": [],
+      "blood_files": [
+        "src/core/polar.blood"
+      ],
       "blood_name": "cv.cart_to_polar",
-      "blood_symbol": null,
+      "blood_symbol": "cv.cart_to_polar",
       "class_name": null,
       "cpp_name": "cartToPolar",
       "defaults": [
@@ -108101,18 +108141,25 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "1 default args: angleInDegrees=false",
+      "notes": "1 default args: angleInDegrees=false; Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
       "overload_group": "core:cv:cartToPolar",
       "qualified_name": "cv::cartToPolar",
       "signature": "void cartToPolar(InputArray x, InputArray y, OutputArray magnitude, OutputArray angle, bool angleInDegrees = false)",
-      "status": "pending",
+      "status": "verified",
       "tests": {
-        "blood": [],
-        "differential": [],
+        "blood": [
+          "src/core/core_basics_tests.blood",
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
+        ],
+        "differential": [
+          "tools/diff_test.py",
+          "test_results/diff_core_batch2_rng_polar.json"
+        ],
         "upstream": []
       },
-      "tolerance_mode": "exact",
-      "verified_evidence": null
+      "tolerance_mode": "float",
+      "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.cartToPolar, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.cartToPolar --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
     },
     {
       "blood_files": [],
@@ -115617,7 +115664,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -115942,7 +115990,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.",
+      "notes": "Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.; Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.",
       "overload_group": "core:cv:copyTo",
       "qualified_name": "cv::copyTo",
       "signature": "void copyTo(InputArray src, OutputArray dst, InputArray mask)",
@@ -122639,7 +122687,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -123150,7 +123199,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -125990,7 +126040,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -127643,9 +127694,11 @@
       "verified_evidence": null
     },
     {
-      "blood_files": [],
+      "blood_files": [
+        "src/core/polar.blood"
+      ],
       "blood_name": "cv.magnitude",
-      "blood_symbol": null,
+      "blood_symbol": "cv.magnitude",
       "class_name": null,
       "cpp_name": "magnitude",
       "defaults": [],
@@ -127658,18 +127711,25 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "",
+      "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
       "overload_group": "core:cv:magnitude",
       "qualified_name": "cv::magnitude",
       "signature": "void magnitude(InputArray x, InputArray y, OutputArray magnitude)",
-      "status": "pending",
+      "status": "verified",
       "tests": {
-        "blood": [],
-        "differential": [],
+        "blood": [
+          "src/core/core_basics_tests.blood",
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
+        ],
+        "differential": [
+          "tools/diff_test.py",
+          "test_results/diff_core_batch2_rng_polar.json"
+        ],
         "upstream": []
       },
-      "tolerance_mode": "exact",
-      "verified_evidence": null
+      "tolerance_mode": "float",
+      "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.magnitude, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.magnitude --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
     },
     {
       "blood_files": [],
@@ -128921,7 +128981,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -129920,7 +129981,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "cv.mix_channels verified 500/500 cases for single-dst (ndsts=1) slices; multi-dst (ndsts>1) general vector overload not yet covered.",
+      "notes": "cv.mix_channels verified 500/500 cases for single-dst (ndsts=1) slices; multi-dst (ndsts>1) general vector overload not yet covered.; cv.mix_channels verified 500/500 cases for single-dst (ndsts=1) slices; multi-dst (ndsts>1) general vector overload not yet covered.",
       "overload_group": "core:cv:mixChannels",
       "qualified_name": "cv::mixChannels",
       "signature": "void mixChannels(const Mat* src, size_t nsrcs, Mat* dst, size_t ndsts, const int* fromTo, size_t npairs)",
@@ -145599,9 +145660,11 @@
       "verified_evidence": null
     },
     {
-      "blood_files": [],
+      "blood_files": [
+        "src/core/polar.blood"
+      ],
       "blood_name": "cv.phase",
-      "blood_symbol": null,
+      "blood_symbol": "cv.phase",
       "class_name": null,
       "cpp_name": "phase",
       "defaults": [
@@ -145616,23 +145679,32 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "1 default args: angleInDegrees=false",
+      "notes": "1 default args: angleInDegrees=false; Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
       "overload_group": "core:cv:phase",
       "qualified_name": "cv::phase",
       "signature": "void phase(InputArray x, InputArray y, OutputArray angle, bool angleInDegrees = false)",
-      "status": "pending",
+      "status": "verified",
       "tests": {
-        "blood": [],
-        "differential": [],
+        "blood": [
+          "src/core/core_basics_tests.blood",
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
+        ],
+        "differential": [
+          "tools/diff_test.py",
+          "test_results/diff_core_batch2_rng_polar.json"
+        ],
         "upstream": []
       },
-      "tolerance_mode": "exact",
-      "verified_evidence": null
+      "tolerance_mode": "float",
+      "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.phase, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.phase --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
     },
     {
-      "blood_files": [],
+      "blood_files": [
+        "src/core/polar.blood"
+      ],
       "blood_name": "cv.polar_to_cart",
-      "blood_symbol": null,
+      "blood_symbol": "cv.polar_to_cart",
       "class_name": null,
       "cpp_name": "polarToCart",
       "defaults": [
@@ -145647,18 +145719,25 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "1 default args: angleInDegrees=false",
+      "notes": "1 default args: angleInDegrees=false; Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
       "overload_group": "core:cv:polarToCart",
       "qualified_name": "cv::polarToCart",
       "signature": "void polarToCart(InputArray magnitude, InputArray angle, OutputArray x, OutputArray y, bool angleInDegrees = false)",
-      "status": "pending",
+      "status": "verified",
       "tests": {
-        "blood": [],
-        "differential": [],
+        "blood": [
+          "src/core/core_basics_tests.blood",
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
+        ],
+        "differential": [
+          "tools/diff_test.py",
+          "test_results/diff_core_batch2_rng_polar.json"
+        ],
         "upstream": []
       },
-      "tolerance_mode": "exact",
-      "verified_evidence": null
+      "tolerance_mode": "float",
+      "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.polarToCart, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.polarToCart --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
     },
     {
       "blood_files": [],
@@ -146657,9 +146736,11 @@
       "verified_evidence": null
     },
     {
-      "blood_files": [],
+      "blood_files": [
+        "src/core/rng.blood"
+      ],
       "blood_name": "cv.rand_shuffle",
-      "blood_symbol": null,
+      "blood_symbol": "cv.Rng.rand_shuffle",
       "class_name": null,
       "cpp_name": "randShuffle",
       "defaults": [
@@ -146675,23 +146756,32 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "2 default args: iterFactor=1., rng=0",
+      "notes": "2 default args: iterFactor=1., rng=0; Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
       "overload_group": "core:cv:randShuffle",
       "qualified_name": "cv::randShuffle",
       "signature": "void randShuffle(InputOutputArray dst, double iterFactor = 1., RNG* rng = 0)",
-      "status": "pending",
+      "status": "verified",
       "tests": {
-        "blood": [],
-        "differential": [],
+        "blood": [
+          "src/core/core_basics_tests.blood",
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
+        ],
+        "differential": [
+          "tools/diff_test.py",
+          "test_results/diff_core_batch2_rng_polar.json"
+        ],
         "upstream": []
       },
-      "tolerance_mode": "float",
-      "verified_evidence": null
+      "tolerance_mode": "exact",
+      "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.randShuffle, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.randShuffle --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
     },
     {
-      "blood_files": [],
+      "blood_files": [
+        "src/core/rng.blood"
+      ],
       "blood_name": "cv.randn",
-      "blood_symbol": null,
+      "blood_symbol": "cv.randn",
       "class_name": null,
       "cpp_name": "randn",
       "defaults": [],
@@ -146704,18 +146794,25 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "",
+      "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
       "overload_group": "core:cv:randn",
       "qualified_name": "cv::randn",
       "signature": "void randn(InputOutputArray dst, InputArray mean, InputArray stddev)",
-      "status": "pending",
+      "status": "verified",
       "tests": {
-        "blood": [],
-        "differential": [],
+        "blood": [
+          "src/core/core_basics_tests.blood",
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
+        ],
+        "differential": [
+          "tools/diff_test.py",
+          "test_results/diff_core_batch2_rng_polar.json"
+        ],
         "upstream": []
       },
       "tolerance_mode": "exact",
-      "verified_evidence": null
+      "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.randn, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.randn --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
     },
     {
       "blood_files": [],
@@ -146747,9 +146844,11 @@
       "verified_evidence": null
     },
     {
-      "blood_files": [],
+      "blood_files": [
+        "src/core/rng.blood"
+      ],
       "blood_name": "cv.randu",
-      "blood_symbol": null,
+      "blood_symbol": "cv.randu",
       "class_name": null,
       "cpp_name": "randu",
       "defaults": [],
@@ -146762,18 +146861,25 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "",
+      "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
       "overload_group": "core:cv:randu",
       "qualified_name": "cv::randu",
       "signature": "void randu(InputOutputArray dst, InputArray low, InputArray high)",
-      "status": "pending",
+      "status": "verified",
       "tests": {
-        "blood": [],
-        "differential": [],
+        "blood": [
+          "src/core/core_basics_tests.blood",
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
+        ],
+        "differential": [
+          "tools/diff_test.py",
+          "test_results/diff_core_batch2_rng_polar.json"
+        ],
         "upstream": []
       },
       "tolerance_mode": "exact",
-      "verified_evidence": null
+      "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.randu, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.randu --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
     },
     {
       "blood_files": [],
@@ -148737,7 +148843,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.",
+      "notes": "Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.; Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.",
       "overload_group": "core:cv:repeat",
       "qualified_name": "cv::repeat",
       "signature": "Mat repeat(const Mat& src, int ny, int nx)",
@@ -148778,7 +148884,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -149018,7 +149125,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -151478,7 +151586,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -152763,7 +152872,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",
@@ -152792,7 +152902,7 @@
       "module": "core",
       "module_classification": "cxx_library",
       "namespace": "cv",
-      "notes": "Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.",
+      "notes": "Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.; Implemented via shared kernel; specific C++ overload signature not yet separately exercised by differential harness.",
       "overload_group": "core:cv:split",
       "qualified_name": "cv::split",
       "signature": "void split(const Mat& src, Mat* mvbegin)",
@@ -154904,7 +155014,8 @@
       "tests": {
         "blood": [
           "src/core/core_basics_tests.blood",
-          "src/core/matrix_ops_tests.blood"
+          "src/core/matrix_ops_tests.blood",
+          "src/core/rng_polar_tests.blood"
         ],
         "differential": [
           "tools/diff_test.py",

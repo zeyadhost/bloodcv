@@ -1,0 +1,629 @@
+namespace cv
+
+// Multiply-with-carry RNG and distribution fillers (`cv::RNG`, `cv::randu`, `cv::randn`, `cv::randShuffle`)
+// ported line-for-line from `modules/core/include/opencv2/core/operations.hpp:394-418` and
+// `modules/core/src/rand.cpp`.
+
+pub const CV_RNG_COEFF_U64: u64 = 4164903690u64
+pub const RNG_UNIFORM: i32 = 0
+pub const RNG_NORMAL: i32 = 1
+priv const RNG_BLOCK_SIZE: u64 = 1024u64
+priv const FLT_MIN_F32: f32 = 1.1754943508222875e-38f32
+
+pub struct Rng {
+    priv state: u64
+}
+
+/// `RNG(state)` — `state == 0` maps to `0xffffffff`.
+pub fn rng_new(seed: u64) -> Rng {
+    Rng { state: if seed != 0u64 { seed } else { 0xffffffffu64 } }
+}
+
+/// Default `RNG()` — `state = 0xffffffff`.
+pub fn rng_default() -> Rng {
+    rng_new(0xffffffffu64)
+}
+
+pub fn Rng.get_state(r: Rng) -> u64 {
+    r.state
+}
+
+pub fn Rng.set_state(mut r: Rng, s: u64) {
+    r.state = if s != 0u64 { s } else { 0xffffffffu64 }
+}
+
+@inline @overflow(wrap)
+priv fn rng_step(state: u64) -> u64 {
+    (state & 0xffffffffu64) * CV_RNG_COEFF_U64 + (state >> 32u64)
+}
+
+/// `RNG::next()` (`operations.hpp:415`).
+pub fn Rng.next(mut r: Rng) -> u32 {
+    r.state = rng_step(r.state)
+    r.state.to_u32()
+}
+
+/// `RNG::operator float()` (`operations.hpp:403`).
+pub fn Rng.next_f32(mut r: Rng) -> f32 {
+    r.next().to_f32() * 2.3283064365386962890625e-10f32
+}
+
+@inline @overflow(wrap)
+priv fn abs_i32_wrap(x: i32) -> i32 {
+    if x < 0 { -x } else { x }
+}
+
+// Low-level typed byte writers into a mutable slice `b` at byte offset `off`.
+@inline
+fn store_i32_sat_at(mut b: [u8], off: u64, depth: i32, v: i32) {
+    if depth == CV_8U {
+        b[off] = sat_u8_i32(v)
+    } else if depth == CV_8S {
+        b[off] = sat_i8_i32(v).to_u8()
+    } else if depth == CV_16U {
+        std.bytes.store_u16_le_slice(mut b, off, sat_u16_i32(v))
+    } else if depth == CV_16S {
+        std.bytes.store_u16_le_slice(mut b, off, sat_i16_i32(v).to_u16())
+    } else {
+        std.bytes.store_u32_le_slice(mut b, off, v.to_u32())
+    }
+}
+
+@inline
+fn store_f32_sample(mut b: [u8], off: u64, depth: i32, v: f32) {
+    if depth == CV_32F {
+        std.bytes.store_u32_le_slice(mut b, off, v.to_bits())
+    } else if depth == CV_16F {
+        std.bytes.store_u16_le_slice(mut b, off, std.f16.to_bits(v.to_f16()))
+    } else if depth == CV_8U {
+        b[off] = sat_u8_f32(v)
+    } else if depth == CV_8S {
+        b[off] = sat_i8_f32(v).to_u8()
+    } else if depth == CV_16U {
+        std.bytes.store_u16_le_slice(mut b, off, sat_u16_f32(v))
+    } else if depth == CV_16S {
+        std.bytes.store_u16_le_slice(mut b, off, sat_i16_f32(v).to_u16())
+    } else if depth == CV_32S {
+        std.bytes.store_u32_le_slice(mut b, off, cv_round_f32(v).to_u32())
+    } else {
+        std.bytes.store_u64_le_slice(mut b, off, v.to_f64().to_bits())
+    }
+}
+
+@inline
+fn store_f64_sample(mut b: [u8], off: u64, v: f64) {
+    std.bytes.store_u64_le_slice(mut b, off, v.to_bits())
+}
+
+priv struct UniformPlan {
+    fast_int: bool
+    small_flag: bool
+    ip0: Vec<i32>
+    ip1: Vec<i32>
+    ds_d: Vec<u32>
+    ds_m: Vec<u32>
+    ds_sh1: Vec<u32>
+    ds_sh2: Vec<u32>
+    ds_delta: Vec<i32>
+    fp_s: Vec<f32>
+    fp_b: Vec<f32>
+    dp_s: Vec<f64>
+    dp_b: Vec<f64>
+}
+
+priv fn build_uniform_plan(depth: i32, cn: u64, low: Scalar, high: Scalar, saturate_range: bool) -> UniformPlan {
+    let plan = UniformPlan {
+        fast_int: false, small_flag: true,
+        ip0: Vec.with_capacity<i32>(cn), ip1: Vec.with_capacity<i32>(cn),
+        ds_d: Vec.with_capacity<u32>(cn), ds_m: Vec.with_capacity<u32>(cn),
+        ds_sh1: Vec.with_capacity<u32>(cn), ds_sh2: Vec.with_capacity<u32>(cn),
+        ds_delta: Vec.with_capacity<i32>(cn),
+        fp_s: Vec.with_capacity<f32>(cn), fp_b: Vec.with_capacity<f32>(cn),
+        dp_s: Vec.with_capacity<f64>(cn), dp_b: Vec.with_capacity<f64>(cn),
+    }
+
+    if depth <= CV_32S {
+        let (f_res, s_res, ip0_res, ip1_res) = build_int_ranges(depth, cn, low, high, saturate_range)
+        plan.fast_int = f_res
+        plan.small_flag = s_res
+        plan.ip0 = move ip0_res
+        plan.ip1 = move ip1_res
+
+        if !plan.fast_int {
+            for ch in 0..cn {
+                let d_u32 = add1_wrap_u32(plan.ip0[ch])
+                let l: u64 = loop (li: u64 = 0u64) {
+                    if li >= 63u64 {
+                        break li
+                    }
+                    if (1u64 << li) >= d_u32.to_u64() {
+                        break li
+                    }
+                    continue(li + 1u64)
+                }
+                let (ds_m_v, ds_d_v, sh1, sh2, delta_v) = compute_div_struct(d_u32, l, plan.ip1[ch])
+                plan.ds_d.push(ds_d_v)
+                plan.ds_m.push(ds_m_v)
+                plan.ds_sh1.push(sh1)
+                plan.ds_sh2.push(sh2)
+                plan.ds_delta.push(delta_v)
+            }
+        }
+        return plan
+    }
+
+    let scale: f64 = if depth == CV_64F {
+        5.4210108624275221700372640043497e-20
+    } else {
+        2.3283064365386962890625e-10
+    }
+    let maxdiff: f64 = if saturate_range { 3.4028234663852886e38 } else { 1.7976931348623157e308 }
+    for ch in 0..cn {
+        let p1 = low.at(ch)
+        let p2 = high.at(ch)
+        if depth != CV_64F {
+            let diff = p2 - p1
+            let md = if diff < maxdiff { diff } else { maxdiff }
+            plan.fp_s.push((md * scale).to_f32())
+            plan.fp_b.push(((p2 + p1) * 0.5).to_f32())
+        } else {
+            let diff = p2 - p1
+            let md = if diff < 1.7976931348623157e308 { diff } else { 1.7976931348623157e308 }
+            plan.dp_s.push(md * scale)
+            plan.dp_b.push((p2 + p1) * 0.5)
+        }
+    }
+    plan
+}
+
+@overflow(wrap)
+priv fn add1_wrap_u32(v: i32) -> u32 {
+    (v + 1).to_u32()
+}
+
+@overflow(wrap)
+priv fn compute_div_struct(d: u32, l: u64, delta_v: i32) -> (u32, u32, u32, u32, i32) {
+    let denom = d.to_u64()
+    let m_val: u32 = if denom == 0u64 {
+        0u32
+    } else {
+        (((1u64 << 32u64) * ((1u64 << l) - denom)) / denom).to_u32() + 1u32
+    }
+    let sh1: u32 = if l < 1u64 { l.to_u32() } else { 1u32 }
+    let sh2: u32 = if l > 1u64 { (l - 1u64).to_u32() } else { 0u32 }
+    (m_val, d, sh1, sh2, delta_v)
+}
+
+@overflow(wrap)
+priv fn build_int_ranges(depth: i32, cn: u64, low: Scalar, high: Scalar, saturate_range: bool) -> (bool, bool, Vec<i32>, Vec<i32>) {
+    let ip0: Vec<i32> = []
+    let ip1: Vec<i32> = []
+    let fast_int: bool = true
+    let small_flag: bool = true
+    let min_lo: f64 = if depth == CV_8U || depth == CV_16U {
+        0.0
+    } else if depth == CV_8S {
+        -128.0
+    } else if depth == CV_16S {
+        -32768.0
+    } else {
+        -2147483648.0
+    }
+    let max_hi: f64 = if depth == CV_8U {
+        256.0
+    } else if depth == CV_16U {
+        65536.0
+    } else if depth == CV_8S {
+        128.0
+    } else if depth == CV_16S {
+        32768.0
+    } else {
+        2147483647.0
+    }
+
+    for ch in 0..cn {
+        let v0 = low.at(ch)
+        let v1 = high.at(ch)
+        let mut_a = if v0 < v1 { v0 } else { v1 }
+        let mut_b = if v0 > v1 { v0 } else { v1 }
+        let mut_a2 = if saturate_range && mut_a < min_lo { min_lo } else { mut_a }
+        let mut_b2 = if saturate_range && mut_b > max_hi { max_hi } else { mut_b }
+        let d = cv_ceil_f64(mut_a2)
+        let diff_floor = cv_floor_f64(mut_b2)
+        let idiff: i32 = diff_floor - d - 1
+        let ip0_val: i32 = idiff
+        if idiff < 0 {
+            idiff = 0
+            ip0_val = 0
+        }
+        let diff = mut_b2 - mut_a2
+        ip0.push(ip0_val)
+        ip1.push(d)
+        fast_int = fast_int && diff <= 4294967296.0 && (idiff & add1_wrap_i32(idiff)) == 0
+        if fast_int {
+            small_flag = small_flag && idiff <= 255
+        } else {
+            if diff > 2147483647.0 {
+                ip0[ch] = std.i32.MAX
+            }
+            if mut_a2 < -1073741824.0 {
+                ip1[ch] = -1073741824
+            }
+        }
+    }
+    (fast_int, small_flag, ip0, ip1)
+}
+
+@overflow(wrap)
+priv fn add1_wrap_i32(v: i32) -> i32 { v + 1 }
+
+/// Computes pixel byte offset within `dst` span for sample index `s` inside a plane of `plane_pixels`
+/// pixels, given plane index `pl`, channel count `cn`, row stride `dstep` and element size `esz`.
+@inline
+priv fn plane_sample_offset(pl: u64, s_in_plane: u64, cn: u64, dstep: u64, esz: u64, continuous: bool) -> u64 {
+    let esz1 = esz / cn
+    let ch = s_in_plane % cn
+    let pix_in_plane = s_in_plane / cn
+    if continuous {
+        pix_in_plane * esz + ch * esz1
+    } else {
+        pl * dstep + pix_in_plane * esz + ch * esz1
+    }
+}
+
+/// `cv::RNG::fill(dst, RNG::UNIFORM, low, high, saturateRange=false)` for `Scalar` bounds.
+@overflow(wrap)
+pub fn Rng.uniform_fill(mut r: Rng, mut dst: Mat, low: Scalar, high: Scalar, saturate_range: bool) fails { Error } {
+    cv_assert(!dst.is_empty(), "RNG.fill: matrix must not be empty")?
+    let cn_i = dst.channels()
+    cv_assert(cn_i <= 4, "RNG.fill via Scalar parameters requires channels <= 4")?
+    let depth = dst.depth()
+    let cn = cn_i.to_u64()
+    let cols = dst.cols.to_u64()
+    let esz = dst.elem_size()
+    let dstep = dst.step()
+    let continuous = dst.is_continuous()
+    let nplanes: u64 = if continuous { 1u64 } else { dst.rows.to_u64() }
+    let plane_pixels: u64 = if continuous { dst.total() } else { cols }
+    let block_pixels_max = (RNG_BLOCK_SIZE + cn - 1u64) / cn
+
+    let plan = build_uniform_plan(depth, cn, low, high, saturate_range)
+
+    let state: u64 = r.state
+
+    for pl in 0..nplanes {
+        let j0: u64 = 0u64
+        while j0 < plane_pixels {
+            let rem = plane_pixels - j0
+            let len = if rem < block_pixels_max { rem } else { block_pixels_max }
+            let nsamp = len * cn
+            if depth <= CV_32S {
+                if plan.fast_int {
+                    let i: u64 = 0u64
+                    if !plan.small_flag {
+                        while i + 4u64 <= nsamp {
+                            for k in 0..4u64 {
+                                state = rng_step(state)
+                                let idx = i + k
+                                let ch = idx % cn
+                                let t0 = (state.to_u32().to_i32() & plan.ip0[ch]) + plan.ip1[ch]
+                                let off = plane_sample_offset(pl, j0 * cn + idx, cn, dstep, esz, continuous)
+                                let buf = dst.buf_mut()
+                                store_i32_sat_at(mut buf, off, depth, t0)
+                            }
+                            i += 4u64
+                        }
+                    } else {
+                        while i + 4u64 <= nsamp {
+                            state = rng_step(state)
+                            let t = state.to_u32().to_i32()
+                            let vals = [
+                                (t & plan.ip0[(i % cn)]) + plan.ip1[i % cn],
+                                ((t >> 8) & plan.ip0[((i + 1u64) % cn)]) + plan.ip1[(i + 1u64) % cn],
+                                ((t >> 16) & plan.ip0[((i + 2u64) % cn)]) + plan.ip1[(i + 2u64) % cn],
+                                ((t >> 24) & plan.ip0[((i + 3u64) % cn)]) + plan.ip1[(i + 3u64) % cn],
+                            ]
+                            for k in 0..4u64 {
+                                let idx = i + k
+                                let off = plane_sample_offset(pl, j0 * cn + idx, cn, dstep, esz, continuous)
+                                let buf = dst.buf_mut()
+                                store_i32_sat_at(mut buf, off, depth, vals[k])
+                            }
+                            i += 4u64
+                        }
+                    }
+                    while i < nsamp {
+                        state = rng_step(state)
+                        let ch = i % cn
+                        let t0 = (state.to_u32().to_i32() & plan.ip0[ch]) + plan.ip1[ch]
+                        let off = plane_sample_offset(pl, j0 * cn + i, cn, dstep, esz, continuous)
+                        let buf = dst.buf_mut()
+                        store_i32_sat_at(mut buf, off, depth, t0)
+                        i += 1u64
+                    }
+                } else {
+                    // randi_ DivStruct exact-modulo path.
+                    for i in 0..nsamp {
+                        state = rng_step(state)
+                        let ch = i % cn
+                        let t = state.to_u32()
+                        let v0 = ((t.to_u64() * plan.ds_m[ch].to_u64()) >> 32u64).to_u32()
+                        let v1 = wrap_u32_shr(wrap_u32_sub(t, v0), plan.ds_sh1[ch])
+                        let v2 = wrap_u32_shr(wrap_u32_add(v0, v1), plan.ds_sh2[ch])
+                        let v3 = wrap_u32_sub(t, wrap_u32_mul(v2, plan.ds_d[ch]))
+                        let v = wrap_u32_add(v3, plan.ds_delta[ch].to_u32())
+                        let off = plane_sample_offset(pl, j0 * cn + i, cn, dstep, esz, continuous)
+                        let buf = dst.buf_mut()
+                        store_i32_sat_at(mut buf, off, depth, v.to_i32())
+                    }
+                }
+            } else if depth != CV_64F {
+                // randf_32f: multiply-only pass into buffer, then separate bias add pass.
+                let tmp: Vec<f32> = Vec.filled<f32>(nsamp, 0.0f32)
+                for i in 0..nsamp {
+                    state = rng_step(state)
+                    let t = state.to_u32().to_i32()
+                    let ch = i % cn
+                    tmp[i] = t.to_f32() * plan.fp_s[ch]
+                }
+                for i in 0..nsamp {
+                    let ch = i % cn
+                    let v = tmp[i] + plan.fp_b[ch]
+                    let off = plane_sample_offset(pl, j0 * cn + i, cn, dstep, esz, continuous)
+                    let buf = dst.buf_mut()
+                    store_f32_sample(mut buf, off, depth, v)
+                }
+            } else {
+                // randf_64f: v = (temp >> 32) | (temp << 32), arr = (double)(int64)v * scale, then += bias.
+                let tmp: Vec<f64> = Vec.filled<f64>(nsamp, 0.0)
+                for i in 0..nsamp {
+                    state = rng_step(state)
+                    let rot = (state >> 32u64) | (state << 32u64)
+                    let ch = i % cn
+                    tmp[i] = rot.to_i64().to_f64() * plan.dp_s[ch]
+                }
+                for i in 0..nsamp {
+                    let ch = i % cn
+                    let v = tmp[i] + plan.dp_b[ch]
+                    let off = plane_sample_offset(pl, j0 * cn + i, cn, dstep, esz, continuous)
+                    let buf = dst.buf_mut()
+                    store_f64_sample(mut buf, off, v)
+                }
+            }
+            j0 += len
+        }
+    }
+    r.state = state
+}
+
+@overflow(wrap) priv fn wrap_u32_shr(a: u32, sh: u32) -> u32 { a >> (sh % 32u32) }
+@overflow(wrap) priv fn wrap_u32_sub(a: u32, b: u32) -> u32 { a - b }
+@overflow(wrap) priv fn wrap_u32_add(a: u32, b: u32) -> u32 { a + b }
+@overflow(wrap) priv fn wrap_u32_mul(a: u32, b: u32) -> u32 { a * b }
+
+priv struct ZigguratTables {
+    kn: Vec<u32>
+    wn: Vec<f32>
+    fn_tab: Vec<f32>
+}
+
+priv fn build_ziggurat_tables() -> ZigguratTables {
+    let m1: f64 = 2147483648.0
+    let dn0: f64 = 3.442619855899
+    let vn: f64 = 9.91256303526217e-3
+    let q = vn / (-0.5 * dn0 * dn0).exp()
+    let kn: Vec<u32> = Vec.filled<u32>(128u64, 0u32)
+    let wn: Vec<f32> = Vec.filled<f32>(128u64, 0.0f32)
+    let fn_tab: Vec<f32> = Vec.filled<f32>(128u64, 0.0f32)
+    kn[0] = ((dn0 / q) * m1).to_u64().to_u32()
+    kn[1] = 0u32
+    wn[0] = (q / m1).to_f32()
+    wn[127] = (dn0 / m1).to_f32()
+    fn_tab[0] = 1.0f32
+    fn_tab[127] = (-0.5 * dn0 * dn0).exp().to_f32()
+    let dn: f64 = dn0
+    let tn: f64 = dn0
+    loop (i: i64 = 126) {
+        if i < 1 {
+            break
+        }
+        dn = (-2.0 * (vn / dn + (-0.5 * dn * dn).exp()).ln()).sqrt()
+        let idx = i.to_u64()
+        kn[idx + 1u64] = ((dn / tn) * m1).to_u64().to_u32()
+        tn = dn
+        fn_tab[idx] = (-0.5 * dn * dn).exp().to_f32()
+        wn[idx] = (dn / m1).to_f32()
+        continue(i - 1)
+    }
+    ZigguratTables { kn: move kn, wn: move wn, fn_tab: move fn_tab }
+}
+
+@overflow(wrap)
+priv fn ziggurat_block(kn: [u32], wn: [f32], fn_tab: [f32], mut out: [f32], state: u64) -> u64 {
+    let r = 3.442620f32
+    let rng_flt = 2.3283064365386962890625e-10f32
+    let st: u64 = state
+    let n = out.len()
+    for i in 0..n {
+        let sample = loop (_unused_x: f32 = 0.0f32) {
+            let hz = st.to_u32().to_i32()
+            st = rng_step(st)
+            let iz_u = (hz & 127).to_u64()
+            let x0 = hz.to_f32() * wn[iz_u]
+            if abs_i32_wrap(hz).to_u32() < kn[iz_u] {
+                break x0
+            }
+            if iz_u == 0u64 {
+                let fx = loop (prev_x: f32 = 0.0f32, prev_y: f32 = 0.0f32) {
+                    let xu = st.to_u32().to_f32() * rng_flt
+                    st = rng_step(st)
+                    let yu = st.to_u32().to_f32() * rng_flt
+                    st = rng_step(st)
+                    let xn = (-(xu + FLT_MIN_F32).ln().to_f64() * 0.2904764).to_f32()
+                    let yn = (-(yu + FLT_MIN_F32).ln().to_f64()).to_f32()
+                    if yn + yn < xn * xn {
+                        continue(xn, yn)
+                    }
+                    break if hz > 0 { r + xn } else { -r - xn }
+                }
+                break fx
+            } else {
+                let yu = st.to_u32().to_f32() * rng_flt
+                st = rng_step(st)
+                let lhs = fn_tab[iz_u] + yu * (fn_tab[iz_u - 1u64] - fn_tab[iz_u])
+                let rhs = (-0.5 * x0.to_f64() * x0.to_f64()).exp()
+                if lhs.to_f64() < rhs {
+                    break x0
+                }
+                continue(0.0f32)
+            }
+        }
+        out[i] = sample
+    }
+    st
+}
+
+/// `cv::RNG::fill(dst, RNG::NORMAL, mean, stddev)` — Ziggurat normal sampling + `randnScale_`.
+pub fn Rng.normal_fill(mut r: Rng, mut dst: Mat, mean: Scalar, stddev: Scalar) fails { Error } {
+    cv_assert(!dst.is_empty(), "RNG.fill: matrix must not be empty")?
+    let cn_i = dst.channels()
+    cv_assert(cn_i <= 4, "RNG.fill via Scalar parameters requires channels <= 4")?
+    let depth = dst.depth()
+    cv_assert(depth != CV_16F, "randnScale does not support CV_16F")?
+    let cn = cn_i.to_u64()
+    let cols = dst.cols.to_u64()
+    let esz = dst.elem_size()
+    let dstep = dst.step()
+    let continuous = dst.is_continuous()
+    let nplanes: u64 = if continuous { 1u64 } else { dst.rows.to_u64() }
+    let plane_pixels: u64 = if continuous { dst.total() } else { cols }
+    let block_pixels_max = (RNG_BLOCK_SIZE + cn - 1u64) / cn
+
+    let zt = build_ziggurat_tables()
+    let mean_f: Vec<f32> = Vec.filled<f32>(cn, 0.0f32)
+    let sd_f: Vec<f32> = Vec.filled<f32>(cn, 0.0f32)
+    let mean_d: Vec<f64> = Vec.filled<f64>(cn, 0.0)
+    let sd_d: Vec<f64> = Vec.filled<f64>(cn, 0.0)
+    for ch in 0..cn {
+        mean_f[ch] = mean.at(ch).to_f32()
+        sd_f[ch] = stddev.at(ch).to_f32()
+        mean_d[ch] = mean.at(ch)
+        sd_d[ch] = stddev.at(ch)
+    }
+
+    let st: u64 = r.state
+    for pl in 0..nplanes {
+        let j0: u64 = 0u64
+        while j0 < plane_pixels {
+            let rem = plane_pixels - j0
+            let len = if rem < block_pixels_max { rem } else { block_pixels_max }
+            let nsamp = len * cn
+            let nbuf: Vec<f32> = Vec.filled<f32>(nsamp, 0.0f32)
+            let nb = nbuf.view_of_mut()
+            st = ziggurat_block(zt.kn.view_of(), zt.wn.view_of(), zt.fn_tab.view_of(), mut nb, st)
+
+            if depth == CV_64F {
+                for i in 0..nsamp {
+                    let ch = i % cn
+                    let v = nbuf[i].to_f64() * sd_d[ch] + mean_d[ch]
+                    let off = plane_sample_offset(pl, j0 * cn + i, cn, dstep, esz, continuous)
+                    let buf = dst.buf_mut()
+                    store_f64_sample(mut buf, off, v)
+                }
+            } else {
+                for i in 0..nsamp {
+                    let ch = i % cn
+                    let v = nbuf[i] * sd_f[ch] + mean_f[ch]
+                    let off = plane_sample_offset(pl, j0 * cn + i, cn, dstep, esz, continuous)
+                    let buf = dst.buf_mut()
+                    store_f32_sample(mut buf, off, depth, v)
+                }
+            }
+            j0 += len
+        }
+    }
+    r.state = st
+}
+
+pub fn Rng.randu(mut r: Rng, mut dst: Mat, low: Scalar, high: Scalar) fails { Error } {
+    r.uniform_fill(mut dst, low, high, false)?
+}
+
+pub fn Rng.randn(mut r: Rng, mut dst: Mat, mean: Scalar, stddev: Scalar) fails { Error } {
+    r.normal_fill(mut dst, mean, stddev)?
+}
+
+pub fn randu(mut dst: Mat, low: Scalar, high: Scalar) fails { Error } {
+    let r = rng_default()
+    r.randu(mut dst, low, high)?
+}
+
+pub fn randn(mut dst: Mat, mean: Scalar, stddev: Scalar) fails { Error } {
+    let r = rng_default()
+    r.randn(mut dst, mean, stddev)?
+}
+
+pub fn randu_seeded(rows: i32, cols: i32, typ: i32, low: Scalar, high: Scalar, seed: u64) -> Mat fails { Error } {
+    let dst = Mat.zeros(rows, cols, typ)?
+    let r = rng_new(seed)
+    r.randu(mut dst, low, high)?
+    dst
+}
+
+pub fn randn_seeded(rows: i32, cols: i32, typ: i32, mean: Scalar, stddev: Scalar, seed: u64) -> Mat fails { Error } {
+    let dst = Mat.zeros(rows, cols, typ)?
+    let r = rng_new(seed)
+    r.randn(mut dst, mean, stddev)?
+    dst
+}
+
+/// `cv::randShuffle(dst, iterFactor, rng)` — OpenCV's `randShuffle_` ignores `iterFactor` and runs
+/// `for i in 0..total: j = rng % total; swap(arr[j], arr[i])` (or per-pixel random `(i1, j1)` when
+/// non-continuous). Supports exact `elemSize` table set `{1,2,3,4,6,8,12,16,24,32}` (`-215` otherwise).
+pub fn Rng.rand_shuffle(mut r: Rng, mut dst: Mat, iter_factor: f64) fails { Error } {
+    let _ = iter_factor
+    let esz = dst.elem_size()
+    cv_assert(esz <= 32u64, "randShuffle elemSize must be <= 32")?
+    let ok_esz = esz == 1u64 || esz == 2u64 || esz == 3u64 || esz == 4u64 || esz == 6u64 ||
+        esz == 8u64 || esz == 12u64 || esz == 16u64 || esz == 24u64 || esz == 32u64
+    cv_assert(ok_esz, "randShuffle elemSize not in supported table")?
+
+    let sz: u64 = dst.total()
+    let sz_u32 = sz.to_u32()
+    let cont = dst.is_continuous()
+    let rows = dst.rows.to_u64()
+    let cols_u32 = dst.cols.to_u32()
+    let cols = cols_u32.to_u64()
+    let dstep = dst.step()
+    let all = dst.buf_mut()
+    if cont {
+        for i in 0..sz {
+            if sz_u32 == 0u32 {
+                break
+            }
+            let j = (r.next() % sz_u32).to_u64()
+            let oi = i * esz
+            let oj = j * esz
+            for b in 0..esz {
+                let tmp = all[oi + b]
+                all[oi + b] = all[oj + b]
+                all[oj + b] = tmp
+            }
+        }
+    } else {
+        for i0 in 0..rows {
+            for j0 in 0..cols {
+                let k1 = if sz_u32 == 0u32 { 0u32 } else { r.next() % sz_u32 }
+                let i1 = (k1 / cols_u32).to_u64()
+                let j1 = (k1 % cols_u32).to_u64()
+                let oa = i0 * dstep + j0 * esz
+                let ob = i1 * dstep + j1 * esz
+                for b in 0..esz {
+                    let tmp = all[oa + b]
+                    all[oa + b] = all[ob + b]
+                    all[ob + b] = tmp
+                }
+            }
+        }
+    }
+}

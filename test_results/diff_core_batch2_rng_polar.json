@@ -1,0 +1,72 @@
+{
+  "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+  "seed": 20261226,
+  "cases_per_op": 500,
+  "totals": {
+    "pass": 3500,
+    "fail": 0,
+    "unimplemented_blood": 0,
+    "unsupported_oracle": 0
+  },
+  "implemented_ops_count": 7,
+  "verified_ops_count": 7,
+  "verified_ops": [
+    "core.cartToPolar",
+    "core.magnitude",
+    "core.phase",
+    "core.polarToCart",
+    "core.randShuffle",
+    "core.randn",
+    "core.randu"
+  ],
+  "failing_ops": [],
+  "by_op": {
+    "core.randu": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.randn": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.randShuffle": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.magnitude": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.phase": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.cartToPolar": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.polarToCart": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    }
+  },
+  "failure_samples": [],
+  "timing_s": {
+    "oracle": 0.37948012351989746,
+    "blood": 0.18342804908752441
+  }
+}

@@ -55,6 +55,27 @@ CORE_OVERLOAD_MAP = {
     "core.insertChannel": [
         ("core:cv:insertChannel#0", "cv.insert_channel"),
     ],
+    "core.randu": [
+        ("core:cv:randu#1", "cv.randu"),
+    ],
+    "core.randn": [
+        ("core:cv:randn#0", "cv.randn"),
+    ],
+    "core.randShuffle": [
+        ("core:cv:randShuffle#0", "cv.Rng.rand_shuffle"),
+    ],
+    "core.magnitude": [
+        ("core:cv:magnitude#0", "cv.magnitude"),
+    ],
+    "core.phase": [
+        ("core:cv:phase#0", "cv.phase"),
+    ],
+    "core.cartToPolar": [
+        ("core:cv:cartToPolar#0", "cv.cart_to_polar"),
+    ],
+    "core.polarToCart": [
+        ("core:cv:polarToCart#0", "cv.polar_to_cart"),
+    ],
 }
 
 CORE_FILES = {
@@ -71,6 +92,13 @@ CORE_FILES = {
     "cv.merge": ["src/core/layout.blood"],
     "cv.extract_channel": ["src/core/layout.blood"],
     "cv.insert_channel": ["src/core/layout.blood"],
+    "cv.randu": ["src/core/rng.blood"],
+    "cv.randn": ["src/core/rng.blood"],
+    "cv.Rng.rand_shuffle": ["src/core/rng.blood"],
+    "cv.magnitude": ["src/core/polar.blood"],
+    "cv.phase": ["src/core/polar.blood"],
+    "cv.cart_to_polar": ["src/core/polar.blood"],
+    "cv.polar_to_cart": ["src/core/polar.blood"],
 }
 
 
@@ -101,7 +129,7 @@ def main():
             continue
         b, d, rp = best[op]
         for fid, sym in pairs:
-            tol = "float" if op in ("core.convertTo", "core.convertScaleAbs") else "exact"
+            tol = "float" if op in ("core.convertTo", "core.convertScaleAbs", "core.magnitude", "core.phase", "core.cartToPolar", "core.polarToCart") else "exact"
             rel = str(rp.relative_to(ROOT))
             existing[fid] = {
                 "status": "verified",
@@ -109,7 +137,7 @@ def main():
                 "blood_files": CORE_FILES.get(sym, ["src/core/"]),
                 "tolerance_mode": tol,
                 "tests": {
-                    "blood": ["src/core/core_basics_tests.blood", "src/core/matrix_ops_tests.blood"],
+                    "blood": ["src/core/core_basics_tests.blood", "src/core/matrix_ops_tests.blood", "src/core/rng_polar_tests.blood"],
                     "differential": ["tools/diff_test.py", rel],
                     "upstream": [],
                 },
@@ -183,12 +211,14 @@ def main():
         "cv.Range": ("src/core/types.blood", []),
         "cv.TermCriteria": ("src/core/types.blood", []),
         "cv.RotatedRect": ("src/core/types.blood", []),
+        "cv.Rng": ("src/core/rng.blood", ["src/core/rng_polar_tests.blood"]),
     }
     feats = json.loads((ROOT / "inventory/features.json").read_text())["features"]
     for f in feats:
         bn = f.get("blood_name")
-        if f.get("kind") in ("class", "struct") and bn in type_specs and f.get("namespace") == "cv" and f.get("module") == "core":
-            bf, tb = type_specs[bn]
+        if f.get("kind") in ("class", "struct") and (bn in type_specs or (f.get("cpp_name") == "RNG" and f.get("module") == "core")) and f.get("namespace") == "cv" and f.get("module") == "core":
+            bf, tb = type_specs[bn] if bn in type_specs else ("src/core/rng.blood", ["src/core/rng_polar_tests.blood"])
+            if f.get("cpp_name") == "RNG": bn = "cv.Rng"
             existing[f["id"]] = {
                 "status": "implemented_unverified",
                 "blood_symbol": bn,
@@ -239,7 +269,7 @@ def main():
                     "status": "implemented_unverified",
                     "blood_symbol": sym,
                     "blood_files": [bf],
-                    "tests": {"blood": ["src/core/core_basics_tests.blood", "src/core/matrix_ops_tests.blood"], "differential": [], "upstream": []},
+                    "tests": {"blood": ["src/core/core_basics_tests.blood", "src/core/matrix_ops_tests.blood", "src/core/rng_polar_tests.blood"], "differential": [], "upstream": []},
                     "notes": "Implemented on Blood cv.Mat with corresponding OpenCV semantics; overload not individually verified in differential harness yet.",
                     "notes_mode": "append",
                 }

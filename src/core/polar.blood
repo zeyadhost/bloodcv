@@ -1,0 +1,462 @@
+namespace cv
+
+// Exact native-Blood port of OpenCV's `magnitude`, `phase`, `cartToPolar`, `polarToCart` scalar and
+// AVX2 SIMD polynomial algorithms from `modules/core/src/mathfuncs_core.simd.hpp` and
+// `modules/core/include/opencv2/core/hal/intrin_math.hpp` (`v_atan_f32`, `v_sincos_default_32f`).
+// Replicates OpenCV's exact plane/block chunking (`BLOCK_SIZE = 1024`) and SIMD-vs-scalar tail split
+// (non-inplace pure functions cover the whole block via SIMD overlap when `len >= VECSZ*2`).
+
+priv const SIN_TABLE_64: [f64; 64] = [
+    0.00000000000000000000, 0.09801714032956060400,
+    0.19509032201612825000, 0.29028467725446233000,
+    0.38268343236508978000, 0.47139673682599764000,
+    0.55557023301960218000, 0.63439328416364549000,
+    0.70710678118654746000, 0.77301045336273699000,
+    0.83146961230254524000, 0.88192126434835494000,
+    0.92387953251128674000, 0.95694033573220894000,
+    0.98078528040323043000, 0.99518472667219682000,
+    1.00000000000000000000, 0.99518472667219693000,
+    0.98078528040323043000, 0.95694033573220894000,
+    0.92387953251128674000, 0.88192126434835505000,
+    0.83146961230254546000, 0.77301045336273710000,
+    0.70710678118654757000, 0.63439328416364549000,
+    0.55557023301960218000, 0.47139673682599786000,
+    0.38268343236508989000, 0.29028467725446239000,
+    0.19509032201612861000, 0.09801714032956082600,
+    0.00000000000000012246, -0.09801714032956059000,
+    -0.19509032201612836000, -0.29028467725446211000,
+    -0.38268343236508967000, -0.47139673682599764000,
+    -0.55557023301960196000, -0.63439328416364527000,
+    -0.70710678118654746000, -0.77301045336273666000,
+    -0.83146961230254524000, -0.88192126434835494000,
+    -0.92387953251128652000, -0.95694033573220882000,
+    -0.98078528040323032000, -0.99518472667219693000,
+    -1.00000000000000000000, -0.99518472667219693000,
+    -0.98078528040323043000, -0.95694033573220894000,
+    -0.92387953251128663000, -0.88192126434835505000,
+    -0.83146961230254546000, -0.77301045336273688000,
+    -0.70710678118654768000, -0.63439328416364593000,
+    -0.55557023301960218000, -0.47139673682599792000,
+    -0.38268343236509039000, -0.29028467725446250000,
+    -0.19509032201612872000, -0.09801714032956050600,
+]
+
+priv fn atan_coeffs() -> (f32, f32, f32, f32) {
+    let rad_to_deg: f32 = (180.0 / std.f64.PI).to_f32()
+    (0.9997878412794807f32 * rad_to_deg, -0.3258083974640975f32 * rad_to_deg, 0.1555786518463281f32 * rad_to_deg, -0.04432655554792128f32 * rad_to_deg)
+}
+
+/// Scalar tail `atan_f32(y, x)` in degrees `[0, 360)` (`mathfuncs_core.simd.hpp` scalar `atan_f32`).
+pub fn atan_deg_f32(y: f32, x: f32) -> f32 {
+    let (p1, p3, p5, p7) = atan_coeffs()
+    let eps: f32 = 2.220446049250313e-16f32
+    let ax = x.abs()
+    let ay = y.abs()
+    let raw_a: f32 = if ax >= ay {
+        let c = ay / (ax + eps)
+        let c2 = c * c
+        (((p7 * c2 + p5) * c2 + p3) * c2 + p1) * c
+    } else {
+        let c = ax / (ay + eps)
+        let c2 = c * c
+        90.0f32 - (((p7 * c2 + p5) * c2 + p3) * c2 + p1) * c
+    }
+    let a1 = if x < 0.0f32 { 180.0f32 - raw_a } else { raw_a }
+    if y < 0.0f32 { 360.0f32 - a1 } else { a1 }
+}
+
+/// SIMD `v_atan_f32` single-lane math (`mathfuncs_core.simd.hpp:80` — nested FMA Horner + min/max).
+pub fn atan_v_f32_lane(y: f32, x: f32) -> f32 {
+    let (p1, p3, p5, p7) = atan_coeffs()
+    let eps: f32 = 2.220446049250313e-16f32
+    let ax = x.abs()
+    let ay = y.abs()
+    let mn = if ax < ay { ax } else { ay }
+    let mx = if ax > ay { ax } else { ay }
+    let c = mn / (mx + eps)
+    let cc = c * c
+    let poly = std.f32.fma(std.f32.fma(std.f32.fma(cc, p7, p5), cc, p3), cc, p1)
+    let a0 = poly * c
+    let a1 = if ax >= ay { a0 } else { 90.0f32 - a0 }
+    let a2 = if x < 0.0f32 { 180.0f32 - a1 } else { a1 }
+    if y < 0.0f32 { 360.0f32 - a2 } else { a2 }
+}
+
+/// SIMD `v_sincos_default_32f` single-lane cephes polynomial (`hal/intrin_math.hpp:487`).
+pub fn sincos_v_lane(x: f32) -> (f32, f32) {
+    let fopi = 1.27323954473516f32
+    let dp1 = -0.78515625f32
+    let dp2 = -2.4187564849853515625e-4f32
+    let dp3 = -3.77489497744594108e-8f32
+    let s0 = -1.9515295891e-4f32
+    let s1 = 8.3321608736e-3f32
+    let s2 = -1.6666654611e-1f32
+    let c0 = 2.443315711809948e-5f32
+    let c1 = -1.388731625493765e-3f32
+    let c2 = 4.166664568298827e-2f32
+
+    let neg_sign_in = x < 0.0f32
+    let vx0 = x.abs()
+    let vy0 = vx0 * fopi
+
+    let emm0: i32 = std.f32.trunc(vy0).to_i32()
+    let emm1 = emm0 + 1
+    let emm2 = emm1 & -2
+    let vy = emm2.to_f32()
+    let poly_mask = (emm2 & 2) == 0
+
+    let vx1 = std.f32.fma(vy, dp1, vx0)
+    let vx2 = std.f32.fma(vy, dp2, vx1)
+    let vx = std.f32.fma(vy, dp3, vx2)
+
+    let sin_sel = neg_sign_in != ((emm2 & 4) == 0)
+    let cos_sel = ((emm2 - 2) & 4) == 0
+
+    let vxx = vx * vx
+    let y1a = std.f32.fma(c0, vxx, c1)
+    let y1b = std.f32.fma(y1a, vxx, c2)
+    let y1c = std.f32.fma(y1b, vxx, -0.5f32)
+    let y1 = std.f32.fma(y1c, vxx, 1.0f32)
+
+    let y2a = std.f32.fma(s0, vxx, s1)
+    let y2b = std.f32.fma(y2a, vxx, s2)
+    let y2c = y2b * vxx
+    let y2 = std.f32.fma(y2c, vx, vx)
+
+    let s_tmp = if poly_mask { y2 } else { y1 }
+    let c_tmp = if poly_mask { y1 } else { y2 }
+    let s_flip = std.f32.from_bits(s_tmp.to_bits() ^ 0x80000000u32)
+    let c_flip = std.f32.from_bits(c_tmp.to_bits() ^ 0x80000000u32)
+    let mut_s = if sin_sel { s_tmp } else { s_flip }
+    let mut_c = if cos_sel { c_flip } else { c_tmp }
+
+    // NaN/Inf guard matching trailing mask logic in `v_sincos_default_32f` (`x` original NaN or vx inf/nan).
+    if x != x || mut_s != mut_s {
+        let qnan = std.f32.from_bits(0x7fc00000u32)
+        return (qnan, qnan)
+    }
+    (mut_s, mut_c)
+}
+
+priv fn sincos_table_lane(angle: f32, angle_in_degrees: bool, mag: f32, has_mag: bool) -> (f32, f32) {
+    let n: f64 = 64.0
+    let k2 = (2.0 * std.f64.PI) / n
+    let sin_a0 = -0.166630293345647 * k2 * k2 * k2
+    let sin_a2 = k2
+    let cos_a0 = -0.499818138450326 * k2 * k2
+    let k1: f64 = if !angle_in_degrees { n / (2.0 * std.f64.PI) } else { n / 360.0 }
+
+    let t0 = angle.to_f64() * k1
+    let it = cv_round_f64(t0)
+    let t = t0 - it.to_f64()
+    let sin_idx = (it & 63).to_u64()
+    let cos_idx = ((16 - (it & 63)) & 63).to_u64()
+
+    let sin_b = (sin_a0 * t * t + sin_a2) * t
+    let cos_b = cos_a0 * t * t + 1.0
+    let sin_a = SIN_TABLE_64[sin_idx]
+    let cos_a = SIN_TABLE_64[cos_idx]
+    let sv0 = sin_a * cos_b + cos_a * sin_b
+    let cv0 = cos_a * cos_b - sin_a * sin_b
+    if has_mag {
+        return ((sv0 * mag.to_f64()).to_f32(), (cv0 * mag.to_f64()).to_f32())
+    }
+    (sv0.to_f32(), cv0.to_f32())
+}
+
+priv fn assert_polar_pair(src1: cv.MatView, src2: cv.MatView) fails { cv.Error } {
+    let depth = src1.depth()
+    cv.cv_assert(src1.rows == src2.rows && src1.cols == src2.cols && src1.type() == src2.type() && (depth == cv.CV_32F || depth == cv.CV_64F), "polar/magnitude operands must be same size/type with depth 32F or 64F")?
+}
+
+// Unified `NAryMatIterator` row/plane offset model:
+// - When all participating arrays are continuous, `multi = false` (`nplanes = 1`, `plane_px = rows*cols`).
+// - Otherwise `multi = true` (`nplanes = rows`, `plane_px = cols` for 2D): plane `pl` is row `pl`, and each
+//   array's row stride is tight (`cols*esz`) for continuous arrays or its own `step` for strided arrays.
+priv fn sample_byte_off(pl: u64, k_in_plane: u64, cn: u64, row_stride_a: u64, esz: u64, esz1: u64, multi: bool) -> u64 {
+    let ch = k_in_plane % cn
+    let pix = k_in_plane / cn
+    if multi {
+        pl * row_stride_a + pix * esz + ch * esz1
+    } else {
+        pix * esz + ch * esz1
+    }
+}
+
+@inline
+fn store_polar_elem(mut b: [u8], off: u64, depth: i32, v: f32) {
+    if depth == cv.CV_32F {
+        std.bytes.store_u32_le_slice(mut b, off, v.to_bits())
+    } else {
+        std.bytes.store_u64_le_slice(mut b, off, v.to_f64().to_bits())
+    }
+}
+
+/// `cv::magnitude(src1, src2, dst)` — `magnitude32f_` / `magnitude64f` exact scalar + SIMD block split
+/// (`len = it.size * cn` per plane, `mathfuncs.cpp:163`).
+pub fn magnitude(src1: cv.MatView, src2: cv.MatView, mut dst: cv.Mat) fails { cv.Error } {
+    assert_polar_pair(src1, src2)?
+    dst.create(src1.rows, src1.cols, src1.type())?
+    if src1.is_empty() {
+        return
+    }
+    let depth = src1.depth()
+    let cn = src1.channels().to_u64()
+    let cols = src1.cols.to_u64()
+    let rows = src1.rows.to_u64()
+    let esz = src1.elem_size()
+    let esz1 = src1.elem_size1()
+    let c1 = src1.is_continuous()
+    let c2 = src2.is_continuous()
+    let dc = dst.is_continuous()
+    let multi = !(c1 && c2 && dc)
+    let nplanes: u64 = if multi { rows } else { 1u64 }
+    let plane_px: u64 = if multi { cols } else { rows * cols }
+    let len = plane_px * cn
+    let rs1: u64 = if c1 { cols * esz } else { src1.step() }
+    let rs2: u64 = if c2 { cols * esz } else { src2.step() }
+    let rsd: u64 = if dc { cols * esz } else { dst.step() }
+    let vec2: u64 = if depth == cv.CV_32F { 16u64 } else { 8u64 }
+    let use_simd = len >= vec2
+
+    let b1 = src1.bytes_view()
+    let b2 = src2.bytes_view()
+    let dbytes = dst.buf_mut()
+
+    for pl in 0..nplanes {
+        for k in 0..len {
+            let so1 = sample_byte_off(pl, k, cn, rs1, esz, esz1, multi)
+            let so2 = sample_byte_off(pl, k, cn, rs2, esz, esz1, multi)
+            let doff = sample_byte_off(pl, k, cn, rsd, esz, esz1, multi)
+            if depth == cv.CV_32F {
+                let x = std.f32.from_bits(std.bytes.load_u32_le(b1, so1))
+                let y = std.f32.from_bits(std.bytes.load_u32_le(b2, so2))
+                let m: f32 = if use_simd { std.f32.fma(x, x, y * y).sqrt() } else { (x * x + y * y).sqrt() }
+                std.bytes.store_u32_le_slice(mut dbytes, doff, m.to_bits())
+            } else {
+                let x = std.f64.from_bits(std.bytes.load_u64_le(b1, so1))
+                let y = std.f64.from_bits(std.bytes.load_u64_le(b2, so2))
+                let m: f64 = if use_simd { std.f64.fma(x, x, y * y).sqrt() } else { (x * x + y * y).sqrt() }
+                std.bytes.store_u64_le_slice(mut dbytes, doff, m.to_bits())
+            }
+        }
+    }
+}
+
+/// `cv::phase(src1, src2, dst, angleInDegrees)` — `fastAtan32f_`/`fastAtan64f` (`blockSize = total` per
+/// plane, `mathfuncs.cpp:207`). Note upstream `fastAtan64f` converts inputs to `float` then back.
+pub fn phase(src1: cv.MatView, src2: cv.MatView, mut dst: cv.Mat, angle_in_degrees: bool) fails { cv.Error } {
+    assert_polar_pair(src1, src2)?
+    dst.create(src1.rows, src1.cols, src1.type())?
+    if src1.is_empty() {
+        return
+    }
+    let depth = src1.depth()
+    let cn = src1.channels().to_u64()
+    let cols = src1.cols.to_u64()
+    let rows = src1.rows.to_u64()
+    let esz = src1.elem_size()
+    let esz1 = src1.elem_size1()
+    let c1 = src1.is_continuous()
+    let c2 = src2.is_continuous()
+    let dc = dst.is_continuous()
+    let multi = !(c1 && c2 && dc)
+    let nplanes: u64 = if multi { rows } else { 1u64 }
+    let plane_px: u64 = if multi { cols } else { rows * cols }
+    let len = plane_px * cn
+    let use_simd = len >= 16u64
+    let rs1: u64 = if c1 { cols * esz } else { src1.step() }
+    let rs2: u64 = if c2 { cols * esz } else { src2.step() }
+    let rsd: u64 = if dc { cols * esz } else { dst.step() }
+    let scale: f32 = if angle_in_degrees { 1.0f32 } else { (std.f64.PI / 180.0).to_f32() }
+
+    let b1 = src1.bytes_view()
+    let b2 = src2.bytes_view()
+    let dbytes = dst.buf_mut()
+
+    for pl in 0..nplanes {
+        for k in 0..len {
+            let so1 = sample_byte_off(pl, k, cn, rs1, esz, esz1, multi)
+            let so2 = sample_byte_off(pl, k, cn, rs2, esz, esz1, multi)
+            let doff = sample_byte_off(pl, k, cn, rsd, esz, esz1, multi)
+            let (x, y) = if depth == cv.CV_32F {
+                (std.f32.from_bits(std.bytes.load_u32_le(b1, so1)), std.f32.from_bits(std.bytes.load_u32_le(b2, so2)))
+            } else {
+                (std.f64.from_bits(std.bytes.load_u64_le(b1, so1)).to_f32(), std.f64.from_bits(std.bytes.load_u64_le(b2, so2)).to_f32())
+            }
+            let a = (if use_simd { atan_v_f32_lane(y, x) } else { atan_deg_f32(y, x) }) * scale
+            if depth == cv.CV_32F {
+                std.bytes.store_u32_le_slice(mut dbytes, doff, a.to_bits())
+            } else {
+                std.bytes.store_u64_le_slice(mut dbytes, doff, a.to_f64().to_bits())
+            }
+        }
+    }
+}
+
+/// `cv::cartToPolar(src1, src2, mag, angle, angleInDegrees)` (`src1` = X, `src2` = Y).
+/// `blockSize = min(total, ((BLOCK_SIZE+cn-1)/cn)*cn)` per plane (`mathfuncs.cpp:303`).
+pub fn cart_to_polar(src1: cv.MatView, src2: cv.MatView, mut mag_dst: cv.Mat, mut angle_dst: cv.Mat, angle_in_degrees: bool) fails { cv.Error } {
+    assert_polar_pair(src1, src2)?
+    let t = src1.type()
+    mag_dst.create(src1.rows, src1.cols, t)?
+    angle_dst.create(src1.rows, src1.cols, t)?
+    if src1.is_empty() {
+        return
+    }
+    let depth = src1.depth()
+    let cn = src1.channels().to_u64()
+    let cols = src1.cols.to_u64()
+    let rows = src1.rows.to_u64()
+    let esz = src1.elem_size()
+    let esz1 = src1.elem_size1()
+    let c1 = src1.is_continuous()
+    let c2 = src2.is_continuous()
+    let dc1 = mag_dst.is_continuous()
+    let dc2 = angle_dst.is_continuous()
+    let multi = !(c1 && c2 && dc1 && dc2)
+    let nplanes: u64 = if multi { rows } else { 1u64 }
+    let plane_px: u64 = if multi { cols } else { rows * cols }
+    let total_ch = plane_px * cn
+    let blk_cap = ((1024u64 + cn - 1u64) / cn) * cn
+    let block_ch = if total_ch < blk_cap { total_ch } else { blk_cap }
+    let rs1: u64 = if c1 { cols * esz } else { src1.step() }
+    let rs2: u64 = if c2 { cols * esz } else { src2.step() }
+    let rsm: u64 = if dc1 { cols * esz } else { mag_dst.step() }
+    let rsa: u64 = if dc2 { cols * esz } else { angle_dst.step() }
+    let scale: f32 = if angle_in_degrees { 1.0f32 } else { (std.f64.PI / 180.0).to_f32() }
+
+    let b1 = src1.bytes_view()
+    let b2 = src2.bytes_view()
+    let mb = mag_dst.buf_mut()
+    let ab = angle_dst.buf_mut()
+
+    for pl in 0..nplanes {
+        let j0: u64 = 0u64
+        loop (j_start: u64 = j0) {
+            if j_start >= total_ch {
+                break
+            }
+            let rem = total_ch - j_start
+            let len = if rem < block_ch { rem } else { block_ch }
+            let use_simd = len >= 16u64
+            for i in 0..len {
+                let k = j_start + i
+                let so1 = sample_byte_off(pl, k, cn, rs1, esz, esz1, multi)
+                let so2 = sample_byte_off(pl, k, cn, rs2, esz, esz1, multi)
+                let mdo = sample_byte_off(pl, k, cn, rsm, esz, esz1, multi)
+                let ado = sample_byte_off(pl, k, cn, rsa, esz, esz1, multi)
+                let (x32, y32) = if depth == cv.CV_32F {
+                    (std.f32.from_bits(std.bytes.load_u32_le(b1, so1)), std.f32.from_bits(std.bytes.load_u32_le(b2, so2)))
+                } else {
+                    (std.f64.from_bits(std.bytes.load_u64_le(b1, so1)).to_f32(), std.f64.from_bits(std.bytes.load_u64_le(b2, so2)).to_f32())
+                }
+                let m32: f32 = if use_simd { std.f32.fma(x32, x32, y32 * y32).sqrt() } else { (x32 * x32 + y32 * y32).sqrt() }
+                let a32 = (if use_simd { atan_v_f32_lane(y32, x32) } else { atan_deg_f32(y32, x32) }) * scale
+                if depth == cv.CV_32F {
+                    std.bytes.store_u32_le_slice(mut mb, mdo, m32.to_bits())
+                    std.bytes.store_u32_le_slice(mut ab, ado, a32.to_bits())
+                } else {
+                    std.bytes.store_u64_le_slice(mut mb, mdo, m32.to_f64().to_bits())
+                    std.bytes.store_u64_le_slice(mut ab, ado, a32.to_f64().to_bits())
+                }
+            }
+            continue(j_start + len)
+        }
+    }
+}
+
+/// `cv::polarToCart(mag, angle, x, y, angleInDegrees)` — `polarToCart` uses `Angle` (`src2`) for output
+/// shape/type, `blockSize = min(total, ((BLOCK_SIZE+cn-1)/cn)*cn)` (`mathfuncs.cpp:388-410`). `mag` may be empty.
+pub fn polar_to_cart(mag_src: cv.MatView, angle_src: cv.MatView, mut x_dst: cv.Mat, mut y_dst: cv.Mat, angle_in_degrees: bool) fails { cv.Error } {
+    let t = angle_src.type()
+    let depth = angle_src.depth()
+    cv.cv_assert((depth == cv.CV_32F || depth == cv.CV_64F) && (mag_src.is_empty() || mag_src.type() == t), "polarToCart invalid types")?
+    cv.cv_assert(mag_src.is_empty() || (angle_src.rows == mag_src.rows && angle_src.cols == mag_src.cols), "polarToCart mag/angle size mismatch")?
+    x_dst.create(angle_src.rows, angle_src.cols, t)?
+    y_dst.create(angle_src.rows, angle_src.cols, t)?
+    if angle_src.is_empty() {
+        return
+    }
+    let has_mag = !mag_src.is_empty()
+    let cn = angle_src.channels().to_u64()
+    let cols = angle_src.cols.to_u64()
+    let rows = angle_src.rows.to_u64()
+    let esz = angle_src.elem_size()
+    let esz1 = angle_src.elem_size1()
+    let cm = if has_mag { mag_src.is_continuous() } else { true }
+    let ca = angle_src.is_continuous()
+    let cx = x_dst.is_continuous()
+    let cy = y_dst.is_continuous()
+    let multi = !(cm && ca && cx && cy)
+    let nplanes: u64 = if multi { rows } else { 1u64 }
+    let plane_px: u64 = if multi { cols } else { rows * cols }
+    let total_ch = plane_px * cn
+    let blk_cap = ((1024u64 + cn - 1u64) / cn) * cn
+    let block_ch = if total_ch < blk_cap { total_ch } else { blk_cap }
+    let rsm: u64 = if cm { cols * esz } else { mag_src.step() }
+    let rsa: u64 = if ca { cols * esz } else { angle_src.step() }
+    let rsx: u64 = if cx { cols * esz } else { x_dst.step() }
+    let rsy: u64 = if cy { cols * esz } else { y_dst.step() }
+    let scale_simd: f32 = if angle_in_degrees { (std.f64.PI / 180.0).to_f32() } else { 1.0f32 }
+
+    let rb_a = angle_src.bytes_view()
+    let rb_m = mag_src.bytes_view()
+    let xb = x_dst.buf_mut()
+    let yb = y_dst.buf_mut()
+
+    for pl in 0..nplanes {
+        let j0: u64 = 0u64
+        loop (j_start: u64 = j0) {
+            if j_start >= total_ch {
+                break
+            }
+            let rem = total_ch - j_start
+            let len = if rem < block_ch { rem } else { block_ch }
+            let use_simd = len >= 16u64
+            for i in 0..len {
+                let k = j_start + i
+                let ao = sample_byte_off(pl, k, cn, rsa, esz, esz1, multi)
+                let a32 = if depth == cv.CV_32F {
+                    std.f32.from_bits(std.bytes.load_u32_le(rb_a, ao))
+                } else {
+                    std.f64.from_bits(std.bytes.load_u64_le(rb_a, ao)).to_f32()
+                }
+                let xo = sample_byte_off(pl, k, cn, rsx, esz, esz1, multi)
+                let yo = sample_byte_off(pl, k, cn, rsy, esz, esz1, multi)
+                if use_simd {
+                    let r = a32 * scale_simd
+                    let (s32, c32) = sincos_v_lane(r)
+                    if has_mag {
+                        let mo = sample_byte_off(pl, k, cn, rsm, esz, esz1, multi)
+                        let m32 = if depth == cv.CV_32F {
+                            std.f32.from_bits(std.bytes.load_u32_le(rb_m, mo))
+                        } else {
+                            std.f64.from_bits(std.bytes.load_u64_le(rb_m, mo)).to_f32()
+                        }
+                        store_polar_elem(mut xb, xo, depth, c32 * m32)
+                        store_polar_elem(mut yb, yo, depth, s32 * m32)
+                    } else {
+                        store_polar_elem(mut xb, xo, depth, c32)
+                        store_polar_elem(mut yb, yo, depth, s32)
+                    }
+                } else {
+                    let m32: f32 = if !has_mag {
+                        1.0f32
+                    } else {
+                        let mo = sample_byte_off(pl, k, cn, rsm, esz, esz1, multi)
+                        if depth == cv.CV_32F {
+                            std.f32.from_bits(std.bytes.load_u32_le(rb_m, mo))
+                        } else {
+                            std.f64.from_bits(std.bytes.load_u64_le(rb_m, mo)).to_f32()
+                        }
+                    }
+                    let (sv, cvv) = sincos_table_lane(a32, angle_in_degrees, m32, has_mag)
+                    store_polar_elem(mut xb, xo, depth, cvv)
+                    store_polar_elem(mut yb, yo, depth, sv)
+                }
+            }
+            continue(j_start + len)
+        }
+    }
+}
