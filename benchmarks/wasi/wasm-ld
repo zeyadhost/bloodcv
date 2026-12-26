@@ -1,0 +1,4 @@
+#!/bin/sh
+# Keep all unresolved references fatal except the one WASI clock function
+# provided by run.mjs. Blood's std.sys.Clock names it using the wasi-libc ABI.
+exec wasm-ld --allow-undefined-file="$(dirname "$0")/clock-import.txt" "$@"

@@ -44,7 +44,12 @@ priv fn execute(k: Kernel, a: cv.MatView, b: cv.MatView, mut dst: cv.Mat) fails 
     }
 }
 
-priv fn Run.measure(mut run: Run, k: Kernel, src: cv.Mat, other: cv.Mat, mut dst: cv.Mat) fails { cv.Error } {
+@inline
+priv fn time_ns() -> u64 needs { std.sys.Clock } {
+    if std.os.target() is .Wasm { std.sys.Clock.now() } else { std.perf.now_ns() }
+}
+
+priv fn Run.measure(mut run: Run, k: Kernel, src: cv.Mat, other: cv.Mat, mut dst: cv.Mat) needs { std.sys.Clock } fails { cv.Error } {
     let a = src.view_of()
     let b = other.view_of()
     for _ in 0..run.warmup {
@@ -52,16 +57,16 @@ priv fn Run.measure(mut run: Run, k: Kernel, src: cv.Mat, other: cv.Mat, mut dst
     }
     for _ in 0..run.trials {
         for _ in 0..run.iters {
-            let t = std.perf.now_ns()
+            let t = time_ns()
             execute(k, a, b, mut dst)?
-            let elapsed = std.perf.now_ns() - t
+            let elapsed = time_ns() - t
             run.data.push_u64_le(elapsed)
         }
         run.data.push_u64_le(checksum(dst))
     }
 }
 
-priv fn bench(args: [str]) -> u8 needs { std.sys.Stdio } fails { cv.Error, std.sys.IoError } {
+priv fn bench(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock } fails { cv.Error, std.sys.IoError } {
     if args.len() == 1 && args[0] == "--cold" {
         let m = cv.Mat.zeros(1920, 1080, cv.CV_8UC3)?
         return m.buf_view()[0]
@@ -138,7 +143,7 @@ priv fn bench(args: [str]) -> u8 needs { std.sys.Stdio } fails { cv.Error, std.s
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         try {
-            let args = std.os.args()
+            let args = bench_args()
             bench(args.view_of())?
         } catch {
             cv.Error { code, msg } => {
@@ -151,4 +156,15 @@ pub fn main() -> u8 {
             }
         }
     }
+}
+
+// Blood 0.0.23 does not import the process argument table under WASI.
+// Keep the native single-thread 512x512 configuration and workload order.
+priv fn bench_args() -> Vec<str> needs { std.sys.Env } {
+    if !(std.os.target() is .Wasm) { return std.os.args() }
+    ["512", "512", "15", "30", "3",
+     "add_8u", "add_8uc3", "add_32f", "sub_8u", "mul_8u", "mul_32f",
+     "addWeighted_8uc3", "convertTo_8u_to_32f", "convertTo_32f_to_8u",
+     "transpose_8u", "transpose_32f", "flip_h_8uc3", "flip_v_8uc3",
+     "threshold_otsu", "threshold_8u", "equalizeHist_8u", "calcHist_8u"]
 }

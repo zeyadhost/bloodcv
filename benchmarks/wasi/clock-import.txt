@@ -1,0 +1,1 @@
+__wasi_clock_time_get
