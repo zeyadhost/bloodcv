@@ -614,3 +614,39 @@ DEPTHS_COMMON_8 = [CV_8U, CV_8S, CV_16U, CV_16S, CV_32S, CV_32F]
 
 def pad_p(rng):
     return rng.choice([0, 0, 8, 16])
+
+
+SPAN_OPS = ("core.add", "core.subtract", "core.multiply", "core.absdiff")
+
+
+def arithmetic_spans(rng, idx):
+    """Same-depth, unit-scale arithmetic around vector boundaries, including odd strides."""
+    if idx == 0:
+        rows, cols = 512, 1025
+        return [], [MatSpec(rows, cols, CV_8U, rng.randbytes(rows * cols)) for _ in range(2)], []
+    depth = (CV_8U, CV_32F)[idx % 2]
+    unit = elem_size(depth)
+    width = 32 // unit
+    cols = width * (1, 2, 3, 4)[idx // 6 % 4] + (idx // 2 % 3 - 1)
+    cn = (1, 3, 4)[idx // 24 % 3]
+    typ = make_type(depth, cn)
+    rows = rng.choice([1, 2, 3, 7])
+    layout = idx // 72 % 5
+
+    def matrix(pad):
+        stride = cols * elem_size(typ) + pad * unit
+        count = (rows - 1) * stride + cols * elem_size(typ)
+        if depth == CV_8U:
+            raw = rng.randbytes(count)
+        else:
+            # Exercise signed zeros, subnormals, cancellation and large finite values.
+            edge = (0.0, -0.0, 1.0, -1.0, 2**-149, -2**-149, 2**60, -2**60)
+            vals = [rng.choice(edge) if rng.randrange(3) == 0 else rng.uniform(-1000, 1000)
+                    for _ in range(count // unit)]
+            raw = struct.pack(f"<{len(vals)}f", *vals)
+        return MatSpec(rows, cols, typ, raw, step0=stride)
+
+    a = matrix(3 if layout in (1, 4) else 0)
+    b = matrix(7 if layout in (2, 4) else 0)
+    pre = [matrix(5 if layout in (3, 4) else 0)] if idx % 7 else []
+    return [], [a, b], pre

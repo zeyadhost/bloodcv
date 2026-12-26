@@ -2437,3 +2437,46 @@ test "oracle differential stat_reduce part 2" {
     assert d_221.rows == 4 && d_221.cols == 1 && d_221.type() == 13
     check_all(d_221.view_of(), [-32.30590057373047, -38.983001708984375, -22.061599731445312, -22.55340003967285, -40.977901458740234, -38.00230026245117, -46.02539825439453, -36.87289810180664], 1e-05)
 }
+
+test "arithmetic vector and tail writes preserve padding on every reused row" {
+    for typ in [CV_8UC1, CV_32FC1] {
+        let a = Mat.full(3, 33, typ, scalar(12.0))?
+        let b = Mat.full(3, 33, typ, scalar(25.0))?
+        let width = a.step()
+        let stride = width + 12u64
+        let d = Mat.wrap_strided(3, 33, typ, stride)?
+        for r in 0..2u64 {
+            for i in width..stride {
+                let bytes = d.buf_mut()
+                bytes[r * stride + i] = 0xabu8
+            }
+        }
+        for op in 0..4 {
+            let expected: f64 = 0.0
+            if op == 0 {
+                add(a.view_of(), b.view_of(), mut d, MatView.empty(), -1)?
+                expected = 37.0
+            } else if op == 1 {
+                subtract(a.view_of(), b.view_of(), mut d, MatView.empty(), -1)?
+                expected = if typ == CV_8UC1 { 0.0 } else { -13.0 }
+            } else if op == 2 {
+                multiply(a.view_of(), b.view_of(), mut d, 1.0, -1)?
+                expected = if typ == CV_8UC1 { 255.0 } else { 300.0 }
+            } else {
+                absdiff(a.view_of(), b.view_of(), mut d, -1)?
+                expected = 13.0
+            }
+            assert d.step() == stride
+            for r in 0..3u64 {
+                for i in 0..33u64 {
+                    assert d.view_of().at(r, i, 0u64) == expected
+                }
+                if r < 2u64 {
+                    for i in width..stride {
+                        assert d.buf_view()[r * stride + i] == 0xabu8
+                    }
+                }
+            }
+        }
+    }
+}

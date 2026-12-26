@@ -257,6 +257,64 @@ priv fn actual_scalar_depth_view(v: MatView, n: i32) -> i32 {
     else { CV_32S }
 }
 
+// Same-depth, unmasked matrices need neither scalar broadcasting nor a double
+// conversion for every sample. Process one continuous span or one logical row
+// at a time, leaving stride padding completely outside each SIMD loop.
+priv fn arithmetic_span(a: [u8], b: [u8], mut dst: [u8], depth: i32, op: i32) {
+    let n = dst.len()
+    let i = 0u64
+    if depth == CV_8U {
+        if op == AK_MUL {
+            for k in 0..n {
+                let product = a[k].to_u16() * b[k].to_u16()
+                dst[k] = if product > 255 { 255u8 } else { product.to_u8() }
+            }
+            return
+        }
+        while i + 32u64 <= n {
+            let x = std.simd.u8x32.load(a, i)
+            let y = std.simd.u8x32.load(b, i)
+            let result = if op == AK_ADD {
+                std.simd.u8x32.sat_add(x, y)
+            } else if op == AK_SUB {
+                std.simd.u8x32.sat_sub(x, y)
+            } else {
+                std.simd.u8x32.sat_sub(x, y) | std.simd.u8x32.sat_sub(y, x)
+            }
+            std.simd.u8x32.store(result, mut dst, i)
+            i += 32u64
+        }
+        while i < n {
+            let x = a[i].to_i32()
+            let y = b[i].to_i32()
+            let value = if op == AK_ADD { x + y } else if op == AK_ABSDIFF && y > x { y - x } else { x - y }
+            dst[i] = sat_u8_i32(value)
+            i += 1u64
+        }
+    } else {
+        while i + 32u64 <= n {
+            let x = std.simd.f32x8.load(a, i)
+            let y = std.simd.f32x8.load(b, i)
+            let result = if op == AK_ADD { x + y }
+                else if op == AK_SUB { x - y }
+                else if op == AK_MUL { x * y }
+                else { std.simd.f32x8.abs(x - y) }
+            std.simd.f32x8.store(result, mut dst, i)
+            i += 32u64
+        }
+        while i < n {
+            let x = std.f32.from_bits(std.bytes.load_u32_le(a, i))
+            let y = std.f32.from_bits(std.bytes.load_u32_le(b, i))
+            let value = if op == AK_ADD { x + y }
+                else if op == AK_SUB { x - y }
+                else if op == AK_MUL { x * y }
+                else { (x - y).abs() }
+            std.bytes.store_u32_le_slice(mut dst, i, value.to_bits())
+            i += 4u64
+        }
+    }
+}
+
 /// Unified arithmetic core matching `arithm_op` (`modules/core/src/arithm.cpp:597-916`) plus the
 /// public wrappers' empty-input handling (`add`/`subtract`/`absdiff`/`divide`/`multiply` lines
 /// 1107-1320). Handles both explicit Scalar operands (`has_s`) and Mat operands (`src1`/`src2`).
@@ -397,6 +455,20 @@ priv fn arithm_op(
     if realloc_exact {
         let tdm = dst.mut_view()
         set_to_mut(mut tdm, scalar_zero(), MatView.empty())?
+    }
+
+    if fast_path && (d1 == CV_8U || d1 == CV_32F) &&
+        (op == AK_ADD || op == AK_SUB || op == AK_ABSDIFF || (op == AK_MUL && scale == 1.0)) {
+        if s1.is_continuous() && s2.is_continuous() && dst.is_continuous() {
+            let out = dst.buf_mut()
+            arithmetic_span(s1.bytes_view(), s2.bytes_view(), mut out, d1, op)
+        } else {
+            for y in 0..s1.rows.to_u64() {
+                let out = dst.row_mut(y)
+                arithmetic_span(s1.row(y), s2.row(y), mut out, d1, op)
+            }
+        }
+        return
     }
 
     // Scalar values converted into `wtype` (`convertAndUnrollScalar`).

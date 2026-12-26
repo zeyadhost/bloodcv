@@ -545,7 +545,7 @@ def compare_resp(oracle_r: dict, blood_r: dict, op: str, rule_ctx: dict):
             rule = {"type": "exact", "exact_bits": True}
         # Per-case stricter override (exact) when explicitly forced and op kernel is deterministic exact.
         if rule_ctx.get("force_exact"):
-            rule = {"type": "exact"}
+            rule = {"type": "exact", "exact_bits": True}
         ok, detail, _ = compare_mats(ma, mb, rule)
         if not ok:
             return "fail", f"out mat {i} (rule={rule.get('type')}): {detail}"
@@ -857,6 +857,8 @@ def main():
     ap.add_argument("--ops", default="", help="comma-separated op names")
     ap.add_argument("--prefix", default="", help="only ops starting with this prefix (when discovering)")
     ap.add_argument("--all-implemented", action="store_true", help="all ops in op_specs.json that Blood implements (discovered by probing)")
+    ap.add_argument("--arithmetic-spans", action="store_true",
+                    help="require byte-exact same-depth arithmetic across SIMD boundaries")
     ap.add_argument("--cases", type=int, default=120)
     ap.add_argument("--seed", type=int, default=20261226)
     ap.add_argument("--batch-size", type=int, default=64)
@@ -879,6 +881,10 @@ def main():
 
     if not op_list or len(set(op_list)) != len(op_list):
         ap.error("select at least one operation and list each operation once")
+    if args.arithmetic_spans:
+        from gen_cases_core2 import SPAN_OPS, arithmetic_spans
+        if not set(op_list).issubset(SPAN_OPS):
+            ap.error("--arithmetic-spans only supports " + ", ".join(SPAN_OPS))
     rng = random.Random(args.seed)
     cases = []
     meta = {}
@@ -886,7 +892,11 @@ def main():
     for op in op_list:
         spec = specs.get(op, {"params": [], "out_slots": 1})
         for i in range(args.cases):
-            params, ins, pre, tol_ov = gen_case_for_op(op, spec, rng, i)
+            if args.arithmetic_spans:
+                params, ins, pre = arithmetic_spans(rng, i)
+                tol_ov = None
+            else:
+                params, ins, pre, tol_ov = gen_case_for_op(op, spec, rng, i)
             cases.append((req_id, op, params, ins, pre))
             meta[req_id] = {"idx": i, "op": op, "spec": spec, "tol_ov": tol_ov, "params": params}
             req_id += 1
@@ -918,7 +928,7 @@ def main():
                 d = pspec.get("default")
                 pvals.append(d)
         in_depth = ins[0].typ & 7 if ins and ins[0].kind == 0 and ins[0].typ is not None else 5
-        rule_ctx = {"pvals": pvals, "pnames": pnames, "in_depth": in_depth, "force_exact": False}
+        rule_ctx = {"pvals": pvals, "pnames": pnames, "in_depth": in_depth, "force_exact": args.arithmetic_spans}
 
         status, detail = compare_resp(oracle_res.get(rid, {"crash": True, "reason": "missing"}), blood_res.get(rid, {"crash": True, "reason": "missing"}), op, rule_ctx)
         b = by_op.setdefault(op, {"pass": 0, "fail": 0, "unimplemented_blood": 0, "unsupported_oracle": 0})
@@ -955,6 +965,9 @@ def main():
         "failure_samples": failures,
         "timing_s": {"oracle": t_oracle, "blood": t_blood},
     }
+
+    if args.arithmetic_spans:
+        report["arithmetic_spans"] = True
 
     if args.out:
         outp = Path(args.out)
