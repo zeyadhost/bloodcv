@@ -1,0 +1,31 @@
+TEST: Skip tests with tags: 'mem_6gb', 'verylong'
+CTEST_FULL_OUTPUT
+OpenCV version: 4.14.0
+OpenCV VCS version: 4.14.0
+Build type: Release
+Compiler: /usr/bin/c++  (ver 16.2.1)
+Algorithm hint: ALGO_HINT_ACCURATE
+HAL: NO
+Parallel framework: pthreads (nthreads=1)
+CPU features: SSE SSE2 SSE3 *SSE4.1 *SSE4.2 *AVX *FP16 *AVX2 *AVX512-SKX?
+Note: Google Test filter = Size_MatType_addWeighted.addWeighted/0:Size_MatType_addWeighted.addWeighted/7:Size_MatType_addWeighted.addWeighted/14:Size_MatType_addWeighted.addWeighted/20
+[==========] Running 4 tests from 1 test case.
+[----------] Global test environment set-up.
+[----------] 4 tests from Size_MatType_addWeighted
+[ RUN      ] Size_MatType_addWeighted.addWeighted/0, where GetParam() = (640x480, 8UC1)
+[ PERFSTAT ]    (samples=15   mean=0.05   median=0.05   min=0.05   stddev=0.00 (2.1%))
+[       OK ] Size_MatType_addWeighted.addWeighted/0 (1 ms)
+[ RUN      ] Size_MatType_addWeighted.addWeighted/7, where GetParam() = (1280x720, 8UC1)
+[ PERFSTAT ]    (samples=30   mean=0.17   median=0.16   min=0.16   stddev=0.01 (5.5%))
+[       OK ] Size_MatType_addWeighted.addWeighted/7 (7 ms)
+[ RUN      ] Size_MatType_addWeighted.addWeighted/14, where GetParam() = (1920x1080, 8UC1)
+[ PERFSTAT ]    (samples=30   mean=0.39   median=0.39   min=0.36   stddev=0.03 (7.7%))
+[       OK ] Size_MatType_addWeighted.addWeighted/14 (17 ms)
+[ RUN      ] Size_MatType_addWeighted.addWeighted/20, where GetParam() = (1920x1080, 32FC1)
+[ PERFSTAT ]    (samples=30   mean=0.82   median=0.81   min=0.76   stddev=0.05 (6.5%))
+[       OK ] Size_MatType_addWeighted.addWeighted/20 (37 ms)
+[----------] 4 tests from Size_MatType_addWeighted (62 ms total)
+
+[----------] Global test environment tear-down
+[==========] 4 tests from 1 test case ran. (62 ms total)
+[  PASSED  ] 4 tests.
