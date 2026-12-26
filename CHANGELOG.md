@@ -47,9 +47,13 @@ is tracked live in `PORTING.md` and `inventory/features.json`.
 
 ### Known Issues / Upstream Findings
 
-- Documented upstream OpenCV `4.14.0` heap buffer overflow in `Mat::setTo` when given an empty multichannel
-  mask whose channel count differs from the matrix channels (`modules/core/src/copy.cpp:783-815`). BloodCV
-  stays memory-safe and never reproduces the overflow; domain excluded from parity passes and recorded.
+- Documented upstream OpenCV `4.14.0` heap buffer overflow / partial uninitialized write in `Mat::setTo`
+  when given an empty mask with `channels() != 1 && channels() != dst.channels()`
+  (`modules/core/src/copy.cpp:783-815`). Reproduced with pure C++ owning `cv::Mat` and verified by
+  AddressSanitizer (`WRITE of size 1023` past a `fastMalloc` region directly in `cv::Mat::setTo`, log in
+  `test_results/upstream_setto_asan.txt`, reproducer in `test_results/repro_setto_overflow.cpp`).
+  BloodCV stays memory-safe and never reproduces the corruption; undefined domain excluded from parity
+  passes and documented in `TESTING.md`.
 - System FFmpeg 8 (`libavcodec` 63) incompatibility with OpenCV 4.14.0 FFmpeg capture sources documented
   (`WITH_FFMPEG=OFF`, `WITH_GSTREAMER=OFF` in reference build).
 

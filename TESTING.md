@@ -104,26 +104,58 @@ Environment limitations & workarounds (all recorded, none hidden):
 
 ## Documented upstream bug (not reproduced; never counted as a pass)
 
-**Upstream OpenCV 4.14.0 heap buffer overflow in `Mat::setTo` with an empty multichannel mask whose
-channel count differs from `Mat` channels.**
+**Upstream OpenCV 4.14.0 heap buffer overflow and partial/uninitialized writes in `Mat::setTo` when given
+an empty multichannel mask (`mask.channels() > 1`) whose channel count differs from the destination's
+channel count.**
 
-Source (`modules/core/src/copy.cpp:773-815`):
-- Line 784 skips the mask channel assertion when `mask.empty()` is true:
-  `CV_Assert( mask.empty() || (mask.depth() == CV_8U && (mcn == 1 || mcn == cn) && size == mask.size) )`.
-- Line 783 still computes `mcn = mask.channels()` (e.g. `3` for an empty `0x5 CV_8UC3` mask).
-- Line 788 computes `esz = mcn > 1 ? elemSize1() : elemSize()`, line 794 `totalsz = it.size * mcn`, and
-  lines 803-815 with `ptrs[1] == 0` call `memcpy(ptrs[0], scbuf, blockSize)` for `totalsz` bytes.
+Verified against the pinned native `libopencv_core.so` (`4.14.0`) using a pure C++ program with owning
+`cv::Mat` objects and no BloodCV/oracle code (`test_results/repro_setto_overflow.cpp`; ASAN log saved in
+`test_results/upstream_setto_asan.txt`):
 
-Minimal reproduction against our pinned native oracle (`oracle/build/bcv_oracle`, op `core.setTo`):
-`dst = 2x3 CV_16UC2` (preallocated, 24 bytes), `mask = 0x5 CV_8UC3` (empty, `mcn = 3`), value `Scalar(1,2,3,4)`
--> oracle writes 36 bytes into 24 bytes and the process **aborts with `free(): invalid size` / `double free
-or corruption` (exit code `-6`, SIGABRT)**. Reproduced standalone twice on 2026-12-26.
+- AddressSanitizer report (`-O1 -g -fsanitize=address` driver linked against unmodified release
+  `libopencv_core.so`):
+  - `ERROR: AddressSanitizer: heap-buffer-overflow ... WRITE of size 1023`
+  - Stack: `#0 memcpy` -> `#1 cv::Mat::setTo(cv::_InputArray const&, cv::_InputArray const&)
+    (libopencv_core.so.414+0x10794e)` -> `main`.
+  - Allocation: `10072-byte region` allocated via `cv::fastMalloc` -> `cv::Mat::create` (`100x100 CV_8UC1`
+    10,000-byte pixel buffer + fastMalloc header/alignment); write started **0 bytes after the end** of
+    that allocation.
+- Plain `-O2` run of the same case aborts with glibc **`free(): invalid size` (exit 134 / SIGABRT)**.
+- Partial-write case (`dst` `8x8 CV_8UC3` (`cn=3`, 192 bytes), empty `0x0 CV_8UC2` mask (`mcn=2`)): only
+  **128 bytes** (`64 * mcn`) are written — 42 of 64 pixels filled — leaving the remaining 64 bytes at
+  their prior values. This produced the exact byte-128 divergence our differential harness first flagged.
+
+Root cause in `modules/core/src/copy.cpp:773-815` (`cv::Mat::setTo`):
+1. Line 784 checks `CV_Assert( mask.empty() || (mask.depth() == CV_8U && (mcn == 1 || mcn == cn) &&
+   size == mask.size) )`. For an **empty** mask (`mask.data == nullptr`) the right side is skipped, so a
+   mask with `channels() != 1` and `channels() != cn` passes validation. Note that default `cv::Mat()` and
+   `noArray()` have `channels() == 1` so they are unaffected; the trigger is an empty `Mat` whose type
+   carries `channels() > 1` (e.g. `cv::Mat(0, 5, CV_8UC3)`, or a zero-area ROI of a 3-channel image whose
+   `release()` leaves `type()` unchanged in `NDEBUG` builds).
+2. Line 783 still sets `mcn = mask.channels()`, and line 788 chooses
+   `esz = mcn > 1 ? elemSize1() : elemSize()` (channel-sample stride) purely from `mcn > 1`, not from mask
+   presence.
+3. Line 793 constructs `NAryMatIterator it(arrays, ptrs)` with `ptrs[1] == 0` (no mask plane), line 794
+   computes `totalsz = it.size * mcn`, and lines 803-814 run `memcpy(ptrs[0], scbuf, blockSize)` with
+   `blockSize = sz.width * esz` for `j` up to `totalsz` on every plane.
+   Total bytes written per plane becomes `it.size * mcn * elemSize1()` instead of `it.size * elemSize()`
+   (`it.size * cn * elemSize1()`), a ratio of `mcn / cn`:
+   - `mcn > cn` with `mcn != 1`: writes past the end of the pixel allocation and also copies uninitialized
+     tail bytes of `scbuf` (line 799 only fills `blockSize0 / mcn` pixels via `convertAndUnrollScalar`,
+     which writes fewer bytes than `blockSize`). On large size ratios (e.g. `mcn=3, cn=1`) this crashes
+     reliably with heap corruption; on small matrices allocator padding can mask the overflow or let
+     process exit fail nondeterministically depending on heap layout.
+   - `1 < mcn < cn`: writes too few bytes (`mcn/cn` of the matrix), leaving the tail unwritten.
 
 BloodCV policy: BloodCV's `cv.set_to_mut` treats an empty mask as an unmasked fill and always writes exact
-matrix byte counts (memory-safe — exit 0 on the reproducer). Because OpenCV's behavior here is undefined
-heap corruption rather than a deterministic algorithmic result, **this input domain is never fed to the
-parity comparator to manufacture a pass**. Non-empty invalid masks (wrong depth, channel count, or size)
-are tested normally and verified for exact `-215` `StsAssert` parity.
+matrix byte counts (memory-safe — exit 0 on every reproduction). Because OpenCV's result here is undefined
+heap corruption or uninitialized buffer contents rather than a deterministic algorithmic output,
+**this input domain (empty mask with `mcn != 1` and `mcn != cn`) is never fed to the parity comparator to
+manufacture a pass**, and is explicitly excluded from parity claims. Well-defined mask domains —
+`noArray()`, default `CV_8UC1` empty `Mat`, non-empty `CV_8U` masks with 1 or `cn` channels (including
+masked-out retention on preallocated `dst`), and non-empty invalid masks (`CV_32F` depth, wrong channel
+count, wrong size) — are all differentially tested and verified (including exact `-215` `StsAssert`
+error-code parity on non-empty invalid masks).
 
 ## Other undefined/uninitialized upstream cases in differential generators
 

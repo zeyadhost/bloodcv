@@ -1,0 +1,49 @@
+=================================================================
+==263958==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7e5bedbe2858 at pc 0x7ffbef95d324 bp 0x7ffdc0f6fb50 sp 0x7ffdc0f6f2f8
+WRITE of size 1023 at 0x7e5bedbe2858 thread T0
+    #0 0x7ffbef95d323 in memcpy (/usr/lib/libasan.so.8+0x15d323) (BuildId: d5942b72bd037a843b4ef5ef2cf4a70121f10e8f)
+    #1 0x7ffbef30794e in cv::Mat::setTo(cv::_InputArray const&, cv::_InputArray const&) (/home/zy/bloodcv-upstream/opencv-install/lib/libopencv_core.so.414+0x10794e) (BuildId: ab2f6c7f97ed2adf9e11e92fe782431e3359a0e4)
+    #2 0x55d9faf01dbe in main /tmp/setto_pure.cpp:10
+    #3 0x7ffbeea27d0d  (/usr/lib/libc.so.6+0x27d0d) (BuildId: 3fe61369e72e0fdb5d5578f9420b0de2b0053520)
+    #4 0x7ffbeea27e4a in __libc_start_main (/usr/lib/libc.so.6+0x27e4a) (BuildId: 3fe61369e72e0fdb5d5578f9420b0de2b0053520)
+    #5 0x55d9faf01254 in _start (/tmp/setto_pure_asan+0x2254) (BuildId: ec14d8f62fce0e00b943d707b81f2779cc4cfeac)
+
+0x7e5bedbe2858 is located 0 bytes after 10072-byte region [0x7e5bedbe0100,0x7e5bedbe2858)
+allocated by thread T0 here:
+    #0 0x7ffbef9601c1 in malloc (/usr/lib/libasan.so.8+0x1601c1) (BuildId: d5942b72bd037a843b4ef5ef2cf4a70121f10e8f)
+    #1 0x7ffbef288208 in cv::fastMalloc(unsigned long) (/home/zy/bloodcv-upstream/opencv-install/lib/libopencv_core.so.414+0x88208) (BuildId: ab2f6c7f97ed2adf9e11e92fe782431e3359a0e4)
+    #2 0x7ffbef3be148 in cv::Mat::create(int, int, int) (/home/zy/bloodcv-upstream/opencv-install/lib/libopencv_core.so.414+0x1be148) (BuildId: ab2f6c7f97ed2adf9e11e92fe782431e3359a0e4)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow (/home/zy/bloodcv-upstream/opencv-install/lib/libopencv_core.so.414+0x10794e) (BuildId: ab2f6c7f97ed2adf9e11e92fe782431e3359a0e4) in cv::Mat::setTo(cv::_InputArray const&, cv::_InputArray const&)
+Shadow bytes around the buggy address:
+  0x7e5bedbe2580: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7e5bedbe2600: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7e5bedbe2680: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7e5bedbe2700: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7e5bedbe2780: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x7e5bedbe2800: 00 00 00 00 00 00 00 00 00 00 00[fa]fa fa fa fa
+  0x7e5bedbe2880: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x7e5bedbe2900: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x7e5bedbe2980: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x7e5bedbe2a00: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x7e5bedbe2a80: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==263958==ABORTING
