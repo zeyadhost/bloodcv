@@ -1,7 +1,7 @@
 namespace cv
 
 // Layout and channel ops: transpose, flip, rotate, repeat, split, merge, extractChannel,
-// insertChannel, mixChannels (single destination `dst`). Sources:
+// insertChannel, mixChannels. Sources:
 // `matrix_transform.cpp:501/1079/1401`, `copy.cpp:851`, `split.dispatch.cpp:215`,
 // `merge.dispatch.cpp:116`, `channels.cpp:95/421/449`.
 
@@ -270,73 +270,129 @@ pub fn insert_channel(src: MatView, mut dst: Mat, coi: i32) fails { Error } {
     }
 }
 
-/// `cv::mixChannels(src, dst, fromTo, npairs)` for a single destination matrix `dst` (destination
-/// index 0 in `fromTo`; `dst` is already allocated with matching size/depth). `from < 0` zeroes
-/// destination channel; negative/out-of-range `to` or mismatched source fails with `-215`.
-priv fn resolve_mix_src(srcs: [MatView], i0: i64, depth: i32, rows: u64, cols: u64) -> bool fails { Error } {
-    let rem: i64 = i0
-    for s in srcs {
-        let scn = s.channels().to_i64()
-        if rem < scn {
-            cv_assert(s.depth() == depth && s.rows.to_u64() == rows && s.cols.to_u64() == cols, "mixChannels source depth/size mismatch")?
-            return true
-        }
-        rem -= scn
-    }
-    false
+// cv::mixChannels, modules/core/src/channels.cpp. The source and destination
+// lists each have their own continuous channel numbering. Resolve every pair
+// before the first write to keep a rejected mapping from changing any output.
+@derive(Copy)
+priv struct MixPair {
+    priv src: u64
+    priv src_channel: u64
+    priv dst: u64
+    priv dst_channel: u64
 }
 
-pub fn mix_channels(srcs: [MatView], mut dst: Mat, from_to: [i64]) fails { Error } {
-    let n = from_to.len()
-    if n == 0u64 {
-        return
+priv fn mix_index(mats: [MatView], channel: i64, depth: i32) -> (u64, u64) fails { Error } {
+    cv_assert(channel >= 0, "mixChannels: negative destination channel")?
+    let local = channel.to_u64()
+    for i in 0..mats.len() {
+        let count = mats[i].channels().to_u64()
+        if local < count {
+            cv_assert(mats[i].depth() == depth, "mixChannels: channel depth mismatch")?
+            return (i, local)
+        }
+        local -= count
     }
-    cv_assert(n % 2u64 == 0u64, "fromTo must have even length")?
-    cv_assert(srcs.len() > 0u64 && !dst.is_empty(), "mixChannels requires non-empty srcs and dst")?
-    let depth = dst.depth()
-    let esz1 = dst.elem_size1()
-    let dcn = dst.channels().to_u64()
-    let cols = dst.cols.to_u64()
-    let rows = dst.rows.to_u64()
-    let npairs = n / 2u64
+    fail Error { code: ERR_STS_ASSERT, msg: "mixChannels: channel index out of range" }
+}
 
-    for i in 0..npairs {
-        let i0 = from_to[i * 2u64]
-        let i1 = from_to[i * 2u64 + 1u64]
-        cv_assert(i1 >= 0 && i1 < dcn.to_i64(), "mixChannels destination channel out of range")?
-        if i0 >= 0 {
-            cv_assert(resolve_mix_src(srcs, i0, depth, rows, cols)?, "mixChannels source channel out of range")?
+priv fn mix_check_size(shape: MatView, other: MatView) fails { Error } {
+    // NAryMatIterator ignores null data and compares all other shapes,
+    // including arrays not referenced by any channel pair.
+    if other.is_empty() { return }
+    cv_assert(shape.dims() == other.dims(), "mixChannels: dimension mismatch")?
+    for d in 0..shape.dims().to_u64() {
+        cv_assert(shape.nd_size(d)? == other.nd_size(d)?, "mixChannels: size mismatch")?
+    }
+}
+
+priv fn mix_plan(srcs: [MatView], dsts: [MatView], from_to: [i64]) -> Vec<MixPair> fails { Error } {
+    let pairs = Vec.with_capacity<MixPair>(from_to.len() / 2u64)
+    if from_to.is_empty() { return pairs }
+    cv_assert(from_to.len() % 2u64 == 0u64 && !srcs.is_empty() && !dsts.is_empty(),
+              "mixChannels: expected sources, destinations and complete channel pairs")?
+    let depth = dsts[0].depth()
+    cv_assert(depth != CV_16F, "mixChannels: unsupported depth")?
+    let shape = dsts[0]
+    for d in dsts {
+        if !d.is_empty() {
+            shape = d
+            break
         }
     }
+    for s in srcs { mix_check_size(shape, s)? }
+    for d in dsts { mix_check_size(shape, d)? }
 
-    let dm = dst.mut_view()
+    for i in 0..from_to.len() / 2u64 {
+        let from_idx = from_to[2u64 * i]
+        let to_idx = from_to[2u64 * i + 1u64]
+        let (di, dc) = mix_index(dsts, to_idx, depth)?
+        cv_assert(shape.is_empty() || !dsts[di].is_empty(), "mixChannels: unallocated destination")?
+        // A negative source is a request to write zero. OpenCV uses the
+        // same null pointer for channel zero of an empty source matrix.
+        let si = srcs.len()
+        let sc = 0u64
+        if from_idx >= 0 {
+            let (index, channel) = mix_index(srcs, from_idx, depth)?
+            if !srcs[index].is_empty() {
+                si = index
+                sc = channel
+            } else {
+                cv_assert(shape.is_empty() || channel == 0u64, "mixChannels: unallocated source channel")?
+            }
+        }
+        pairs.push(MixPair { src: si, src_channel: sc, dst: di, dst_channel: dc })
+    }
+    pairs
+}
+
+priv fn mix_write(srcs: [MatView], mut dst: Mat, pair: MixPair) {
+    if dst.is_empty() { return }
+    let zero = pair.src == srcs.len()
+    let src = if zero { MatView.empty() } else { srcs[pair.src] }
+    let flat = dst.is_continuous() && (zero || src.is_continuous())
+    let rows = if flat { 1u64 } else { dst.rows.to_u64() }
+    let cols = if flat { dst.total() } else { dst.cols.to_u64() }
+    let size = dst.elem_size1()
+    let dstep = dst.step()
+    let dstride = dst.elem_size()
+    let sstride = src.elem_size()
+    let data = src.bytes_view()
+    let out = dst.buf_mut()
     for r in 0..rows {
-        let drow = dm.row_mut(r)
-        for c in 0..cols {
-            for i in 0..npairs {
-                let i0 = from_to[i * 2u64]
-                let i1 = from_to[i * 2u64 + 1u64].to_u64()
-                let doff = (c * dcn + i1) * esz1
-                if i0 < 0 {
-                    for b in 0..esz1 {
-                        drow[doff + b] = 0u8
-                    }
-                } else {
-                    let rem = i0.to_u64()
-                    for s in srcs {
-                        let scn = s.channels().to_u64()
-                        if rem < scn {
-                            let srow = s.row(r)
-                            let so = (c * scn + rem) * esz1
-                            for b in 0..esz1 {
-                                drow[doff + b] = srow[so + b]
-                            }
-                            break
-                        }
-                        rem -= scn
-                    }
+        let d = r * dstep + pair.dst_channel * size
+        if zero {
+            for x in 0..cols {
+                for b in 0..size { out[d + x * dstride + b] = 0u8 }
+            }
+        } else {
+            let s = r * src.step() + pair.src_channel * size
+            for x in 0..cols {
+                for b in 0..size {
+                    out[d + x * dstride + b] = data[s + x * sstride + b]
                 }
             }
         }
+    }
+}
+
+/// Reorder channels into one preallocated matrix. An empty mapping is a no-op.
+pub fn mix_channels(srcs: [MatView], mut dst: Mat, from_to: [i64]) fails { Error } {
+    let pairs = mix_plan(srcs, [dst.view_of()], from_to)?
+    for i in 0..pairs.len() {
+        mix_write(srcs, mut dst, pairs[i])
+    }
+}
+
+/// Reorder channels into preallocated matrices without resizing them. Each
+/// destination index counts across all matrices in order. Negative sources
+/// write zero, later pairs overwrite earlier writes and unmapped bytes remain.
+pub fn mix_channels_multi(srcs: [MatView], mut dsts: Vec<Mat>, from_to: [i64]) fails { Error } {
+    if from_to.is_empty() { return }
+    let views = Vec.with_capacity<MatView>(dsts.len())
+    for i in 0..dsts.len() { views.push(dsts[i].view_of()) }
+    let pairs = mix_plan(srcs, views.view_of(), from_to)?
+    for i in 0..pairs.len() {
+        let pair = pairs[i]
+        mix_write(srcs, mut dsts[pair.dst], pair)
     }
 }

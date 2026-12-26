@@ -155,3 +155,118 @@ test "repeat tiles whole blocks not individual rows" {
     assert d.view_of().at(2u64, 1u64, 0u64) == 2.0
     assert d.view_of().at(3u64, 2u64, 0u64) == 3.0
 }
+
+test "mixChannels splits BGRA to swapped BGR and alpha in preallocated outputs" {
+    // The two-output example from OpenCV core.hpp, with distinct channels.
+    let src = Mat.from_strided_slice(2,2,CV_8UC4,10,[1,2,3,4,5,6,7,8,99,99,9,10,11,12,13,14,15,16])?
+    let bgr = Mat.wrap_strided(2,2,CV_8UC3,8)?
+    let alpha = Mat.wrap_strided(2,2,CV_8UC1,4)?
+    let bgr_bytes = bgr.buf_mut()
+    let alpha_bytes = alpha.buf_mut()
+    bgr_bytes[6] = 88u8
+    alpha_bytes[2] = 77u8
+    let out = Vec.new<Mat>()
+    out.push(move bgr)
+    out.push(move alpha)
+    mix_channels_multi([src.view_of()], mut out, [0,2,1,1,2,0,3,3])?
+    assert out.len() == 2u64
+    assert out[0].step() == 8u64 && out[1].step() == 4u64
+    assert out[0].buf_view()[6] == 88u8 && out[1].buf_view()[2] == 77u8
+    for y in 0..2u64 {
+        for x in 0..2u64 {
+            for k in 0..3u64 {
+                assert out[0].view_of().at(y,x,k) == src.view_of().at(y,x,2u64 - k)
+            }
+            assert out[1].view_of().at(y,x,0) == src.view_of().at(y,x,3)
+        }
+    }
+}
+
+test "mixChannels copies raw bits across source and destination boundaries" {
+    for depth in 0i32..7i32 {
+        let one = Mat.new2(2, 3, depth)?
+        let two = Mat.new2(2, 3, make_type(depth, 2))?
+        let a = one.buf_mut()
+        let b = two.buf_mut()
+        for i in 0..a.len() { a[i] = (i + 17u64).to_u8() }
+        for i in 0..b.len() { b[i] = (255u64 - i).to_u8() }
+        let out = Vec.new<Mat>()
+        out.push(Mat.new2(2, 3, make_type(depth, 2))?)
+        out.push(Mat.full(2, 3, make_type(depth, 3), scalar_all(42.0))?)
+        // Last write to index 1 wins. Global index 3 is left untouched.
+        mix_channels_multi([one.view_of(), two.view_of()], mut out, [0,1,2,0,1,1,-7,2,0,4])?
+        let size = elem_size1(depth)
+        for i in 0..6u64 {
+            for j in 0..size {
+                let off = i * 2u64 * size + j
+                assert out[0].buf_view()[off] == two.buf_view()[off + size]
+                assert out[0].buf_view()[off + size] == two.buf_view()[off]
+                let other = i * 3u64 * size + j
+                assert out[1].buf_view()[other] == 0u8
+                assert out[1].buf_view()[other + 2u64 * size] == one.buf_view()[i * size + j]
+            }
+            assert out[1].view_of().at(i / 3, i % 3, 1) == 42.0
+        }
+    }
+}
+
+test "mixChannels validates all pairs and sizes before modifying output" {
+    let src = Mat.full(2,3,CV_8UC2,scalar2(10.0,20.0))?
+    let out = Vec.new<Mat>()
+    mix_channels_multi([], mut out, [])?
+    assert (try mix_channels_multi([src.view_of()], mut out, [0,0])).is_err()
+    out.push(Mat.full(2,3,CV_8UC1,scalar(81.0))?)
+    out.push(Mat.full(2,3,CV_8UC2,scalar_all(82.0))?)
+    assert (try mix_channels_multi([], mut out, [-1,0])).is_err()
+    assert (try mix_channels_multi([src.view_of()], mut out, [0,0,1])).is_err()
+    assert (try mix_channels_multi([src.view_of()], mut out, [0,0,1,-1])).is_err()
+    assert (try mix_channels_multi([src.view_of()], mut out, [0,0,1,3])).is_err()
+    assert (try mix_channels_multi([src.view_of()], mut out, [1,1,2,2])).is_err()
+    let wrong = Mat.new2(3,2,CV_8UC1)?
+    assert (try mix_channels_multi([src.view_of(), wrong.view_of()], mut out, [1,0])).is_err()
+    assert out[0].view_of().at(0,0,0) == 81.0 && out[1].view_of().at(0,0,0) == 82.0
+
+    // Only selected channels must have dst[0]'s depth.
+    out.push(Mat.full(2,3,CV_16UC1,scalar(91.0))?)
+    mix_channels_multi([src.view_of()], mut out, [1,0])?
+    assert out[0].view_of().at(0,0,0) == 20.0
+    assert out[2].view_of().at(0,0,0) == 91.0
+    assert (try mix_channels_multi([src.view_of()], mut out, [0,3])).is_err()
+    let half = Mat.new2(2,3,CV_16FC1)?
+    let dst = Mat.new2(2,3,CV_16FC1)?
+    assert (try mix_channels([half.view_of()], mut dst, [0,0])).is_err()
+}
+
+test "mixChannels processes dense N-D data and compares every dimension" {
+    let src = Mat.empty()
+    src.create_nd([2,3,5], CV_8UC2)?
+    let raw = src.buf_mut()
+    for i in 0..60u64 { raw[i] = (i + 1u64).to_u8() }
+    let lhs = Mat.empty()
+    let rhs = Mat.empty()
+    lhs.create_nd([2,3,5], CV_8UC1)?
+    rhs.create_nd([2,3,5], CV_8UC1)?
+    let out = Vec.new<Mat>()
+    out.push(move lhs)
+    out.push(move rhs)
+    mix_channels_multi([src.view_of()], mut out, [1,0,0,1])?
+    for i in 0..30u64 {
+        assert out[0].buf_view()[i] == (2u64 * i + 2u64).to_u8()
+        assert out[1].buf_view()[i] == (2u64 * i + 1u64).to_u8()
+    }
+    let mismatch = Mat.empty()
+    mismatch.create_nd([2,5,3], CV_8UC2)?
+    assert (try mix_channels_multi([mismatch.view_of()], mut out, [1,0])).is_err()
+}
+
+test "mixChannels handles zero planes and a null channel-zero source" {
+    let out = Vec.new<Mat>()
+    let empty = Mat.new2(0,3,CV_8UC1)?
+    out.push(Mat.new2(0,3,CV_8UC1)?)
+    mix_channels_multi([empty.view_of()], mut out, [0,0])?
+    assert out[0].is_empty() && out[0].cols == 3
+    out.push(Mat.full(2,3,CV_8UC2,scalar2(4.0,5.0))?)
+    mix_channels_multi([empty.view_of()], mut out, [0,1])?
+    assert out[1].view_of().at(1,2,0) == 0.0
+    assert out[1].view_of().at(1,2,1) == 5.0
+}
