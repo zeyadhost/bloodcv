@@ -319,6 +319,34 @@ pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pr
         ensure_pre_slots(mut out.mats, 1u64)
         cv.reduce(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32(), p_i64(params, 1u64, 0).to_i32(), p_i64(params, 2u64, -1).to_i32())?
 
+    } else if op == "core.trace" {
+        let s = cv.trace(in_view(ins, 0u64))?
+        set_scalar4(mut out, s)
+    } else if op == "core.determinant" {
+        let d = cv.determinant(in_view(ins, 0u64))?
+        out.scalars.clear()
+        out.scalars.push(d)
+    } else if op == "core.invert" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        let rv = cv.invert(in_view(ins, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32())?
+        out.scalars.clear()
+        out.scalars.push(rv)
+    } else if op == "core.solve" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        let ok = cv.solve(in_view(ins, 0u64), in_view(ins, 1u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32())?
+        out.ints.clear()
+        out.ints.push(if ok { 1i64 } else { 0i64 })
+    } else if op == "core.eigen" {
+        let ev_src = in_view(ins, 0u64)
+        let eig_v = cv.Mat.empty()
+        let eig_vec = cv.Mat.empty()
+        let ok = cv.eigen(ev_src, mut eig_v, mut eig_vec)?
+        out.mats.clear()
+        out.mats.push(move eig_v)
+        out.mats.push(move eig_vec)
+        out.ints.clear()
+        out.ints.push(if ok { 1i64 } else { 0i64 })
+
     } else if op == "core.gemm" {
         ensure_pre_slots(mut out.mats, 1u64)
         cv.gemm(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), p_f64(params, 0u64, 1.0), ia_view(ins, kinds, 2u64), p_f64(params, 1u64, 0.0), mut out.mats[0], p_i64(params, 2u64, 0).to_i32())?

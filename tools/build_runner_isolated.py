@@ -39,6 +39,7 @@ CORE_FILES = [
     "dft.blood",
     "dft_tab.blood",
     "matmul.blood",
+    "lapack.blood",
 ]
 
 

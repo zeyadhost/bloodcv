@@ -1,0 +1,528 @@
+namespace cv
+
+priv fn lm64(rows: i32, cols: i32, vals: [f64]) -> Mat fails { Error } {
+    let m = Mat.new2(rows, cols, CV_64FC1)?
+    let n = (rows * cols).to_u64()
+    for i in 0..n {
+        m.set_val(i / cols.to_u64(), i % cols.to_u64(), 0u64, vals[i])
+    }
+    m
+}
+
+priv fn lm32(rows: i32, cols: i32, vals: [f64]) -> Mat fails { Error } {
+    let m = Mat.new2(rows, cols, CV_32FC1)?
+    let n = (rows * cols).to_u64()
+    for i in 0..n {
+        m.set_val(i / cols.to_u64(), i % cols.to_u64(), 0u64, vals[i])
+    }
+    m
+}
+
+priv fn lmch(rows: i32, cols: i32, typ: i32, vals: [f64]) -> Mat fails { Error } {
+    let m = Mat.new2(rows, cols, typ)?
+    let n = (rows * cols * m.channels()).to_u64()
+    for i in 0..n {
+        let ch = i % m.channels().to_u64()
+        let px = i / m.channels().to_u64()
+        m.set_val(px / cols.to_u64(), px % cols.to_u64(), ch, vals[i])
+    }
+    m
+}
+
+priv fn mat_close(m: MatView, vals: [f64], tol: f64) -> bool {
+    let n = (m.rows * m.cols).to_u64()
+    if n != vals.len() {
+        return false
+    }
+    for i in 0..n {
+        let r = i / m.cols.to_u64()
+        let c = i % m.cols.to_u64()
+        let v = la_at(m, r, c)
+        if (v - vals[i]).abs() > tol {
+            return false
+        }
+    }
+    true
+}
+
+priv fn is_all_zero(m: MatView) -> bool {
+    let ru = m.rows.to_u64()
+    let cu = m.cols.to_u64()
+    for r in 0..ru {
+        for c in 0..cu {
+            if la_at(m, r, c) != 0.0 {
+                return false
+            }
+        }
+    }
+    true
+}
+
+test "trace single channel float and integer and non-square" {
+    let a = lm64(2, 3, [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let t = trace(a.view_of())?
+    assert t.v0 == 6.0 && t.v1 == 0.0 && t.v2 == 0.0 && t.v3 == 0.0
+    let b = lm32(3, 3, [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])?
+    assert trace(b.view_of())?.v0 == 15.0
+    let c = lm64(0, 0, [])?
+    assert trace(c.view_of())?.v0 == 0.0
+}
+
+test "trace multi-channel cn 2 3 4 and cn5 error code" {
+    let m2 = lmch(3, 3, 14, [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0])?
+    let t2 = trace(m2.view_of())?
+    assert t2.v0 == 27.0 && t2.v1 == 30.0 && t2.v2 == 0.0
+    let m3 = lmch(3, 3, 22, [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0])?
+    let t3 = trace(m3.view_of())?
+    assert t3.v0 == 39.0 && t3.v1 == 42.0 && t3.v2 == 45.0 && t3.v3 == 0.0
+    let m4 = lmch(3, 3, 30, [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0])?
+    let t4 = trace(m4.view_of())?
+    assert t4.v0 == 51.0 && t4.v1 == 54.0 && t4.v2 == 57.0 && t4.v3 == 60.0
+    let m5 = Mat.new2(3, 3, 38)?
+    let e5 = try {
+        let _t = trace(m5.view_of())?
+        0i32
+    } catch { e => e.code }
+    assert e5 == -2
+    // int8 trace via generic sum path
+    let mi = lmch(2, 2, 0, [1.0f64, 99.0, 88.0, 4.0])?
+    assert trace(mi.view_of())?.v0 == 5.0
+}
+
+test "determinant small sizes and types" {
+    let a1 = lm64(1, 1, [3.5f64])?
+    assert determinant(a1.view_of())? == 3.5
+    let a2 = lm64(2, 2, [1.0f64, 2.0, 3.0, 4.0])?
+    assert determinant(a2.view_of())? == -2.0
+    let a3 = lm64(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    assert determinant(a3.view_of())? == 43.0
+    let f3 = lm32(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    assert determinant(f3.view_of())? == 43.0
+    let sing = lm64(2, 2, [1.0f64, 2.0, 2.0, 4.0])?
+    assert determinant(sing.view_of())? == 0.0
+}
+
+test "determinant 4x4 LU parity and errors" {
+    // permutation matrix swapping row 0 and 1 -> det = -1
+    let p = lm64(4, 4, [0.0f64, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0])?
+    assert determinant(p.view_of())? == -1.0
+    let d4 = lm64(4, 4, [2.0f64, 0.0, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 0.0, 0.0, 5.0])?
+    assert determinant(d4.view_of())? == 120.0
+    let sing4 = lm64(4, 4, [1.0f64, 2.0, 3.0, 4.0, 2.0, 4.0, 6.0, 8.0, 1.0, 3.0, 5.0, 7.0, 0.0, 1.0, 2.0, 3.0])?
+    assert determinant(sing4.view_of())? == 0.0
+    let ns = lm64(2, 3, [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let e1 = try { let _x = determinant(ns.view_of())?; 0i32 } catch { e => e.code }
+    assert e1 == -215
+    let emp = Mat.empty()
+    let e2 = try { let _x = determinant(emp.view_of())?; 0i32 } catch { e => e.code }
+    assert e2 == -215
+    let it = Mat.new2(2, 2, CV_32SC1)?
+    let e3 = try { let _x = determinant(it.view_of())?; 0i32 } catch { e => e.code }
+    assert e3 == -215
+    let mc = lmch(2, 2, 14, [1.0f64, 0.0, 0.0, 1.0, 2.0, 0.0, 0.0, 2.0])?
+    let e4 = try { let _x = determinant(mc.view_of())?; 0i32 } catch { e => e.code }
+    assert e4 == -215
+}
+
+test "invert LU 1 2 3 sizes and residual" {
+    let dst = Mat.empty()
+    let m1 = lm64(1, 1, [4.0f64])?
+    assert invert(m1.view_of(), mut dst, DECOMP_LU)? == 1.0
+    assert mat_close(dst.view_of(), [0.25f64], 1e-15)
+
+    let m2 = lm64(2, 2, [2.0f64, 1.0, 1.0, 3.0])?
+    assert invert(m2.view_of(), mut dst, DECOMP_LU)? == 1.0
+    assert mat_close(dst.view_of(), [0.6f64, -0.2, -0.2, 0.4], 1e-15)
+
+    let m3 = lm64(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    assert invert(m3.view_of(), mut dst, DECOMP_LU)? == 1.0
+    assert dst.rows == 3 && dst.cols == 3 && dst.typ() == CV_64FC1
+    // check A * inv(A) == I
+    let a = [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0]
+    for r in 0..3u64 {
+        for c in 0..3u64 {
+            let s = 0.0
+            for k in 0..3u64 {
+                s = s + a[r * 3u64 + k] * la_at(dst.view_of(), k, c)
+            }
+            let exp: f64 = if r == c { 1.0 } else { 0.0 }
+            assert (s - exp).abs() < 1e-12
+        }
+    }
+}
+
+test "invert LU singular returns 0 and zeros dst all sizes" {
+    let dst = Mat.empty()
+    let s2 = lm64(2, 2, [1.0f64, 2.0, 2.0, 4.0])?
+    assert invert(s2.view_of(), mut dst, DECOMP_LU)? == 0.0
+    assert is_all_zero(dst.view_of())
+    let s4 = lm64(4, 4, [1.0f64, 2.0, 3.0, 4.0, 2.0, 4.0, 6.0, 8.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0])?
+    assert invert(s4.view_of(), mut dst, DECOMP_LU)? == 0.0
+    assert is_all_zero(dst.view_of())
+    let s4f = lm32(4, 4, [1.0f64, 2.0, 3.0, 4.0, 2.0, 4.0, 6.0, 8.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0])?
+    assert invert(s4f.view_of(), mut dst, DECOMP_LU)? == 0.0
+    assert dst.typ() == CV_32FC1 && is_all_zero(dst.view_of())
+}
+
+test "invert Cholesky LU and small path quirk" {
+    let dst = Mat.empty()
+    let spd = lm64(4, 4, [4.0f64, 1.0, 0.0, 0.0, 1.0, 4.0, 1.0, 0.0, 0.0, 1.0, 4.0, 1.0, 0.0, 0.0, 1.0, 4.0])?
+    assert invert(spd.view_of(), mut dst, DECOMP_CHOLESKY)? == 1.0
+    // non-PD n>=4 fails with zeros
+    let npd = lm64(4, 4, [1.0f64, 2.0, 0.0, 0.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 2.0])?
+    assert invert(npd.view_of(), mut dst, DECOMP_CHOLESKY)? == 0.0
+    assert is_all_zero(dst.view_of())
+    // upstream n<=3 invert uses small determinant path even for Cholesky
+    let npd2 = lm64(2, 2, [1.0f64, 2.0, 2.0, 1.0])?
+    assert invert(npd2.view_of(), mut dst, DECOMP_CHOLESKY)? == 1.0
+    assert mat_close(dst.view_of(), [-0.3333333333333333f64, 0.6666666666666666, 0.6666666666666666, -0.3333333333333333], 1e-12)
+}
+
+test "invert flag depth and shape errors" {
+    let a3 = lm64(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    let dst = Mat.empty()
+    for fl in [4i32, 5, 16, 17] {
+        let e = try { let _r = invert(a3.view_of(), mut dst, fl)?; 0i32 } catch { e => e.code }
+        assert e == -215
+    }
+    let rect = lm64(2, 3, [1.0f64, 0.0, 0.0, 0.0, 1.0, 0.0])?
+    for fl in [0i32, 3, 2] {
+        let e = try { let _r = invert(rect.view_of(), mut dst, fl)?; 0i32 } catch { e => e.code }
+        assert e == -215
+    }
+    let it = Mat.new2(2, 2, CV_32SC1)?
+    let e2 = try { let _r = invert(it.view_of(), mut dst, DECOMP_LU)?; 0i32 } catch { e => e.code }
+    assert e2 == -215
+    let mc = lmch(2, 2, 14, [1.0f64, 0.0, 0.0, 1.0, 2.0, 0.0, 0.0, 2.0])?
+    let e3 = try { let _r = invert(mc.view_of(), mut dst, DECOMP_LU)?; 0i32 } catch { e => e.code }
+    assert e3 == -215
+}
+
+test "invert SVD pinv wide tall singular and retval" {
+    let dst = Mat.empty()
+    let wide = lm64(2, 3, [1.0f64, 0.0, 0.0, 0.0, 1.0, 0.0])?
+    let r1 = invert(wide.view_of(), mut dst, DECOMP_SVD)?
+    assert dst.rows == 3 && dst.cols == 2 && (r1 - 1.0).abs() < 1e-12
+    assert mat_close(dst.view_of(), [1.0f64, 0.0, 0.0, 1.0, 0.0, 0.0], 1e-12)
+
+    let tall = lm64(3, 2, [1.0f64, 0.0, 0.0, 1.0, 1.0, 1.0])?
+    let rt = invert(tall.view_of(), mut dst, DECOMP_SVD)?
+    assert dst.rows == 2 && dst.cols == 3 && rt > 0.0
+    // tall pinv times original tall is identity 2x2
+    let a = [1.0f64, 0.0, 0.0, 1.0, 1.0, 1.0]
+    for r in 0..2u64 {
+        for c in 0..2u64 {
+            let s = 0.0
+            for k in 0..3u64 {
+                s = s + la_at(dst.view_of(), r, k) * a[k * 2u64 + c]
+            }
+            let exp: f64 = if r == c { 1.0 } else { 0.0 }
+            assert (s - exp).abs() < 1e-12
+        }
+    }
+
+    let diag = lm64(3, 3, [4.0f64, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 2.0])?
+    assert (invert(diag.view_of(), mut dst, DECOMP_SVD)? - 0.5).abs() < 1e-12
+    assert mat_close(dst.view_of(), [0.25f64, 0.0, 0.0, 0.0, 1.0 / 3.0, 0.0, 0.0, 0.0, 0.5], 1e-12)
+
+    let nonSym = lm64(2, 2, [2.0f64, 1.0, 0.0, 4.0])?
+    invert(nonSym.view_of(), mut dst, DECOMP_SVD)?
+    assert mat_close(dst.view_of(), [0.5f64, -0.125, 0.0, 0.25], 1e-12)
+}
+
+test "invert SVD and EIG singular semantics" {
+    let s3 = lm64(3, 3, [1.0f64, 2.0, 3.0, 2.0, 4.0, 6.0, 3.0, 6.0, 9.0])?
+    let dst = Mat.empty()
+    assert invert(s3.view_of(), mut dst, DECOMP_SVD)? == 0.0
+    // EIG on positive symmetric diagonal uses eigenvalue ratio and pinv
+    let d3 = lm64(3, 3, [4.0f64, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 1.0])?
+    assert (invert(d3.view_of(), mut dst, DECOMP_EIG)? - 0.25).abs() < 1e-12
+    assert mat_close(dst.view_of(), [0.25f64, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 1.0], 1e-12)
+}
+
+test "solve LU small and multi rhs" {
+    let a3 = lm64(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    let b1 = lm64(3, 1, [1.0f64, 2.0, 3.0])?
+    let dst = Mat.empty()
+    assert solve(a3.view_of(), b1.view_of(), mut dst, DECOMP_LU)? == true
+    assert dst.rows == 3 && dst.cols == 1
+    assert mat_close(dst.view_of(), [-0.3023255813953488f64, 0.7674418604651163, 0.7209302325581395], 1e-12)
+
+    // 2x2 small path
+    let a2 = lm64(2, 2, [2.0f64, 1.0, 1.0, 3.0])?
+    let b2 = lm64(2, 1, [5.0f64, 10.0])?
+    assert solve(a2.view_of(), b2.view_of(), mut dst, DECOMP_LU)? == true
+    assert mat_close(dst.view_of(), [1.0f64, 3.0], 1e-12)
+    let a2n = lm64(2, 2, [4.49f64, -0.05, -1.92, 4.98])?
+    let b2n = lm64(2, 1, [2.18f64, -3.54])?
+    assert solve(a2n.view_of(), b2n.view_of(), mut dst, DECOMP_LU)? == true
+    assert mat_close(dst.view_of(), [0.4796669092085052, -0.5259115530762389], 1e-12)
+
+    // 4x4 multi rhs (general LU path)
+    let a4 = lm64(4, 4, [4.0f64, 1.0, 0.0, 0.0, 1.0, 4.0, 1.0, 0.0, 0.0, 1.0, 4.0, 1.0, 0.0, 0.0, 1.0, 4.0])?
+    let b4 = lm64(4, 2, [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])?
+    assert solve(a4.view_of(), b4.view_of(), mut dst, DECOMP_LU)? == true
+    assert dst.rows == 4 && dst.cols == 2
+}
+
+test "solve LU singular and flags errors" {
+    let dst = Mat.empty()
+    let s3 = lm64(3, 3, [1.0f64, 2.0, 3.0, 2.0, 4.0, 6.0, 3.0, 6.0, 9.0])?
+    let b2 = lm64(3, 2, [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    assert solve(s3.view_of(), b2.view_of(), mut dst, DECOMP_LU)? == false
+    assert is_all_zero(dst.view_of())
+
+    let ns = lm64(2, 3, [1.0f64, 0.0, 0.0, 0.0, 1.0, 0.0])?
+    let b = lm64(2, 1, [1.0f64, 2.0])?
+    let e1 = try { let _r = solve(ns.view_of(), b.view_of(), mut dst, DECOMP_LU)?; 0i32 } catch { e => e.code }
+    assert e1 == -215
+
+    let a3 = lm64(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    let b3 = lm64(3, 1, [1.0f64, 2.0, 3.0])?
+    let ef = try { let _r = solve(a3.view_of(), b3.view_of(), mut dst, 5)?; 0i32 } catch { e => e.code }
+    assert ef == -2
+    let b32 = lm32(3, 1, [1.0f64, 2.0, 3.0])?
+    let et = try { let _r = solve(a3.view_of(), b32.view_of(), mut dst, 0)?; 0i32 } catch { e => e.code }
+    assert et == -215
+    let mc = lmch(3, 3, 14, [1.0f64, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0])?
+    let emc = try { let _r = solve(mc.view_of(), mc.view_of(), mut dst, 0)?; 0i32 } catch { e => e.code }
+    assert emc == -215
+}
+
+test "solve Cholesky SPD and non-PD general path" {
+    let dst = Mat.empty()
+    let spd = lm64(4, 4, [4.0f64, 1.0, 0.0, 0.0, 1.0, 4.0, 1.0, 0.0, 0.0, 1.0, 4.0, 1.0, 0.0, 0.0, 1.0, 4.0])?
+    let b = lm64(4, 2, [1.0f64, 0.0, 2.0, 1.0, 3.0, 2.0, 4.0, 0.0])?
+    assert solve(spd.view_of(), b.view_of(), mut dst, DECOMP_CHOLESKY)? == true
+    let npd = lm64(4, 4, [-1.0f64, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0])?
+    assert solve(npd.view_of(), b.view_of(), mut dst, DECOMP_CHOLESKY)? == false
+    assert is_all_zero(dst.view_of())
+}
+
+test "solve QR square overdetermined underdetermined and singular" {
+    let dst = Mat.empty()
+    let a3 = lm64(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    let b3 = lm64(3, 1, [1.0f64, 2.0, 3.0])?
+    assert solve(a3.view_of(), b3.view_of(), mut dst, DECOMP_QR)? == true
+    assert mat_close(dst.view_of(), [-0.3023255813953488f64, 0.7674418604651163, 0.7209302325581395], 1e-10)
+
+    let ao = lm64(3, 2, [1.0f64, 0.0, 0.0, 1.0, 1.0, 1.0])?
+    let bo = lm64(3, 1, [1.0f64, 2.0, 3.0])?
+    assert solve(ao.view_of(), bo.view_of(), mut dst, DECOMP_QR)? == true
+    assert dst.rows == 2 && dst.cols == 1
+    assert mat_close(dst.view_of(), [1.0f64, 2.0], 1e-12)
+
+    let au = lm64(2, 3, [1.0f64, 0.0, 1.0, 0.0, 1.0, 1.0])?
+    let bu = lm64(2, 1, [1.0f64, 2.0])?
+    let eu = try { let _r = solve(au.view_of(), bu.view_of(), mut dst, DECOMP_QR)?; 0i32 } catch { e => e.code }
+    assert eu == -5
+
+    let s3 = lm64(3, 3, [1.0f64, 2.0, 3.0, 2.0, 4.0, 6.0, 3.0, 6.0, 9.0])?
+    let bs = lm64(3, 2, [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    assert solve(s3.view_of(), bs.view_of(), mut dst, DECOMP_QR)? == false
+    assert is_all_zero(dst.view_of())
+}
+
+test "solve SVD square overdetermined underdetermined and singular" {
+    let dst = Mat.empty()
+    let a3 = lm64(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    let b3 = lm64(3, 1, [1.0f64, 2.0, 3.0])?
+    assert solve(a3.view_of(), b3.view_of(), mut dst, DECOMP_SVD)? == true
+    assert mat_close(dst.view_of(), [-0.3023255813953488f64, 0.7674418604651163, 0.7209302325581395], 1e-10)
+
+    let ao = lm64(3, 2, [1.0f64, 0.0, 0.0, 1.0, 1.0, 1.0])?
+    let bo = lm64(3, 1, [1.0f64, 2.0, 3.0])?
+    assert solve(ao.view_of(), bo.view_of(), mut dst, DECOMP_SVD)? == true
+    assert dst.rows == 2 && dst.cols == 1
+    assert mat_close(dst.view_of(), [1.0f64, 2.0], 1e-10)
+
+    // singular system: SVD returns true and least-squares min-norm solution
+    let s3 = lm64(3, 3, [1.0f64, 2.0, 3.0, 2.0, 4.0, 6.0, 3.0, 6.0, 9.0])?
+    let bs = lm64(3, 1, [1.0f64, 2.0, 3.0])?
+    assert solve(s3.view_of(), bs.view_of(), mut dst, DECOMP_SVD)? == true
+    // b = [1.0f64, 2.0, 3.0] is exactly in column space of S3 (S3 * (1,0,0)? S3 col0 = [1.0f64, 2.0, 3.0]) -> x = [1/14? ]
+    // A = u*u^T with u=[1.0f64, 2.0, 3.0], b = u => pinv(A)*b = u*(u.u)/(u.u)^2 = u/14 = [1/14, 2/14, 3/14]
+    assert mat_close(dst.view_of(), [1.0 / 14.0f64, 2.0 / 14.0, 3.0 / 14.0], 1e-8)
+
+    let au = lm64(2, 3, [1.0f64, 0.0, 1.0, 0.0, 1.0, 1.0])?
+    let bu = lm64(2, 1, [1.0f64, 2.0])?
+    let eu = try { let _r = solve(au.view_of(), bu.view_of(), mut dst, DECOMP_SVD)?; 0i32 } catch { e => e.code }
+    assert eu == -5
+}
+
+test "solve EIG and DECOMP_NORMAL combinations" {
+    let dst = Mat.empty()
+    let a3 = lm64(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    let b3 = lm64(3, 1, [1.0f64, 2.0, 3.0])?
+    assert solve(a3.view_of(), b3.view_of(), mut dst, DECOMP_EIG)? == true
+    assert mat_close(dst.view_of(), [-0.3023255813953488f64, 0.7674418604651163, 0.7209302325581395], 1e-10)
+
+    let ao = lm64(3, 2, [1.0f64, 0.0, 0.0, 1.0, 1.0, 1.0])?
+    let bo = lm64(3, 1, [1.0f64, 2.0, 3.0])?
+    for fl in [16i32, 17, 19, 20] {
+        assert solve(ao.view_of(), bo.view_of(), mut dst, fl)? == true
+        assert dst.rows == 2 && dst.cols == 1
+        assert mat_close(dst.view_of(), [1.0f64, 2.0], 1e-10)
+    }
+    // DECOMP_NORMAL on square system solves original A*x=b (is_normal reset to false)
+    assert solve(a3.view_of(), b3.view_of(), mut dst, 16)? == true
+    assert mat_close(dst.view_of(), [-0.3023255813953488f64, 0.7674418604651163, 0.7209302325581395], 1e-12)
+}
+
+test "solve 32F precision and multi-rhs SVD" {
+    let a3 = lm32(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    let b3 = lm32(3, 1, [1.0f64, 2.0, 3.0])?
+    let dst = Mat.empty()
+    assert solve(a3.view_of(), b3.view_of(), mut dst, DECOMP_LU)? == true
+    assert dst.typ() == CV_32FC1
+    assert mat_close(dst.view_of(), [-0.3023255813953488f64, 0.7674418604651163, 0.7209302325581395], 1e-6)
+    assert solve(a3.view_of(), b3.view_of(), mut dst, DECOMP_SVD)? == true
+    assert mat_close(dst.view_of(), [-0.3023255813953488f64, 0.7674418604651163, 0.7209302325581395], 1e-5)
+    assert solve(a3.view_of(), b3.view_of(), mut dst, DECOMP_QR)? == true
+    assert mat_close(dst.view_of(), [-0.3023255813953488f64, 0.7674418604651163, 0.7209302325581395], 1e-5)
+}
+
+test "eigen 2x2 exact oracle ordering and signs" {
+    let a = lm64(2, 2, [2.0f64, 1.0, 1.0, 2.0])?
+    let vals = Mat.empty()
+    let vecs = Mat.empty()
+    assert eigen(a.view_of(), mut vals, mut vecs)? == true
+    assert vals.rows == 2 && vals.cols == 1 && vals.typ() == CV_64FC1
+    assert vecs.rows == 2 && vecs.cols == 2
+    assert mat_close(vals.view_of(), [3.0f64, 1.0], 1e-12)
+    let s = 0.7071067811865476
+    assert mat_close(vecs.view_of(), [s, s, s, -s], 1e-12)
+}
+
+test "eigen 3x3 exact upstream Jacobi ordering and signs 64F and 32F" {
+    let a = lm64(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    let vals = Mat.empty()
+    let vecs = Mat.empty()
+    assert eigen(a.view_of(), mut vals, mut vecs)? == true
+    assert mat_close(vals.view_of(), [6.669079f64, 3.476024, 1.854897], 1e-5)
+    assert mat_close(vecs.view_of(), [0.631179f64, 0.172027, 0.75632, 0.374362, 0.786436, -0.491296, 0.679313, -0.593233, -0.431981], 1e-5)
+    // verify A * vec_row^T = lambda * vec_row^T for row 0
+    let m = [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0]
+    for r in 0..3u64 {
+        let dot = 0.0
+        for c in 0..3u64 {
+            dot = dot + m[r * 3u64 + c] * la_at(vecs.view_of(), 0u64, c)
+        }
+        assert (dot - la_at(vals.view_of(), 0u64, 0u64) * la_at(vecs.view_of(), 0u64, r)).abs() < 1e-5
+    }
+
+    let af = lm32(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    assert eigen(af.view_of(), mut vals, mut vecs)? == true
+    assert vals.typ() == CV_32FC1 && vecs.typ() == CV_32FC1
+    assert mat_close(vals.view_of(), [6.669079f64, 3.476024, 1.854897], 1e-4)
+}
+
+test "eigen diagonal negative and degenerate identity" {
+    let d = lm64(3, 3, [3.0f64, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 2.0])?
+    let vals = Mat.empty()
+    let vecs = Mat.empty()
+    eigen(d.view_of(), mut vals, mut vecs)?
+    assert mat_close(vals.view_of(), [3.0f64, 2.0, 1.0], 1e-14)
+    assert mat_close(vecs.view_of(), [1.0f64, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0], 1e-14)
+
+    let nd = lm64(3, 3, [-1.0f64, 0.0, 0.0, 0.0, -5.0, 0.0, 0.0, 0.0, 3.0])?
+    eigen(nd.view_of(), mut vals, mut vecs)?
+    assert mat_close(vals.view_of(), [3.0f64, -1.0, -5.0], 1e-14)
+    assert mat_close(vecs.view_of(), [0.0f64, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0], 1e-14)
+
+    let eye = lm64(2, 2, [1.0f64, 0.0, 0.0, 1.0])?
+    eigen(eye.view_of(), mut vals, mut vecs)?
+    assert mat_close(vals.view_of(), [1.0f64, 1.0], 1e-14)
+    assert mat_close(vecs.view_of(), [1.0f64, 0.0, 0.0, 1.0], 1e-14)
+}
+
+test "eigen nonsymmetric behavior and error codes" {
+    // upstream eigen does not assert symmetry; it runs Jacobi on upper triangle structure
+    let ns = lm64(3, 3, [1.0f64, 2.0, 3.0, 0.0, 4.0, 5.0, 0.0, 0.0, 6.0])?
+    let vals = Mat.empty()
+    let vecs = Mat.empty()
+    assert eigen(ns.view_of(), mut vals, mut vecs)? == true
+    assert vals.rows == 3 && vals.cols == 1 && vecs.rows == 3 && vecs.cols == 3
+
+    let rect = lm64(2, 3, [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let e1 = try { let _ok = eigen(rect.view_of(), mut vals, mut vecs)?; 0i32 } catch { e => e.code }
+    assert e1 == -215
+    let it = Mat.new2(2, 2, CV_32SC1)?
+    let e2 = try { let _ok = eigen(it.view_of(), mut vals, mut vecs)?; 0i32 } catch { e => e.code }
+    assert e2 == -215
+}
+
+test "empty matrix behavior matches oracle codes" {
+    let e = Mat.new2(0, 0, CV_64FC1)?
+    let vals = Mat.empty()
+    let vecs = Mat.empty()
+    assert eigen(e.view_of(), mut vals, mut vecs)? == true
+    let dst = Mat.empty()
+    let einv_svd = try { let _r = invert(e.view_of(), mut dst, DECOMP_SVD)?; 0i32 } catch { err => err.code }
+    assert einv_svd == -215
+    let einv_lu = try { let _r = invert(e.view_of(), mut dst, DECOMP_LU)?; 0i32 } catch { err => err.code }
+    assert einv_lu == -215
+    let b = Mat.new2(0, 1, CV_64FC1)?
+    assert solve(e.view_of(), b.view_of(), mut dst, DECOMP_SVD)? == true
+    let esolve_lu = try { let _r = solve(e.view_of(), b.view_of(), mut dst, DECOMP_LU)?; 0i32 } catch { err => err.code }
+    assert esolve_lu == -215
+}
+
+test "invert LU 3x3 singular and 1x1 singular return 0 with zero dst" {
+    let dst = Mat.empty()
+    let s3 = lm64(3, 3, [1.0f64, 2.0, 3.0, 2.0, 4.0, 6.0, 1.0, 1.0, 1.0])?
+    assert invert(s3.view_of(), mut dst, DECOMP_LU)? == 0.0
+    assert is_all_zero(dst.view_of())
+    let z1 = lm64(1, 1, [0.0f64])?
+    assert invert(z1.view_of(), mut dst, DECOMP_LU)? == 0.0
+    assert is_all_zero(dst.view_of())
+}
+
+test "solve 6x6 triangular determinant and non-unit rhs cols" {
+    // upper triangular 6x6 determinant equals diagonal product 1*2*3*4*5*6 = 720
+    let t: Vec<f64> = []
+    for r in 0..6u64 {
+        for c in 0..6u64 {
+            t.push(if r == c { (r + 1).to_f64() } else if r < c { 2.0 } else { 0.0 })
+        }
+    }
+    let m = lm64(6, 6, t)?
+    assert (determinant(m.view_of())? - 720.0).abs() < 1e-9
+    // solve with nb = 3 via LU general path (not small path)
+    let rhs = lm64(6, 3, [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0])?
+    let dst = Mat.empty()
+    assert solve(m.view_of(), rhs.view_of(), mut dst, DECOMP_LU)? == true
+    assert dst.rows == 6 && dst.cols == 3
+    // verify m * dst == rhs
+    let a = la_read_mat(m.view_of(), 6u64, 6u64)
+    for r in 0..6u64 {
+        for c in 0..3u64 {
+            let s = 0.0
+            for k in 0..6u64 {
+                s = s + a[r * 6u64 + k] * la_at(dst.view_of(), k, c)
+            }
+            assert (s - la_at(rhs.view_of(), r, c)).abs() < 1e-10
+        }
+    }
+}
+
+test "eigen does not modify source and solves vec orthonormality" {
+    let a = lm64(3, 3, [4.0f64, 1.0, 2.0, 1.0, 3.0, 0.0, 2.0, 0.0, 5.0])?
+    let before = la_read_mat(a.view_of(), 3u64, 3u64)
+    let vals = Mat.empty()
+    let vecs = Mat.empty()
+    assert eigen(a.view_of(), mut vals, mut vecs)? == true
+    let after = la_read_mat(a.view_of(), 3u64, 3u64)
+    for i in 0..9u64 { assert before[i] == after[i] }
+    // rows of vecs are orthonormal
+    for r in 0..3u64 {
+        for s in 0..3u64 {
+            let d = 0.0
+            for k in 0..3u64 {
+                d = d + la_at(vecs.view_of(), r, k) * la_at(vecs.view_of(), s, k)
+            }
+            let exp: f64 = if r == s { 1.0 } else { 0.0 }
+            assert (d - exp).abs() < 1e-12
+        }
+    }
+}

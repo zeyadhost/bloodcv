@@ -580,6 +580,12 @@ def gen_case_for_op(op: str, spec: dict, rng: random.Random, idx: int):
     g2 = _gc2.gen_case(op, spec, rng, idx)
     if g2 is None:
         try:
+            import gen_cases_core_linalg as _gcl
+            g2 = _gcl.gen_case(op, spec, rng, idx)
+        except ImportError:
+            g2 = None
+    if g2 is None:
+        try:
             import gen_cases_imgproc1 as _gi1
             g2 = _gi1.gen_case(op, spec, rng, idx)
         except ImportError:

@@ -277,6 +277,21 @@ multipliers are within `±255`, keeping every intermediate sum/difference far be
 Unsigned/small signed integer depths (`8U`, `8S`, `16U`, `16S`) have defined upstream saturation and are
 tested across full boundary ranges (`INT_MIN`/`INT_MAX` excluded only for overflowing `32S`).
 
+Additional upstream out-of-bounds read domains excluded from `invert` / `solve` differential generators
+(never reproduced, never counted as passes):
+- `cv::invert(src, dst, DECOMP_SVD)` on **wide** matrices (`rows < cols`): singular-value count is `rows`,
+  while upstream condition-number return indexes `w[n-1]` with `n = cols` (`lapack.cpp` SVD `invert` path)
+  -> out-of-bounds read past `w`. Differential generator restricts SVD `invert` to square or tall
+  (`rows >= cols`, where `w[n-1]` is in bounds). Wide SVD `invert` OOB behavior is UB and not claimed.
+- `cv::solve(A, B, dst, DECOMP_EIG)` with `DECOMP_NORMAL` unset on **non-square** `A` (`rows != cols`):
+  `solve` runs `Jacobi` on `n = cols` while `SVBkSb` is called with `m_ = rows` and `u = v` (allocated as
+  `n` eigenvector rows of stride `vstep`, `lapack.cpp:1287-1316`) -> reads `m` rows from an `n`-row
+  buffer when `m > n` (out-of-bounds for `m > n`). Differential generator tests `DECOMP_EIG` only on
+  symmetric square `A` (its defined domain; `DECOMP_NORMAL` square/tall paths also tested and verified).
+- Upstream `solve` small LU/Cholesky singular path (`n <= 3`, `nb == 1`, `det == 0`, `lapack.cpp:1080-1177`)
+  returns `false` **without writing `dst`**. BloodCV `cv.solve` matches this (leaves `dst` untouched);
+  differential generator passes deterministic preallocated `dst` so untouched bytes compare equal.
+
 Related **deterministic** upstream SIMD arithmetic (fixed x86 hardware instruction behavior, not
 compiler UB) is modeled explicitly in BloodCV and verified byte/value-exact against the pinned build:
 
@@ -305,6 +320,7 @@ the C++ oracle handlers.
 | `diff_core_batch2_rng_polar.json` | 7 (`randu`, `randn`, `randShuffle`, `magnitude`, `phase`, `cartToPolar`, `polarToCart`) | 500 | **3,500 / 3,500 pass, 0 fail** (`randu`/`randn`/`randShuffle` byte-exact; polar ops use exact AVX2 `fastAtan` FMA/FNMADD and `fastAtan64f` 128-element block model) |
 | `diff_core_arithm_stat_dft.json` | 44 arithm/stat/math/DFT ops | 500 | **22,000 / 22,000 pass, 0 fail** (see list below) |
 | `diff_core_matmul.json` | 2 (`core.gemm`, `core.mulTransposed`) | 500 | **1,000 / 1,000 pass, 0 fail** (`gemm#0` and `mulTransposed#0` verified, including `32F`/`64F` and complex `2ch` types) |
+| `diff_core_lapack.json` | 5 (`core.trace`, `core.determinant`, `core.invert`, `core.solve`, `core.eigen`) | 500 | **2,500 / 2,500 pass, 0 fail** (`trace#0`, `determinant#0`, `invert#0`, `solve#0`, `eigen#0` overloads verified) |
 | `diff_imgproc_batch1.json` | 7 `imgproc` batch 1 ops | 500 | **3,500 / 3,500 pass, 0 fail** (`threshold`, `adaptiveThreshold`, `equalizeHist`, `calcHist`, `calcBackProject`, `compareHist` overloads verified; `cvtColor` partial — see below) |
 | `diff_imgproc_hist_nd.json` | 2 (`calcHist`, `calcBackProject`, 3D and 4D) | 120 | **240 / 240 pass, 0 fail** (supplemental N-D evidence for the two overloads above) |
 

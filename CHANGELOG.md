@@ -45,6 +45,11 @@ is tracked live in `PORTING.md` and `inventory/features.json`.
   `inventory/status_core.json` and `PORTING.md`).
 - `core.gemm#0` and `core.mulTransposed#0` in pure safe Blood (`src/core/matmul.blood`) verified
   500/500 cases each (`1,000/1,000`) in `test_results/diff_core_matmul.json`, with 26 unit tests.
+- 5 `core` linear algebra overloads verified at 500 cases each (`2,500/2,500` in
+  `test_results/diff_core_lapack.json`, 25 unit tests): `trace#0`, `determinant#0`, `invert#0`,
+  `solve#0`, `eigen#0` (`src/core/lapack.blood`, `cv.trace`, `cv.determinant`, `cv.invert`, `cv.solve`,
+  `cv.eigen` with upstream Jacobi eigenvalue/vector ordering and signs). Upstream OOB UB exclusions for
+  wide SVD `invert` and non-square non-normal `solve(DECOMP_EIG)` documented in `TESTING.md`.
 - 6 `imgproc` overloads verified at 500 cases each (`3,500/3,500` in `test_results/diff_imgproc_batch1.json`
   plus `240/240` 3D/4D cases in `test_results/diff_imgproc_hist_nd.json`): `threshold#0`,
   `adaptiveThreshold#0`, `equalizeHist#0`, `calcHist#0`, `calcBackProject#0`, `compareHist#0`.

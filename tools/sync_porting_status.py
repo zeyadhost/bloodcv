@@ -220,6 +220,16 @@ CORE_OVERLOAD_MAP.update({
 for _sym, _f in [("cv.gemm", "src/core/matmul.blood"), ("cv.mul_transposed", "src/core/matmul.blood")]:
     CORE_FILES[_sym] = _f
 
+CORE_OVERLOAD_MAP.update({
+    "core.trace": [("core:cv:trace#0", "cv.trace", "float", [], "CV_32FC1/64FC1 fast diagonal sum and general per-channel sum(diag) semantics; exact -2 (cn>4) and -215 (CV_16F sumTab NULL) codes verified. Blood file src/core/lapack.blood.")],
+    "core.determinant": [("core:cv:determinant#0", "cv.determinant", "float", [], "double determinant(InputArray) (#0; Matx #1 not claimed); CV_32FC1/64FC1 square non-empty domain, singular 0.0 returns, exact -215 codes. Blood file src/core/lapack.blood.")],
+    "core.invert": [("core:cv:invert#0", "cv.invert", "float", [], "DECOMP_LU/SVD/EIG/CHOLESKY flags, retval scalars, pinv shapes, singular/preallocated dst semantics, -215 codes. SVD wide (rows<cols) upstream OOB w[n-1] read excluded per TESTING.md. Blood file src/core/lapack.blood.")],
+    "core.solve": [("core:cv:solve#0", "cv.solve", "float", [], "dst compared under tolerances.json float rule; retval ints compared exact. LU/SVD/EIG/Cholesky/QR and DECOMP_NORMAL combinations on non-UB shapes (src2 rows matched to avoid upstream OOB; DECOMP_EIG non-NORMAL restricted to symmetric square input because non-square DECOMP_EIG causes upstream OOB in SVBkSb — TESTING.md). Small singular LU/Chol path leaves preallocated dst untouched exactly like upstream (lapack.cpp:1080-1177). Blood file src/core/lapack.blood.")],
+    "core.eigen": [("core:cv:eigen#0", "cv.eigen", "float", [], "JacobiImpl_ port: eigenvalues N x 1 descending and eigenvectors N x N rows with upstream signs/order verified elementwise; symmetric distinct-eigenvalue domain plus non-square/integer type -215 codes. Blood file src/core/lapack.blood.")],
+})
+for _sym in ["cv.trace", "cv.determinant", "cv.invert", "cv.solve", "cv.eigen"]:
+    CORE_FILES[_sym] = "src/core/lapack.blood"
+
 def main():
     report_paths = sorted((ROOT / "test_results").glob("diff_core_*.json"))
     if not report_paths:
