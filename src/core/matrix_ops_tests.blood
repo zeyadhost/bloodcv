@@ -283,3 +283,29 @@ test "transpose checks dimensionality and the native element size table" {
     } catch { e => e.code }
     assert code == ERR_STS_ASSERT
 }
+
+test "transpose tiles preserve bits and padding along partial right and bottom edges" {
+    for typ in [CV_8UC1, CV_32FC1, CV_8UC4, CV_16UC2] {
+        let size = elem_size(typ)
+        let src = Mat.wrap_strided(19, 25, typ, 25u64 * size + 8u64)?
+        let dst = Mat.wrap_strided(25, 19, typ, 19u64 * size + 12u64)?
+        for r in 0..19u64 {
+            let row = src.row_mut(r)
+            for i in 0..row.len() { row[i] = (r * 117u64 + i * 59u64).to_u8() }
+        }
+        {
+            let buf = dst.buf_mut()
+            for b in mut buf { b = 0xabu8 }
+        }
+        transpose(src.view_of(), mut dst)?
+        for c in 0..25u64 {
+            let out = dst.view_of().row_span(c)
+            for r in 0..19u64 {
+                for k in 0..size {
+                    assert out[r * size + k] == src.view_of().row(r)[c * size + k]
+                }
+            }
+            for k in 19u64 * size..out.len() { assert out[k] == 0xabu8 }
+        }
+    }
+}

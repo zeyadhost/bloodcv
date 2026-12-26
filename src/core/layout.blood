@@ -5,6 +5,53 @@ namespace cv
 // `matrix_transform.cpp:501/1079/1401`, `copy.cpp:851`, `split.dispatch.cpp:215`,
 // `merge.dispatch.cpp:116`, `channels.cpp:95/421/449`.
 
+// Exchange the selected groups between two packed rows. Successively
+// exchanging 1, 2 and 4 bytes transposes all eight rows without a scratch Mat.
+@inline
+priv fn exchange_groups(x: u64, y: u64, bits: u64, mask: u64) -> (u64, u64) {
+    let moved = ((x >> bits) ^ y) & mask
+    (x ^ (moved << bits), y ^ moved)
+}
+
+@inline
+priv fn transpose_bytes_8(src: [u8], ss: u64, mut dst: [u8], ds: u64) {
+    let pairs = 0x00ff00ff00ff00ffu64
+    let words = 0x0000ffff0000ffffu64
+    let halves = 0xffffffffu64
+    let (a, b) = exchange_groups(std.bytes.load_u64_le(src, 0), std.bytes.load_u64_le(src, ss), 8, pairs)
+    let (c, d) = exchange_groups(std.bytes.load_u64_le(src, ss * 2), std.bytes.load_u64_le(src, ss * 3), 8, pairs)
+    let (e, f) = exchange_groups(std.bytes.load_u64_le(src, ss * 4), std.bytes.load_u64_le(src, ss * 5), 8, pairs)
+    let (g, h) = exchange_groups(std.bytes.load_u64_le(src, ss * 6), std.bytes.load_u64_le(src, ss * 7), 8, pairs)
+    let (ac, ca) = exchange_groups(a, c, 16, words)
+    let (bd, db) = exchange_groups(b, d, 16, words)
+    let (eg, ge) = exchange_groups(e, g, 16, words)
+    let (fh, hf) = exchange_groups(f, h, 16, words)
+    let (r0, r4) = exchange_groups(ac, eg, 32, halves)
+    let (r1, r5) = exchange_groups(bd, fh, 32, halves)
+    let (r2, r6) = exchange_groups(ca, ge, 32, halves)
+    let (r3, r7) = exchange_groups(db, hf, 32, halves)
+    std.bytes.store_u64_le_slice(mut dst, 0, r0)
+    std.bytes.store_u64_le_slice(mut dst, ds, r1)
+    std.bytes.store_u64_le_slice(mut dst, ds * 2, r2)
+    std.bytes.store_u64_le_slice(mut dst, ds * 3, r3)
+    std.bytes.store_u64_le_slice(mut dst, ds * 4, r4)
+    std.bytes.store_u64_le_slice(mut dst, ds * 5, r5)
+    std.bytes.store_u64_le_slice(mut dst, ds * 6, r6)
+    std.bytes.store_u64_le_slice(mut dst, ds * 7, r7)
+}
+
+@inline
+priv fn transpose_words_4(src: [u8], ss: u64, mut dst: [u8], ds: u64) {
+    let a = std.simd.u32x4.to_array(std.simd.u32x4.load(src, 0))
+    let b = std.simd.u32x4.to_array(std.simd.u32x4.load(src, ss))
+    let c = std.simd.u32x4.to_array(std.simd.u32x4.load(src, ss * 2))
+    let d = std.simd.u32x4.to_array(std.simd.u32x4.load(src, ss * 3))
+    std.simd.u32x4.store(std.simd.u32x4.from_array([a[0], b[0], c[0], d[0]]), mut dst, 0)
+    std.simd.u32x4.store(std.simd.u32x4.from_array([a[1], b[1], c[1], d[1]]), mut dst, ds)
+    std.simd.u32x4.store(std.simd.u32x4.from_array([a[2], b[2], c[2], d[2]]), mut dst, ds * 2)
+    std.simd.u32x4.store(std.simd.u32x4.from_array([a[3], b[3], c[3], d[3]]), mut dst, ds * 3)
+}
+
 /// `cv::transpose(src, dst)` — requires `elemSize <= 32` (`-215` assert). Empty `src` releases `dst`.
 pub fn transpose(src: MatView, mut dst: Mat) fails { Error } {
     cv_assert(src.dims() <= 2 && src.elem_size() <= 32u64, "transpose requires a 2D matrix and elemSize <= 32")?
@@ -21,14 +68,35 @@ pub fn transpose(src: MatView, mut dst: Mat) fails { Error } {
     dst.create(src.cols, src.rows, src.type())?
     let sstep = src.step()
     let sb = src.bytes_view()
-    let dm = dst.mut_view()
+    let dstep = dst.step()
+    let db = dst.buf_mut()
+    let tile = if esz == 1 { 8u64 } else if esz == 4 { 4u64 } else { 0u64 }
+    let full_cols = if tile == 0 { 0u64 } else { cols - cols % tile }
+    let full_rows = if tile == 0 { 0u64 } else { rows - rows % tile }
+    let x = 0u64
+    while x < full_cols {
+        let y = 0u64
+        while y < full_rows {
+            let source = sb[y * sstep + x * esz..]
+            let offset = x * dstep + y * esz
+            if esz == 1 {
+                transpose_bytes_8(source, sstep, mut db[offset..], dstep)
+            } else {
+                transpose_words_4(source, sstep, mut db[offset..], dstep)
+            }
+            y += tile
+        }
+        x += tile
+    }
+    // Remaining strips on the bottom and right, or the entire matrix for
+    // element widths without a specialized tile.
     for c in 0..cols {
-        let d_row = dm.row_mut(c)
-        for r in 0..rows {
+        let start = if c < full_cols { full_rows } else { 0u64 }
+        for r in start..rows {
             let s_off = r * sstep + c * esz
-            let d_off = r * esz
+            let d_off = c * dstep + r * esz
             for b in 0..esz {
-                d_row[d_off + b] = sb[s_off + b]
+                db[d_off + b] = sb[s_off + b]
             }
         }
     }
