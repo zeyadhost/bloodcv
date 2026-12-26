@@ -71,7 +71,7 @@ def spec_param(p, value=None):
 def mat_enc(rows=0, cols=0, typ=0, tight=None, step0=None, kind=0, roi_parent=0, fill=(i % 251 for i in range(1000000))):
     elem = elem_size(typ) if typ >= 0 else 1
     if kind == 1:
-        return b"\x01" + struct.pack("<Ii", 0, 0) + struct.pack("<Q", 0) + struct.pack("<Q", 0) + b"\x00"
+        return noarray_enc()
     if rows <= 0 or cols <= 0:
         return b"\x00" + struct.pack("<Ii", 2, typ) + struct.pack("<ii", max(rows, 0), max(cols, 0)) + struct.pack("<QQ", elem, elem) + struct.pack("<Q", 0) + b"\x00"
     rb = cols * elem
@@ -88,7 +88,8 @@ def mat_enc(rows=0, cols=0, typ=0, tight=None, step0=None, kind=0, roi_parent=0,
 
 
 def noarray_enc():
-    return b"\x01" + struct.pack("<Ii", 0, 0) + struct.pack("<QQ", 0, 0) + struct.pack("<Q", 0) + b"\x00"
+    # Zero dimensions means no sizes or steps precede the data length.
+    return struct.pack("<BIiQB", 1, 0, 0, 0, 0)
 
 
 def request(req_id, op, ins=(), params=(), pre=()):
@@ -353,6 +354,34 @@ def main():
     ccs = c.call("imgproc.connectedComponentsWithStats", [cc_in], [p_i64(8), p_i64(4)])
     assert ccs["status"] == 0 and ccs["ints"] == [3] and len(ccs["outs"]) == 3, ccs
     check("imgproc.connectedComponentsWithStats", lambda: True)
+
+    # Two sources, globally numbered channels [2, 0, 1] select bins 0, 3, 7 and 5.
+    images = [mat_enc(1, 4, 8, bytes([0, 0, 255, 255, 255, 255, 0, 255])),
+              mat_enc(1, 4, 0, bytes([0, 0, 255, 255]))]
+    channels = p_i64vec([2, 0, 1])
+    ranges = p_f64vec([0, 256] * 3)
+    # Packed 2 x 2 x 2 CV_32FC1 with the values 1..8.
+    hist3 = (struct.pack("<BIi3i3QQ", 0, 3, 5, 2, 2, 2, 16, 8, 4, 32)
+             + struct.pack("<8f", *range(1, 9)) + b"\x00")
+
+    def t_hist_accumulate():
+        r = c.call("imgproc.calcHistND", [noarray_enc(), *images],
+                   [channels, p_i64vec([2, 2, 2]), ranges, p_i64(1)], pre=[hist3])
+        assert r["status"] == 0, r
+        hist = r["outs"][0]
+        assert hist["sizes"] == [2, 2, 2] and hist["steps"] == [16, 8, 4] and hist["typ"] == 5, r
+        assert hist["data"] == struct.pack("<8f", 2, 2, 3, 5, 5, 7, 7, 9), r
+    check("imgproc.calcHistND", t_hist_accumulate)
+
+    def t_backproject_nd():
+        r = c.call("imgproc.calcBackProjectND", [hist3, *images], [channels, ranges, p_f64(2)])
+        assert r["status"] == 0 and r["outs"][0]["data"] == bytes([2, 8, 16, 12]), r
+    check("imgproc.calcBackProjectND", t_backproject_nd)
+
+    def t_intersect_nd():
+        r = c.call("imgproc.compareHistND", [hist3, hist3], [p_i64(2)])
+        assert r["status"] == 0 and r["scalars"] == [36.0], r
+    check("imgproc.compareHistND", t_intersect_nd)
 
     # Optical flow sanity (identity shift 0)
     prev = mat_enc(48, 48, 0, bytes(((x * 7 + y * 13) % 251) for y in range(48) for x in range(48)))

@@ -2,6 +2,13 @@
   "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
   "seed": 20261226,
   "cases_per_op": 500,
+  "ops_in_order": [
+    "core.trace",
+    "core.determinant",
+    "core.invert",
+    "core.solve",
+    "core.eigen"
+  ],
   "totals": {
     "pass": 2500,
     "fail": 0,
@@ -23,36 +30,41 @@
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 403
     },
     "core.determinant": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 443
     },
     "core.invert": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 300
     },
     "core.solve": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 393
     },
     "core.eigen": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 440
     }
   },
   "failure_samples": [],
   "timing_s": {
-    "oracle": 0.20540904998779297,
-    "blood": 0.07063412666320801
+    "oracle": 0.1744539737701416,
+    "blood": 0.05855393409729004
   }
 }

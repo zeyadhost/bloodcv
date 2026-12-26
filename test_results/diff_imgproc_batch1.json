@@ -2,6 +2,15 @@
   "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
   "seed": 20261226,
   "cases_per_op": 500,
+  "ops_in_order": [
+    "imgproc.cvtColor",
+    "imgproc.threshold",
+    "imgproc.adaptiveThreshold",
+    "imgproc.equalizeHist",
+    "imgproc.calcHist",
+    "imgproc.calcBackProject",
+    "imgproc.compareHist"
+  ],
   "totals": {
     "pass": 3500,
     "fail": 0,
@@ -25,48 +34,55 @@
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 183
     },
     "imgproc.threshold": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 287
     },
     "imgproc.adaptiveThreshold": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 192
     },
     "imgproc.equalizeHist": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 463
     },
     "imgproc.calcHist": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 500
     },
     "imgproc.calcBackProject": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 500
     },
     "imgproc.compareHist": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 375
     }
   },
   "failure_samples": [],
   "timing_s": {
-    "oracle": 0.4305143356323242,
-    "blood": 0.1064302921295166
+    "oracle": 0.25191164016723633,
+    "blood": 0.09612727165222168
   }
 }

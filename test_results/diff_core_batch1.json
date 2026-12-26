@@ -2,6 +2,21 @@
   "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
   "seed": 20261226,
   "cases_per_op": 500,
+  "ops_in_order": [
+    "core.transpose",
+    "core.flip",
+    "core.rotate",
+    "core.repeat",
+    "core.copyTo",
+    "core.setTo",
+    "core.setIdentity",
+    "core.convertTo",
+    "core.convertScaleAbs",
+    "core.split",
+    "core.merge",
+    "core.extractChannel",
+    "core.insertChannel"
+  ],
   "totals": {
     "pass": 6500,
     "fail": 0,
@@ -31,84 +46,97 @@
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 405
     },
     "core.flip": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 500
     },
     "core.rotate": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 500
     },
     "core.repeat": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 284
     },
     "core.copyTo": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 357
     },
     "core.setTo": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 371
     },
     "core.setIdentity": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 500
     },
     "core.convertTo": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 500
     },
     "core.convertScaleAbs": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 438
     },
     "core.split": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 500
     },
     "core.merge": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 431
     },
     "core.extractChannel": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 275
     },
     "core.insertChannel": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 163
     }
   },
   "failure_samples": [],
   "timing_s": {
-    "oracle": 0.6158714294433594,
-    "blood": 0.21045804023742676
+    "oracle": 0.4691345691680908,
+    "blood": 0.17124581336975098
   }
 }

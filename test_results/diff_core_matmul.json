@@ -2,6 +2,10 @@
   "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
   "seed": 20261226,
   "cases_per_op": 500,
+  "ops_in_order": [
+    "core.gemm",
+    "core.mulTransposed"
+  ],
   "totals": {
     "pass": 1000,
     "fail": 0,
@@ -20,18 +24,20 @@
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 421
     },
     "core.mulTransposed": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 271
     }
   },
   "failure_samples": [],
   "timing_s": {
-    "oracle": 0.08248639106750488,
-    "blood": 0.032938480377197266
+    "oracle": 0.06777453422546387,
+    "blood": 0.02953314781188965
   }
 }

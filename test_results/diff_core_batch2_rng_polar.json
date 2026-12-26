@@ -2,6 +2,15 @@
   "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
   "seed": 20261226,
   "cases_per_op": 500,
+  "ops_in_order": [
+    "core.cartToPolar",
+    "core.magnitude",
+    "core.phase",
+    "core.polarToCart",
+    "core.randShuffle",
+    "core.randn",
+    "core.randu"
+  ],
   "totals": {
     "pass": 3500,
     "fail": 0,
@@ -25,48 +34,55 @@
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 393
     },
     "core.magnitude": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 400
     },
     "core.phase": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 389
     },
     "core.polarToCart": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 430
     },
     "core.randShuffle": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 435
     },
     "core.randn": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 408
     },
     "core.randu": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
-      "unsupported_oracle": 0
+      "unsupported_oracle": 0,
+      "successful_outputs": 439
     }
   },
   "failure_samples": [],
   "timing_s": {
-    "oracle": 0.3953547477722168,
-    "blood": 0.17764973640441895
+    "oracle": 0.27198147773742676,
+    "blood": 0.148972749710083
   }
 }

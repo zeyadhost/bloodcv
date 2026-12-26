@@ -82,7 +82,23 @@ pub fn dispatch_imgproc(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], mo
         let ch = p_i64vec_d(params, 0u64, [0])
         let rg = p_f64vec_d(params, 1u64, [0.0, 256.0])
         cv.imgproc.calc_back_project(in_view(ins, 0u64), in_view(ins, 1u64), mut out.mats[0], ch.view_of(), rg.view_of(), p_f64(params, 2u64, 1.0))?
-    } else if op == "imgproc.compareHist" {
+    } else if op == "imgproc.calcHistND" || op == "imgproc.calcBackProjectND" {
+        cv.cv_assert(ins.len() >= 2, "Histogram operation requires at least one image")?
+        ensure_slots_ip(mut out.mats, 1u64)
+        let images: Vec<cv.MatView> = []
+        for i in 1u64..ins.len() {
+            images.push(ins[i].view_of())
+        }
+        let ch = p_i64vec_d(params, 0, [0])
+        if op == "imgproc.calcHistND" {
+            let hs = p_i64vec_d(params, 1, [256])
+            let rg = p_f64vec_d(params, 2, [0.0, 256.0])
+            cv.imgproc.calc_hist_images(images.view_of(), ia_view(ins, kinds, 0), mut out.mats[0], ch.view_of(), hs.view_of(), rg.view_of(), p_i64(params, 3, 0) != 0)?
+        } else {
+            let rg = p_f64vec_d(params, 1, [0.0, 256.0])
+            cv.imgproc.calc_back_project_images(images.view_of(), in_view(ins, 0), mut out.mats[0], ch.view_of(), rg.view_of(), p_f64(params, 2, 1.0))?
+        }
+    } else if op == "imgproc.compareHist" || op == "imgproc.compareHistND" {
         let v = cv.imgproc.compare_hist(in_view(ins, 0u64), in_view(ins, 1u64), p_i64(params, 0u64, 0).to_i32())?
         out.scalars.clear()
         out.scalars.push(v)
