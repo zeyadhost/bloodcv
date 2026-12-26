@@ -10,6 +10,8 @@ pub const RNG_NORMAL: i32 = 1
 priv const RNG_BLOCK_SIZE: u64 = 1024u64
 priv const FLT_MIN_F32: f32 = 1.1754943508222875e-38f32
 
+// Like cv::RNG, copying a generator snapshots the stream position.
+@derive(Copy)
 pub struct Rng {
     priv state: u64
 }
@@ -260,6 +262,7 @@ priv fn add1_wrap_i32(v: i32) -> i32 { v + 1 }
 /// Computes pixel byte offset within `dst` span for sample index `s` inside a plane of `plane_pixels`
 /// pixels, given plane index `pl`, channel count `cn`, row stride `dstep` and element size `esz`.
 @inline
+@overflow(trap)
 priv fn plane_sample_offset(pl: u64, s_in_plane: u64, cn: u64, dstep: u64, esz: u64, continuous: bool) -> u64 {
     let esz1 = esz / cn
     let ch = s_in_plane % cn
@@ -454,7 +457,7 @@ priv fn ziggurat_block(kn: [u32], wn: [f32], fn_tab: [f32], mut out: [f32], stat
                 break x0
             }
             if iz_u == 0u64 {
-                let fx = loop (prev_x: f32 = 0.0f32, prev_y: f32 = 0.0f32) {
+                let fx = loop {
                     let xu = st.to_u32().to_f32() * rng_flt
                     st = rng_step(st)
                     let yu = st.to_u32().to_f32() * rng_flt
@@ -462,7 +465,7 @@ priv fn ziggurat_block(kn: [u32], wn: [f32], fn_tab: [f32], mut out: [f32], stat
                     let xn = (-(xu + FLT_MIN_F32).ln().to_f64() * 0.2904764).to_f32()
                     let yn = (-(yu + FLT_MIN_F32).ln().to_f64()).to_f32()
                     if yn + yn < xn * xn {
-                        continue(xn, yn)
+                        continue
                     }
                     break if hz > 0 { r + xn } else { -r - xn }
                 }

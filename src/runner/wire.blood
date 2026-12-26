@@ -9,6 +9,8 @@ pub const RESP_MAGIC: u32 = 0x52435631
 /// never treated as a parity pass by `tools/diff_test.py`).
 pub const STATUS_NOT_IMPLEMENTED_BLOOD: i32 = -9991
 
+// A copy is an independent read cursor over the same immutable frame.
+@derive(Copy)
 pub struct Cursor {
     data: [u8]
     pos: u64
