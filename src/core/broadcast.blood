@@ -1,0 +1,115 @@
+namespace cv
+
+// cv::broadcast, modules/core/src/matrix_transform.cpp:1229.
+// A matched suffix is copied as a contiguous span. At each expanded axis,
+// produce its first plane once and duplicate completed planes by doubling.
+priv fn broadcast_planes(src: [u8], mut dst: [u8], at: u64, sizes: [i64], expanded: [bool], axis: u64) -> u64 {
+    if axis == sizes.len() {
+        for i in 0..src.len() { dst[at + i] = src[i] }
+        return src.len()
+    }
+    let count = sizes[axis].to_u64()
+    if expanded[axis] {
+        let plane = broadcast_planes(src, mut dst, at, sizes, expanded, axis + 1u64)
+        let bytes = count * plane
+        let done = plane
+        while done < bytes {
+            let chunk = if done < bytes - done { done } else { bytes - done }
+            for k in 0..chunk { dst[at + done + k] = dst[at + k] }
+            done += chunk
+        }
+        return bytes
+    }
+    let step = src.len() / count
+    let written = 0u64
+    for i in 0..count {
+        let plane = src[i * step..(i + 1u64) * step]
+        written += broadcast_planes(plane, mut dst, at + written, sizes, expanded, axis + 1u64)
+    }
+    written
+}
+
+/// Expand a continuous, single-channel array to the CV_32S shape in row-major
+/// order. Source axes align at the right. Only singleton axes can expand.
+pub fn broadcast(src: MatView, shape: MatView, mut dst: Mat) fails { Error } {
+    if src.dims() == 0 || !src.is_continuous() {
+        fail_code(ERR_STS_ERROR, "broadcast: input array must be contiguous")?
+    }
+    if src.channels() != 1 {
+        fail_code(ERR_STS_ERROR, "broadcast: input array must be single channel")?
+    }
+    if shape.typ() != CV_32SC1 {
+        fail_code(ERR_STS_ERROR, "broadcast: target shape must be of type int32")?
+    }
+    let rank = shape.total()
+    let dims = src.dims().to_u64()
+    if dims > rank {
+        fail_code(ERR_STS_ERROR, "broadcast: target rank smaller than source rank")?
+    }
+    // OpenCV reads the shape with ptr<int>(), including the physical
+    // spacing of a padded shape matrix. A valid shape fits CV_MAX_DIM.
+    let raw = shape.bytes_view()
+    let target = [0i64; 32]
+    let expanded = [false; 32]
+    let end = 0u64
+    for j in 0..rank {
+        let n = std.bytes.load_u32_le(raw, j * 4u64).to_i32().to_i64()
+        let original = if j < rank - dims { 1i64 } else { src.nd_size(j - (rank - dims))? }
+        if original != 1 && original != n {
+            fail_code(ERR_STS_ERROR, "broadcast: target shape must be equal to input shape or 1")?
+        }
+        if j < CV_MAX_DIM.to_u64() {
+            target[j] = n
+            if n != original {
+                expanded[j] = true
+                end = j + 1u64
+            }
+        }
+    }
+    cv_assert(rank <= CV_MAX_DIM.to_u64(), "broadcast: too many dimensions")?
+    let size = src.elem_size()
+    for i in 0..rank {
+        let n = target[i]
+        cv_assert(n >= 0, "broadcast: negative target dimension")?
+        // The zero-extent fallback in 4.14.0 divides by the target dimension.
+        // The same-shape fast path needs no element access.
+        cv_assert(n != 0 || end == 0, "broadcast: cannot expand to an empty output")?
+        if n != 0 && size > std.u64.MAX / n.to_u64() {
+            fail_code(ERR_STS_OUT_OF_RANGE, "broadcast: output size overflow")?
+        }
+        size *= n.to_u64()
+    }
+    // The upstream flattening loop sets the last output stride to zero
+    // for a trailing singleton, then checks dst_dp == 1 after expansion.
+    cv_assert(end == 0 || target[rank - 1u64] != 1, "broadcast: dst_dp == 1")?
+    dst.create_nd(target[0u64..rank], src.typ())?
+    if size == 0u64 { return }
+    // The native kernel writes a dense prefix even when create() reuses
+    // a padded destination. The input must be continuous in all cases.
+    let out = dst.buf_mut()
+    let _ = broadcast_planes(src.bytes_view(), mut out, 0u64, target[0u64..end], expanded[0u64..end], 0u64)
+}
+
+/// Copy the upper triangle into the lower triangle in place.
+pub fn complete_symm(mut m: Mat) fails { Error } {
+    complete_symm_with(mut m, false)?
+}
+
+/// cv::completeSymm, modules/core/src/matrix_operations.cpp:280. Mirror
+/// whole elements, preserving channel values, NaN payloads and row padding.
+pub fn complete_symm_with(mut m: Mat, lower_to_upper: bool) fails { Error } {
+    cv_assert(m.dims() <= 2 && m.rows == m.cols, "completeSymm: expected a square matrix")?
+    let n = m.rows.to_u64()
+    let step = m.step()
+    let width = m.elem_size()
+    let data = m.buf_mut()
+    for i in 0..n {
+        for j in 0..i {
+            let lower = i * step + j * width
+            let upper = j * step + i * width
+            let source = if lower_to_upper { lower } else { upper }
+            let dest = if lower_to_upper { upper } else { lower }
+            for b in 0..width { data[dest + b] = data[source + b] }
+        }
+    }
+}
