@@ -447,3 +447,46 @@ test "threshold and histogram functions respect non-contiguous ROI strides" {
     assert sum_bins == 9.0 // all 9 ROI pixels fall inside [0, 256)
 }
 
+
+test "3D accumulation rounds old bins and projects every channel" {
+    let src = cv.Mat.from_slice(1, 2, cv.CV_8UC3, [0u8, 0, 0, 255, 255, 255])?
+    let h = cv.Mat.empty()
+    h.create_nd([2i64, 2, 2], cv.CV_32FC1)?
+    let old = [0.5f32, 1.5f32, 2.5f32, 3.5f32, 4.5f32, -1.5f32, -2.5f32, 7.5f32]
+    let bins = h.buf_mut()
+    for i in 0u64..8u64 {
+        std.bytes.store_u32_le_slice(mut bins, i * 4, old[i].to_bits())
+    }
+    let ranges = [0.0f64, 256.0, 0.0, 256.0, 0.0, 256.0]
+    calc_hist(src.view_of(), cv.MatView.empty(), mut h, [0i64, 1, 2], [2i64, 2, 2], ranges, true)?
+    let want = [1.0f32, 2.0f32, 2.0f32, 4.0f32, 4.0f32, -2.0f32, -2.0f32, 9.0f32]
+    for i in 0u64..8u64 {
+        assert std.bytes.load_u32_le(h.buf_view(), i * 4) == want[i].to_bits()
+    }
+    assert compare_hist(h.view_of(), h.view_of(), cv.HISTCMP_INTERSECT)? == 18.0
+    let bp = cv.Mat.empty()
+    calc_back_project(src.view_of(), h.view_of(), mut bp, [0i64, 1, 2], ranges, 1.0)?
+    assert bp.buf_view()[0] == 1 && bp.buf_view()[1] == 9
+    let packed = cv.Mat.zeros(2, 2, cv.CV_32FC2)?
+    for i in 0u64..2u64 {
+        for j in 0u64..2u64 {
+            packed.set_val(i, j, 0, (4 * i + 2 * j + 1).to_f64())
+        }
+    }
+    calc_back_project(src.view_of(), packed.view_of(), mut bp, [0i64, 1, 2], ranges, 1.0)?
+    assert bp.buf_view()[0] == 1 && bp.buf_view()[1] == 7
+}
+
+test "Imgproc_Hist_Calc.calcHist_regression_11544 counts 16U zeros in 1000 bins" {
+    // modules/imgproc/test/test_histograms.cpp:1931. Blood has one native
+    // dispatch path. Test the exact values for both upstream range settings.
+    let src = cv.Mat.zeros(10, 10, cv.CV_16UC1)?
+    let h = cv.Mat.empty()
+    for hi in [900.0f64, 1000.0] {
+        calc_hist(src.view_of(), cv.MatView.empty(), mut h, [0i64], [1000i64], [0.0, hi], false)?
+        for i in 0u64..1000u64 {
+            let expected = if i == 0 { 100.0 } else { 0.0 }
+            assert at3(h, i, 0, 0) == expected
+        }
+    }
+}

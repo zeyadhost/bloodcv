@@ -22,7 +22,8 @@ priv const OTSU_FLT_EPS: f64 = 0.00000011920928955078125
 // OpenCV's unrolled histogram uses four independent accumulators to avoid
 // serializing stores when successive pixels have the same value. Both Otsu
 // and Triangle need exactly these 256 counts for a single-channel byte image.
-priv fn threshold_hist_8u(src: cv.MatView) -> [i32; 256] {
+@overflow(wrap)
+priv fn histogram_8u(src: cv.MatView) -> [i32; 256] {
     let h = [0i32; 256]
     if src.is_empty() {
         return h
@@ -56,7 +57,7 @@ priv fn threshold_hist_8u(src: cv.MatView) -> [i32; 256] {
 // Exact port of `getThreshVal_Otsu<T, ...>` in `modules/imgproc/src/thresh.cpp`.
 priv fn otsu_threshold(src: cv.MatView) -> f64 {
     if src.depth() == cv.CV_8U {
-        let h = threshold_hist_8u(src)
+        let h = histogram_8u(src)
         return otsu_from_hist(h, src.total())
     }
     let h: Vec<i32> = Vec.filled(65536u64, 0i32)
@@ -108,7 +109,7 @@ priv fn otsu_from_hist(h: [i32], total_px: u64) -> f64 {
 
 // Exact port of `getThreshVal_Triangle_8u<false>` in `modules/imgproc/src/thresh.cpp`.
 priv fn triangle_threshold(src: cv.MatView) -> f64 {
-    let h = threshold_hist_8u(src)
+    let h = histogram_8u(src)
     let left_bound: i32 = 0
     for i in 0u64..256u64 {
         if h[i] > 0 {

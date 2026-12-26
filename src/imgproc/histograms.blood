@@ -32,18 +32,11 @@ pub fn equalize_hist(src: cv.MatView, mut dst: cv.Mat) fails { cv.Error } {
     }
     dst.create(src.rows, src.cols, cv.CV_8UC1)?
 
-    let hist: Vec<i32> = Vec.filled(256u64, 0i32)
+    let hist = histogram_8u(src)
     let sbytes = src.bytes_view()
     let sstep = src.step()
     let w = src.cols.to_u64()
     let h = src.rows.to_u64()
-    for r in 0u64..h {
-        let base = r * sstep
-        for c in 0u64..w {
-            let v = sbytes[base + c].to_u64()
-            hist[v] = hist[v] + 1
-        }
-    }
 
     let i: u64 = 0u64
     while i < 256u64 && hist[i] == 0 {
@@ -95,404 +88,220 @@ priv fn hist_strides(sizes: [i64]) -> Vec<u64> {
     strides
 }
 
-// Build OpenCV's 8U lookup table offsets per dimension (`calcHistLookupTables_8u` uniform=true).
-// Each entry is the linear bin index offset contribution (`idx * stride`), or -1 when out of range.
-priv fn hist_tab_8u_dim(a: f64, b: f64, sz: i64, stride: u64, lo: f64, hi: f64, has_range: bool) -> Vec<i64> {
-    let tab: Vec<i64> = Vec.filled(256u64, -1i64)
-    for j in 0u64..256u64 {
-        let jf = j.to_f64()
-        let in_range = if has_range { jf >= lo && jf < hi } else { true }
-        if in_range {
-            let raw_idx = cv.cv_floor_f64(jf * a + b).to_i64()
-            let idx = if raw_idx < 0i64 { 0i64 } else if raw_idx >= sz { sz - 1 } else { raw_idx }
-            tab[j] = (idx.to_u64() * stride).to_i64()
-        }
-    }
-    tab
+// histPrepareImages resolves global channel numbers across the input array.
+// Store image indices so all axes can sample the caller's strided views directly.
+@derive(Copy)
+priv struct HistAxis {
+    image: u64,
+    channel_byte: u64,
+    size: i64,
+    low: f64,
+    high: f64,
+    a: f64,
+    b: f64,
 }
 
-/// `cv::calcHist` with one input image (`images = {src}`), `mask` (pass `cv.MatView.empty()` for no mask),
-/// and public uniform-range overload (`channels`, `histSize`, `ranges`, `accumulate`).
-/// Output is `CV_32FC1`: `N x 1` for `dims == 1`, otherwise an N-D matrix with sizes `hist_size`.
-pub fn calc_hist(src: cv.MatView, mask: cv.MatView, mut dst: cv.Mat, channels: [i64], hist_size: [i64], ranges: [f64], accumulate: bool) fails { cv.Error } {
-    let dims = hist_size.len()
-    let rsz = ranges.len()
-    let csz = channels.len()
-    cv.cv_assert(dims > 0u64 && dims <= cv.CV_MAX_DIM.to_u64(), "calcHist dims must be positive and <= CV_MAX_DIM")?
-    cv.cv_assert(rsz == dims * 2u64 || (rsz == 0u64 && src.depth() == cv.CV_8U), "calcHist invalid ranges length")?
-    cv.cv_assert(csz == 0u64 || csz == dims, "calcHist channels length must be 0 or dims")?
-
-    let sizes: Vec<i64> = Vec.filled(dims, 1i64)
+priv fn histogram_axes(images: [cv.MatView], channels: [i64], sizes: [i64], ranges: [f64]) -> Vec<HistAxis> fails { cv.Error } {
+    let dims = sizes.len()
+    let src = images[0]
+    let implicit = channels.len() == 0
+    cv.cv_assert(src.dims() <= 2, "histograms require 2D images")?
+    cv.cv_assert(if implicit { images.len() == dims } else { channels.len() >= dims }, "missing histogram channel")?
+    cv.cv_assert(ranges.len() >= 2 * dims || (ranges.len() == 0 && src.depth() == cv.CV_8U), "missing histogram range")?
+    let axes: Vec<HistAxis> = []
     for i in 0u64..dims {
-        sizes[i] = hist_size[i]
-        cv.cv_assert(sizes[i] >= 0i64, "calcHist negative histogram size")?
+        let j = 0u64
+        let c = 0i64
+        if implicit {
+            j = i
+            cv.cv_assert(images[j].channels() == 1, "implicit channels require single-channel images")?
+        } else {
+            c = channels[i]
+            cv.cv_assert(c >= 0, "negative histogram channel")?
+            while j < images.len() && c >= images[j].channels().to_i64() {
+                c -= images[j].channels().to_i64()
+                j += 1
+            }
+            cv.cv_assert(j < images.len(), "histogram channel out of range")?
+        }
+        let plane = images[j]
+        cv.cv_assert(plane.rows == src.rows && plane.cols == src.cols && plane.depth() == src.depth(), "image size or depth mismatch")?
+        let low = if ranges.len() == 0 { 0.0 } else { ranges[2 * i].to_f32().to_f64() }
+        let high = if ranges.len() == 0 { 256.0 } else { ranges[2 * i + 1].to_f32().to_f64() }
+        cv.cv_assert(low < high, "histogram range must be increasing")?
+        let a = sizes[i].to_f64() / (high - low)
+        axes.push(HistAxis { image: j, channel_byte: c.to_u64() * plane.elem_size1(), size: sizes[i], low, high, a, b: -a * low })
     }
+    if src.depth() != cv.CV_8U && src.depth() != cv.CV_16U && src.depth() != cv.CV_32F {
+        cv.fail_code(cv.ERR_STS_UNSUPPORTED_FORMAT, "histograms support CV_8U, CV_16U and CV_32F images")?
+    }
+    axes
+}
 
-    let reused_1d = dims == 1u64 && !dst.is_empty() && dst.type() == cv.CV_32FC1 && dst.rows == sizes[0].to_i32() && dst.cols == 1
-    let reused_2d = dims == 2u64 && !dst.is_empty() && dst.type() == cv.CV_32FC1 && dst.rows == sizes[0].to_i32() && dst.cols == sizes[1].to_i32()
-    let reused_nd = dims > 2u64 && !dst.is_empty() && dst.type() == cv.CV_32FC1 && dst.dims() == dims.to_i32() && dst.is_continuous()
-    if reused_nd {
-        for i in 0u64..dims {
-            if (dst.nd_size(i)?) != sizes[i] {
-                reused_nd = false
+// 8U lookup tables use bin offsets for counting and byte offsets for projection.
+priv fn hist_tables(axes: [HistAxis], strides: [u64]) -> Vec<Vec<i64>> {
+    let tabs: Vec<Vec<i64>> = []
+    for i in 0u64..axes.len() {
+        let axis = axes[i]
+        let tab: Vec<i64> = Vec.filled(256u64, -1i64)
+        for j in 0u64..256u64 {
+            let v = j.to_f64()
+            if v >= axis.low && v < axis.high {
+                tab[j] = (hist_bin(axis, v) * strides[i]).to_i64()
             }
         }
+        tabs.push(tab)
     }
+    tabs
+}
 
-    if dims == 1u64 {
-        dst.create(sizes[0].to_i32(), 1, cv.CV_32FC1)?
-    } else if dims == 2u64 {
-        dst.create(sizes[0].to_i32(), sizes[1].to_i32(), cv.CV_32FC1)?
-    } else {
-        if !(accumulate && reused_nd) {
-            dst.create_nd(sizes.view_of(), cv.CV_32FC1)?
-        }
-    }
+priv fn hist_bin(axis: HistAxis, v: f64) -> u64 {
+    let idx = cv.cv_floor_f64(v * axis.a + axis.b).to_i64()
+    if idx < 0 { 0u64 } else if idx >= axis.size { (axis.size - 1).to_u64() } else { idx.to_u64() }
+}
 
-    // OpenCV: if buffer was not reused, accumulate is forced false.
-    let do_acc = accumulate && ((dims == 1u64 && reused_1d) || (dims == 2u64 && reused_2d) || (dims > 2u64 && reused_nd))
-    let total_bins: u64 = if dims == 1u64 { sizes[0].to_u64() } else { dst.total() }
-    let counts: Vec<i32> = Vec.filled(total_bins, 0i32)
+@overflow(wrap)
+priv fn hist_add(a: i32, b: i32) -> i32 { a + b }
 
-    // Pre-convert existing logical floats to int32 for `do_acc` (`hist.convertTo(ihist, CV_32S)`).
-    let dstep = dst.step()
-    let span_bytes = if dst.rows > 0 { (dst.rows.to_u64() - 1u64) * dstep + dst.cols.to_u64() * 4u64 } else { 0u64 }
-    let raw_i: Vec<u8> = Vec.filled(span_bytes, 0u8)
-    if do_acc {
-        let dbytes = dst.buf_view()
-        if dims == 1u64 {
-            for k in 0u64..total_bins {
-                let fv = std.f32.from_bits(std.bytes.load_u32_le(dbytes, k * dstep))
-                std.bytes.store_u32_le_slice(mut raw_i, k * dstep, cv.cv_round_f32(fv).to_u32())
-            }
-        } else if dims == 2u64 {
-            let scols = sizes[1].to_u64()
-            for r in 0u64..sizes[0].to_u64() {
-                for c in 0u64..scols {
-                    let fv = std.f32.from_bits(std.bytes.load_u32_le(dbytes, r * dstep + c * 4u64))
-                    std.bytes.store_u32_le_slice(mut raw_i, r * dstep + c * 4u64, cv.cv_round_f32(fv).to_u32())
-                }
-            }
-        }
-    }
+/// Single-image convenience form of calc_hist_images.
+pub fn calc_hist(src: cv.MatView, mask: cv.MatView, mut dst: cv.Mat, channels: [i64], hist_size: [i64], ranges: [f64], accumulate: bool) fails { cv.Error } {
+    calc_hist_images([src], mask, mut dst, channels, hist_size, ranges, accumulate)?
+}
 
+/// Uniform cv::calcHist(InputArrayOfArrays, ...). Empty channels select one
+/// single-channel image per dimension. A 1D histogram has shape N x 1.
+pub fn calc_hist_images(images: [cv.MatView], mask: cv.MatView, mut dst: cv.Mat, channels: [i64], hist_size: [i64], ranges: [f64], accumulate: bool) fails { cv.Error } {
+    let dims = hist_size.len()
+    cv.cv_assert(images.len() > 0 && dims > 0 && dims <= cv.CV_MAX_DIM.to_u64(), "invalid histogram dimensions")?
+    cv.cv_assert(channels.len() == 0 || channels.len() == dims, "wrong channel count")?
+    cv.cv_assert(ranges.len() == 0 || ranges.len() == 2 * dims, "wrong range count")?
+    let src = images[0]
+    let depth = src.depth()
     let has_mask = !mask.is_empty()
     if has_mask {
-        cv.cv_assert(mask.type() == cv.CV_8UC1, "calcHist mask must be CV_8UC1")?
-        cv.cv_assert(mask.rows == src.rows && mask.cols == src.cols && mask.channels() == 1, "calcHist mask size mismatch")?
+        cv.cv_assert(mask.type() == cv.CV_8UC1 && mask.rows == src.rows && mask.cols == src.cols, "invalid histogram mask")?
     }
-
-    cv.cv_assert(csz > 0u64 || dims == 1u64, "calcHist channels must be non-empty when dims != 1 for single image")?
-    if csz == 0u64 {
-        cv.cv_assert(src.channels() == 1, "calcHist with empty channels requires single-channel image")?
+    let reuse = accumulate && !dst.is_empty() && dst.type() == cv.CV_32FC1
+    if dims == 1 {
+        reuse = reuse && dst.cols == 1
+    } else {
+        reuse = reuse && dst.dims().to_u64() == dims
     }
-
-    let depth = src.depth()
-    if depth != cv.CV_8U && depth != cv.CV_16U && depth != cv.CV_32F {
-        cv.fail_code(cv.ERR_STS_UNSUPPORTED_FORMAT, "calcHist supports CV_8U, CV_16U and CV_32F sources")?
-    }
-
-    // Channel offsets (in samples) for each histogram dimension.
-    let ch_off: Vec<u64> = Vec.filled(dims, 0u64)
     for i in 0u64..dims {
-        if csz == 0u64 {
-            ch_off[i] = 0u64
-        } else {
-            let c = channels[i]
-            cv.cv_assert(c >= 0i64 && c < src.channels().to_i64(), "calcHist channel out of range")?
-            ch_off[i] = c.to_u64()
-        }
+        cv.cv_assert(hist_size[i] > 0, "histogram axes must be nonempty")?
+        if reuse && dst.nd_size(i)? != hist_size[i] { reuse = false }
     }
-
-    // Uniform ranges (`ranges` values pass through float32 vector in OpenCV).
-    let uni_a: Vec<f64> = Vec.filled(dims, 0.0)
-    let uni_b: Vec<f64> = Vec.filled(dims, 0.0)
-    let r_lo: Vec<f64> = Vec.filled(dims, 0.0)
-    let r_hi: Vec<f64> = Vec.filled(dims, 0.0)
-    let has_range = rsz > 0u64
-    for i in 0u64..dims {
-        if has_range {
-            let low = ranges[i * 2u64].to_f32().to_f64()
-            let high = ranges[i * 2u64 + 1u64].to_f32().to_f64()
-            cv.cv_assert(low < high, "calcHist uniform range must have low < high")?
-            r_lo[i] = low
-            r_hi[i] = high
-            let t = sizes[i].to_f64() / (high - low)
-            uni_a[i] = t
-            uni_b[i] = -t * low
-        } else {
-            uni_a[i] = sizes[i].to_f64() / 256.0
-            uni_b[i] = 0.0
-            r_lo[i] = 0.0
-            r_hi[i] = 256.0
-        }
-    }
-
-    let strides = hist_strides(sizes.view_of())
-    let sbytes = src.bytes_view()
-    let sstep = src.step()
-    let esz1 = src.elem_size1()
-    let cn_u = src.channels().to_u64()
-    let mstep = mask.step()
-    let mbytes = mask.bytes_view()
-    let rows = src.rows.to_u64()
-    let cols = src.cols.to_u64()
-
-    if depth == cv.CV_8U {
-        let tabs: Vec<Vec<i64>> = Vec.new<Vec<i64>>()
-        for i in 0u64..dims {
-            tabs.push(hist_tab_8u_dim(uni_a[i], uni_b[i], sizes[i], strides[i], r_lo[i], r_hi[i], has_range))
-        }
-        for r in 0u64..rows {
-            for c in 0u64..cols {
-                if has_mask && mbytes[r * mstep + c] == 0u8 {
-                    continue
-                }
-                let pbase = r * sstep + c * cn_u * esz1
-                let lin: i64 = 0i64
-                let valid = true
-                for k in 0u64..dims {
-                    if valid {
-                        let sv = sbytes[pbase + ch_off[k] * esz1].to_u64()
-                        let off = tabs[k][sv]
-                        if off < 0i64 {
-                            valid = false
-                        } else {
-                            lin += off
-                        }
-                    }
-                }
-                if valid {
-                    counts[lin.to_u64()] += 1
-                }
-            }
+    dst.create_nd(hist_size, cv.CV_32FC1)?
+    let axes = histogram_axes(images, channels, hist_size, ranges)?
+    let strides = hist_strides(hist_size)
+    let counts = Vec.filled(dst.total(), 0i32)
+    let tabs = if depth == cv.CV_8U { hist_tables(axes.view_of(), strides.view_of()) } else { Vec.new<Vec<i64>>() }
+    let first = images[axes[0].image]
+    if depth == cv.CV_8U && dims == 1 && first.channels() == 1 && !has_mask {
+        // Avoid a dependent table load per pixel. Remap the 256 counts once.
+        let levels = histogram_8u(first)
+        for i in 0u64..256u64 {
+            let k = tabs[0][i]
+            if k >= 0 { counts[k.to_u64()] = hist_add(counts[k.to_u64()], levels[i]) }
         }
     } else {
-        for r in 0u64..rows {
-            for c in 0u64..cols {
-                if has_mask && mbytes[r * mstep + c] == 0u8 {
-                    continue
-                }
-                let pbase = r * sstep + c * cn_u * esz1
-                let lin: u64 = 0u64
-                let valid = true
-                for k in 0u64..dims {
-                    if valid {
-                        let v = cv.load_num_at(sbytes, pbase + ch_off[k] * esz1, depth)
-                        if v < r_lo[k] || v >= r_hi[k] {
-                            valid = false
-                        } else {
-                            let idx = cv.cv_floor_f64(v * uni_a[k] + uni_b[k]).to_i64()
-                            if idx < 0i64 {
-                                idx = 0
-                            } else if idx >= sizes[k] {
-                                idx = sizes[k] - 1
-                            }
-                            lin += idx.to_u64() * strides[k]
-                        }
+        for r in 0u64..src.rows.to_u64() {
+            for c in 0u64..src.cols.to_u64() {
+                if has_mask && mask.bytes_view()[r * mask.step() + c] == 0 { continue }
+                let bin = 0u64
+                let valid = for k in 0u64..dims {
+                    let axis = axes[k]
+                    let plane = images[axis.image]
+                    let pos = r * plane.step() + c * plane.elem_size() + axis.channel_byte
+                    if depth == cv.CV_8U {
+                        let off = tabs[k][plane.bytes_view()[pos].to_u64()]
+                        if off < 0 { break false }
+                        bin += off.to_u64()
+                    } else {
+                        let value = cv.load_num_at(plane.bytes_view(), pos, depth)
+                        if value < axis.low || value >= axis.high { break false }
+                        bin += hist_bin(axis, value) * strides[k]
                     }
-                }
-                if valid {
-                    counts[lin] += 1
-                }
+                } else { true }
+                if valid { counts[bin] = hist_add(counts[bin], 1) }
             }
         }
     }
 
-    if dims == 1u64 {
-        // In `calcHist_8u` `tab` scales bin index by `hist.step[0]` (`dstep`), while `calcHist_<T>`
-        // (16U/32F) writes `((int*)H)[idx]` with contiguous 4-byte stride into the int32 view.
-        let istep: u64 = if depth == cv.CV_8U { dstep } else { 4u64 }
-        for k in 0u64..total_bins {
-            let off = k * istep
-            if off + 4u64 <= raw_i.len() {
-                let cur = std.bytes.load_u32_le(raw_i, off).to_i32()
-                std.bytes.store_u32_le_slice(mut raw_i, off, (cur + counts[k]).to_u32())
-            }
-        }
-        let dm = dst.mut_view()
-        for k in 0u64..total_bins {
-            let iv = std.bytes.load_u32_le(raw_i, k * dstep).to_i32()
-            let drow = dm.span_mut(k)
-            std.bytes.store_u32_le_slice(mut drow, 0u64, iv.to_f32().to_bits())
-        }
-    } else if dims == 2u64 {
-        let scols = sizes[1].to_u64()
-        let dm = dst.mut_view()
-        for r in 0u64..sizes[0].to_u64() {
-            let drow = dm.span_mut(r)
-            for c in 0u64..scols {
-                let k = r * scols + c
-                let prev: i32 = if do_acc { std.bytes.load_u32_le(raw_i, r * dstep + c * 4u64).to_i32() } else { 0i32 }
-                std.bytes.store_u32_le_slice(mut drow, c * 4u64, (prev + counts[k]).to_f32().to_bits())
-            }
-        }
-    } else {
-        let dbytes = dst.buf_mut()
-        for k in 0u64..total_bins {
-            std.bytes.store_u32_le_slice(mut dbytes, k * 4u64, counts[k].to_f32().to_bits())
-        }
+    // The upstream integer accumulator reuses the histogram's allocation.
+    // For 1D non-byte inputs its increments address contiguous int32 slots,
+    // even when the caller supplied a padded output column.
+    let step = dst.step()
+    let cols = if dims > 2 { dst.total() } else { dst.cols.to_u64() }
+    let out = dst.buf_mut()
+    for i in 0u64..counts.len() {
+        let off = (i / cols) * step + (i % cols) * 4
+        let prev = if reuse { cv.cv_round_f32(std.f32.from_bits(std.bytes.load_u32_le(out, off))) } else { 0i32 }
+        let slot = if dims == 1 && depth != cv.CV_8U { off / 4 } else { i }
+        let n = if slot < counts.len() { counts[slot] } else { 0i32 }
+        std.bytes.store_u32_le_slice(mut out, off, hist_add(prev, n).to_f32().to_bits())
     }
 }
 
-/// `cv::calcBackProject` with one input image (`images = {src}`) and 1D/2D `hist` (`CV_32F` values).
-/// Matches oracle `imgproc.calcBackProject` (`channels`, `ranges`, `scale` params; output is
-/// single-channel `CV_8U`/`CV_16U`/`CV_32F` matching `src.depth()`).
+/// Single-image convenience form of calc_back_project_images.
 pub fn calc_back_project(src: cv.MatView, hist: cv.MatView, mut dst: cv.Mat, channels: [i64], ranges: [f64], scale: f64) fails { cv.Error } {
-    let hcn = hist.channels()
-    let csz = channels.len()
-    let rsz = ranges.len()
+    calc_back_project_images([src], hist, mut dst, channels, ranges, scale)?
+}
 
-    // Upstream outer wrapper: H is hist reshaped to H0.dims+1 iff hcn > 1.
-    let h_dims_raw = hist.dims()
-    let outer_dims = if hcn > 1 { h_dims_raw + 1 } else { h_dims_raw }
-    let outer_1d = if hcn > 1 { hist.rows == 1 || hist.cols == 1 } else { hist.rows == 1 || hist.cols == 1 }
-    cv.cv_assert(h_dims_raw > 0, "calcBackProject hist must have dims > 0")?
-    cv.cv_assert(rsz == outer_dims.to_u64() * 2u64 || (rsz == 2u64 && outer_1d) || (rsz == 0u64 && src.depth() == cv.CV_8U), "calcBackProject invalid ranges size")?
-    cv.cv_assert(csz == 0u64 || csz.to_i64() == outer_dims.to_i64() || (csz == 1u64 && outer_1d), "calcBackProject invalid channels size")?
-    cv.cv_assert(!hist.is_empty() && src.rows >= 0 && src.cols >= 0, "calcBackProject requires non-empty hist")?
-
-    // Inner `calcBackProject(const Mat*...)`: `dims = hist.dims == 2 && hist.size[1] == 1 ? 1 : hist.dims`.
-    let h_is_col_vec = hcn == 1 && h_dims_raw == 2 && hist.cols == 1
-    let dims: u64 = if h_is_col_vec { 1u64 } else { h_dims_raw.to_u64() }
-    cv.cv_assert((csz == 0u64 && dims == 1u64) || csz == dims, "calcBackProject inner channels count mismatch")?
-
-    dst.create(src.rows, src.cols, src.depth())?
-    if dst.is_empty() {
-        return
-    }
-
-    let d = src.depth()
-    if d != cv.CV_8U && d != cv.CV_16U && d != cv.CV_32F {
-        cv.fail_code(cv.ERR_STS_UNSUPPORTED_FORMAT, "calcBackProject supports CV_8U, CV_16U and CV_32F sources")?
-    }
-
-    let ch_sel: Vec<u64> = Vec.filled(dims, 0u64)
-    for i in 0u64..dims {
-        if csz == 0u64 {
-            ch_sel[i] = 0u64
-        } else {
-            let c = channels[i]
-            cv.cv_assert(c >= 0i64 && c < src.channels().to_i64(), "calcBackProject channel index out of range")?
-            ch_sel[i] = c.to_u64()
-        }
-    }
-
-    // Effective histogram sizes along the first `dims` dimensions and `ranges` per dimension.
-    let hsz: Vec<u64> = Vec.filled(dims, 1u64)
-    for i in 0u64..dims {
-        if hcn > 1 && i == dims - 1u64 && (h_dims_raw + 1).to_u64() == dims {
-            hsz[i] = hcn.to_u64()
-        } else if dims == 1u64 {
-            hsz[i] = if h_is_col_vec { hist.rows.to_u64() } else if hist.cols == 1 { hist.rows.to_u64() } else { hist.cols.to_u64() }
-        } else {
-            hsz[i] = if i == 0u64 { hist.rows.to_u64() } else { hist.cols.to_u64() }
-        }
-    }
-
-    let has_range = rsz >= 2u64
-    let ua: Vec<f64> = Vec.filled(dims, 0.0)
-    let ub: Vec<f64> = Vec.filled(dims, 0.0)
-    let rlo: Vec<f64> = Vec.filled(dims, 0.0)
-    let rhi: Vec<f64> = Vec.filled(dims, 0.0)
-    for i in 0u64..dims {
-        if has_range {
-            let lo = ranges[i * 2u64].to_f32().to_f64()
-            let hi = ranges[i * 2u64 + 1u64].to_f32().to_f64()
-            cv.cv_assert(lo < hi, "calcBackProject range low < high")?
-            rlo[i] = lo
-            rhi[i] = hi
-            let t = hsz[i].to_f64() / (hi - lo)
-            ua[i] = t
-            ub[i] = -t * lo
-        } else {
-            ua[i] = hsz[i].to_f64() / 256.0
-            ub[i] = 0.0
-            rlo[i] = 0.0
-            rhi[i] = 256.0
-        }
-    }
-
-    let scale_f32 = scale.to_f32()
+/// Uniform cv::calcBackProject(InputArrayOfArrays, ...) with CV_32F bins.
+pub fn calc_back_project_images(images: [cv.MatView], hist: cv.MatView, mut dst: cv.Mat, channels: [i64], ranges: [f64], scale: f64) fails { cv.Error } {
+    cv.cv_assert(images.len() > 0 && !hist.is_empty() && hist.depth() == cv.CV_32F, "invalid histogram or image list")?
+    // The vector overload validates a reshaped header but passes the original
+    // histogram to the inner kernel (histogram.cpp:1782-1816).
+    let raw = hist.dims().to_u64()
+    let multi = hist.channels() > 1
+    cv.cv_assert(!multi || hist.is_continuous(), "multi-channel histogram must be continuous")?
+    let outer = if multi { raw + 1 } else { raw }
+    let vector = !multi && (hist.rows == 1 || hist.cols == 1)
+    cv.cv_assert(ranges.len() == 0 || ranges.len() == 2 * outer || (vector && ranges.len() == 2), "wrong range count")?
+    cv.cv_assert(channels.len() == 0 || channels.len() == outer || (vector && channels.len() == 1), "wrong channel count")?
+    let dims = if raw == 2 && hist.cols == 1 { 1u64 } else { raw }
+    let src = images[0]
+    let depth = src.depth()
+    let sizes: Vec<i64> = []
+    for i in 0u64..dims { sizes.push(hist.nd_size(i)?) }
+    let axes = histogram_axes(images, channels, sizes.view_of(), ranges)?
+    let strides = hist_strides(sizes.view_of())
+    for i in 0u64..dims { strides[i] *= hist.elem_size() }
+    if raw == 2 { strides[0] = hist.step() }
+    // calcBackProj_<T> indexes its innermost axis as a packed float array.
+    if depth != cv.CV_8U && dims <= 3 { strides[dims - 1] = 4 }
+    let tabs = if depth == cv.CV_8U { hist_tables(axes.view_of(), strides.view_of()) } else { Vec.new<Vec<i64>>() }
     let hbytes = hist.bytes_view()
-    let esz_h = hist.elem_size()
-    let hstep = hist.step()
-
-    let rows = src.rows.to_u64()
-    let cols = src.cols.to_u64()
-    let scn_u = src.channels().to_u64()
-    let sbytes = src.bytes_view()
-    let sstep = src.step()
-    let esz1_s = src.elem_size1()
-    let d_esz1 = dst.elem_size1()
+    let scale_f = scale.to_f32()
+    dst.create(src.rows, src.cols, depth)?
     let dm = dst.mut_view()
-
-    // Precompute 8U lookup tables when depth == 8U (matches `calcBackProj_8u` including range checks).
-    let t8: Vec<Vec<i64>> = Vec.new<Vec<i64>>()
-    if d == cv.CV_8U {
-        if dims == 1u64 {
-            t8.push(hist_tab_8u_dim(ua[0], ub[0], hsz[0].to_i64(), 1u64, rlo[0], rhi[0], has_range))
-        } else {
-            for k in 0u64..dims {
-                let stride: u64 = if k == 0u64 { hsz[1] } else { 1u64 }
-                t8.push(hist_tab_8u_dim(ua[k], ub[k], hsz[k].to_i64(), stride, rlo[k], rhi[k], has_range))
-            }
-        }
-    }
-
-    for r in 0u64..rows {
+    for r in 0u64..src.rows.to_u64() {
         let drow = dm.span_mut(r)
-        for c in 0u64..cols {
-            let pbase = r * sstep + c * scn_u * esz1_s
-            let out_val: f32 = 0.0f32
-            if d == cv.CV_8U {
-                if dims == 1u64 {
-                    let pv = sbytes[pbase + ch_sel[0] * esz1_s].to_u64()
-                    let hidx = t8[0][pv]
-                    if hidx >= 0i64 {
-                        let hb = hidx.to_u64() * (if h_is_col_vec || hist.cols == 1 { hstep } else { esz_h })
-                        out_val = std.f32.from_bits(std.bytes.load_u32_le(hbytes, hb))
-                        out_val = out_val * scale_f32
-                    }
+        for c in 0u64..src.cols.to_u64() {
+            let bin = 0u64
+            let valid = for k in 0u64..dims {
+                let axis = axes[k]
+                let plane = images[axis.image]
+                let pos = r * plane.step() + c * plane.elem_size() + axis.channel_byte
+                if depth == cv.CV_8U {
+                    let off = tabs[k][plane.bytes_view()[pos].to_u64()]
+                    if off < 0 { break false }
+                    bin += off.to_u64()
                 } else {
-                    let v0 = sbytes[pbase + ch_sel[0] * esz1_s].to_u64()
-                    let v1 = sbytes[pbase + ch_sel[1] * esz1_s].to_u64()
-                    let t0 = t8[0][v0]
-                    let t1 = t8[1][v1]
-                    if t0 >= 0i64 && t1 >= 0i64 {
-                        let lin = (t0 + t1).to_u64() // element offset in bins: t0*sz1 + t1 -> already scaled by stride sz1
-                        let i0 = if hsz[1] > 0u64 { lin / hsz[1] } else { 0u64 }
-                        let i1 = if hsz[1] > 0u64 { lin % hsz[1] } else { 0u64 }
-                        let hb = i0 * hstep + i1 * esz_h
-                        out_val = std.f32.from_bits(std.bytes.load_u32_le(hbytes, hb)) * scale_f32
-                    }
+                    let value = cv.load_num_at(plane.bytes_view(), pos, depth)
+                    let idx = cv.cv_floor_f64(value * axis.a + axis.b).to_i64()
+                    if idx < 0 || idx >= axis.size || (dims > 3 && value >= axis.high) { break false }
+                    bin += idx.to_u64() * strides[k]
                 }
-                let iv = cv.sat_u8_f32(out_val)
-                drow[c] = iv
+            } else { true }
+            let v = if valid { std.f32.from_bits(std.bytes.load_u32_le(hbytes, bin)) * scale_f } else { 0.0f32 }
+            if depth == cv.CV_8U {
+                drow[c] = cv.sat_u8_f32(v)
+            } else if depth == cv.CV_16U {
+                std.bytes.store_u16_le_slice(mut drow, c * 2, cv.sat_u16_f32(v))
             } else {
-                if dims == 1u64 {
-                    let v = cv.load_num_at(sbytes, pbase + ch_sel[0] * esz1_s, d)
-                    let idx = cv.cv_floor_f64(v * ua[0] + ub[0]).to_i64()
-                    if idx >= 0i64 && idx < hsz[0].to_i64() {
-                        let hb = idx.to_u64() * (if hist.cols == 1 { hstep } else { esz_h })
-                        out_val = std.f32.from_bits(std.bytes.load_u32_le(hbytes, hb)) * scale_f32
-                    }
-                } else {
-                    let v0 = cv.load_num_at(sbytes, pbase + ch_sel[0] * esz1_s, d)
-                    let v1 = cv.load_num_at(sbytes, pbase + ch_sel[1] * esz1_s, d)
-                    let i0 = cv.cv_floor_f64(v0 * ua[0] + ub[0]).to_i64()
-                    let i1 = cv.cv_floor_f64(v1 * ua[1] + ub[1]).to_i64()
-                    if i0 >= 0i64 && i0 < hsz[0].to_i64() && i1 >= 0i64 && i1 < hsz[1].to_i64() {
-                        let hb = i0.to_u64() * hstep + i1.to_u64() * esz_h
-                        out_val = std.f32.from_bits(std.bytes.load_u32_le(hbytes, hb)) * scale_f32
-                    }
-                }
-                if d == cv.CV_16U {
-                    let u = cv.sat_u16_f32(out_val)
-                    std.bytes.store_u16_le_slice(mut drow, c * d_esz1, u)
-                } else {
-                    std.bytes.store_u32_le_slice(mut drow, c * d_esz1, out_val.to_bits())
-                }
+                std.bytes.store_u32_le_slice(mut drow, c * 4, v.to_bits())
             }
         }
     }
@@ -502,8 +311,10 @@ pub fn calc_back_project(src: cv.MatView, hist: cv.MatView, mut dst: cv.Mat, cha
 /// Both histograms must have identical types (`CV_32F`) and identical sizes (`-215` otherwise).
 pub fn compare_hist(h1: cv.MatView, h2: cv.MatView, method: i32) -> f64 fails { cv.Error } {
     cv.cv_assert(h1.type() == h2.type() && h1.depth() == cv.CV_32F, "compareHist requires matching CV_32F histograms")?
-    cv.cv_assert(h1.rows == h2.rows && h1.cols == h2.cols, "compareHist size mismatch")?
-    cv.cv_assert(h1.is_continuous() && h2.is_continuous(), "compareHist continuous planes")?
+    cv.cv_assert(h1.dims() == h2.dims(), "compareHist rank mismatch")?
+    for i in 0u64..h1.dims().to_u64() {
+        cv.cv_assert(h1.nd_size(i)? == h2.nd_size(i)?, "compareHist size mismatch")?
+    }
 
     // Read all logical float32 elements (handles non-contiguous channel/row layouts safely via rows).
     let b1 = h1.bytes_view()
@@ -511,7 +322,9 @@ pub fn compare_hist(h1: cv.MatView, h2: cv.MatView, method: i32) -> f64 fails { 
     let s1step = h1.step()
     let s2step = h2.step()
     let cn1 = h1.channels().to_u64()
-    let row_floats = h1.cols.to_u64() * cn1
+    let flat = h1.is_continuous() && h2.is_continuous()
+    let rows = if flat { 1u64 } else { h1.rows.to_u64() }
+    let row_floats = (if flat { h1.total() } else { h1.cols.to_u64() }) * cn1
 
     let s1: f64 = 0.0
     let s2: f64 = 0.0
@@ -524,7 +337,7 @@ pub fn compare_hist(h1: cv.MatView, h2: cv.MatView, method: i32) -> f64 fails { 
         cv.fail_code(cv.ERR_STS_BAD_ARG, "Unknown comparison method")?
     }
 
-    for r in 0u64..h1.rows.to_u64() {
+    for r in 0u64..rows {
         let rbase1 = r * s1step
         let rbase2 = r * s2step
         for k in 0u64..row_floats {
