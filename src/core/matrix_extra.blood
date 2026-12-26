@@ -1,0 +1,488 @@
+namespace cv
+
+// Matrix utility operations: `LUT`, `hconcat`, `vconcat`, `sort`, `sortIdx`,
+// `borderInterpolate`, `copyMakeBorder`, `checkRange`.
+// Pure safe Blood ports of `modules/core/src/{lut,matrix_operations,copy,mathfuncs}.cpp`.
+
+// ---------------------------------------------------------------------------
+// LUT (`modules/core/src/lut.cpp`)
+// ---------------------------------------------------------------------------
+
+pub fn lut(src: MatView, lut: MatView, mut dst: Mat) fails { Error } {
+    let cn = src.channels()
+    let depth = src.depth()
+    let lutcn = lut.channels()
+    let lut_size = lut.total()
+
+    cv_assert((lutcn == cn || lutcn == 1) && lut.is_continuous() &&
+        ((lut_size == 256u64 && (depth == CV_8U || depth == CV_8S)) ||
+         (lut_size == 65536u64 && (depth == CV_16U || depth == CV_16S))),
+        "LUT: invalid lut size/channels or src depth")?
+
+    let typ = make_type(lut.depth(), cn)
+    if src.dims() > 2 {
+        let sizes: Vec<i64> = []
+        for i in 0..src.dims().to_u64() { sizes.push(src.nd_size(i)?) }
+        dst.create_nd(sizes.view_of(), typ)?
+    } else {
+        dst.create(src.rows, src.cols, typ)?
+    }
+    if src.is_empty() { return }
+
+    if src.is_continuous() && dst.is_continuous() {
+        let out = dst.buf_mut()
+        lut_span(src.bytes_view(), mut out, src.elem_size1(), lut)?
+    } else {
+        for r in 0..src.rows.to_u64() {
+            let out = dst.row_mut(r)
+            lut_span(src.row(r), mut out, src.elem_size1(), lut)?
+        }
+    }
+}
+
+// Both signed and unsigned source depths use the raw index bit pattern.
+// A table with multiple channels uses a separate mapping for each channel.
+priv fn lut_span(src: [u8], mut dst: [u8], index_bytes: u64, table: MatView) fails { Error } {
+    let values = table.bytes_view()
+    let width = table.elem_size1()
+    let cn = table.channels().to_u64()
+    let samples = src.len() / index_bytes
+    cv_assert(dst.len() == samples * width, "LUT: unexpected output span")?
+    if width == 1 && index_bytes == 1 && cn == 1 {
+        for i in 0..samples { dst[i] = values[src[i].to_u64()] }
+        return
+    }
+    for i in 0..samples {
+        let index = if index_bytes == 2 {
+            std.bytes.load_u16_le(src, 2u64 * i).to_u64()
+        } else {
+            src[i].to_u64()
+        }
+        let pos = if cn == 1 { index } else { index * cn + i % cn }
+        for b in 0..width { dst[i * width + b] = values[pos * width + b] }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// hconcat / vconcat (`modules/core/src/matrix_operations.cpp:48-137`)
+// ---------------------------------------------------------------------------
+
+priv fn mx_concat(srcs: [MatView], mut dst: Mat, horizontal: bool) fails { Error } {
+    if srcs.is_empty() {
+        dst.release()
+        return
+    }
+    let first = srcs[0u64]
+    let length: i64 = 0
+    for i in 0..srcs.len() {
+        let s = srcs[i]
+        let aligned = if horizontal { s.rows == first.rows } else { s.cols == first.cols }
+        cv_assert(s.dims() <= 2 && aligned && s.typ() == first.typ(), "concat: mismatched size or type")?
+        length += if horizontal { s.cols.to_i64() } else { s.rows.to_i64() }
+        cv_assert(length <= 2147483647, "concat: output size overflow")?
+    }
+    let rows = if horizontal { first.rows } else { length.to_i32() }
+    let cols = if horizontal { length.to_i32() } else { first.cols }
+    dst.create(rows, cols, first.typ())?
+    if dst.is_empty() { return }
+
+    let dm = dst.mut_view()
+    let x = 0u64
+    let y = 0u64
+    for i in 0..srcs.len() {
+        let s = srcs[i]
+        if !s.is_empty() {
+            for r in 0..s.rows.to_u64() {
+                let segment = dm.cols_slice_mut(y + r, x, s.cols.to_u64())
+                let _ = std.slice.copy_bytes(mut segment, s.row(r))
+            }
+            if horizontal { x += s.cols.to_u64() } else { y += s.rows.to_u64() }
+        }
+    }
+}
+
+pub fn hconcat(srcs: [MatView], mut dst: Mat) fails { Error } {
+    mx_concat(srcs, mut dst, true)?
+}
+
+pub fn vconcat(srcs: [MatView], mut dst: Mat) fails { Error } {
+    mx_concat(srcs, mut dst, false)?
+}
+
+// ---------------------------------------------------------------------------
+// borderInterpolate (`modules/core/src/copy.cpp:905-952`)
+// ---------------------------------------------------------------------------
+
+pub fn border_interpolate(p: i32, len: i32, border_type: i32) -> i32 fails { Error } {
+    // Matches `(unsigned)p < (unsigned)len` fast path (including len <= 0 wrap semantics).
+    if p.to_u32() < len.to_u32() {
+        return p
+    }
+    if border_type == BORDER_REPLICATE {
+        return if p < 0 { 0i32 } else { (len.to_i64() - 1).to_i32() }
+    } else if border_type == BORDER_REFLECT || border_type == BORDER_REFLECT_101 {
+        let delta: i64 = if border_type == BORDER_REFLECT_101 { 1 } else { 0 }
+        if len == 1 {
+            return 0
+        }
+        cv_assert(len > 0, "borderInterpolate: len must be positive")?
+        let l = len.to_i64()
+        let pi = p.to_i64()
+        if delta == 0 {
+            // BORDER_REFLECT: period 2*len, triangle wave [0..l-1, l-1..0].
+            let period = 2 * l
+            let r0 = pi % period
+            let r = if r0 < 0 { r0 + period } else { r0 }
+            if r < l { return r.to_i32() }
+            return (period - 1 - r).to_i32()
+        } else {
+            // BORDER_REFLECT_101: period 2*(len-1), triangle wave [0..l-1, l-2..1] (len > 1).
+            let per = 2 * (l - 1)
+            let r0 = pi % per
+            let r = if r0 < 0 { r0 + per } else { r0 }
+            if r < l { return r.to_i32() }
+            return (per - r).to_i32()
+        }
+    } else if border_type == BORDER_WRAP {
+        cv_assert(len > 0, "len > 0")?
+        let l = len.to_i64()
+        let r0 = p.to_i64() % l
+        return (if r0 < 0 { r0 + l } else { r0 }).to_i32()
+    } else if border_type == BORDER_CONSTANT {
+        return -1
+    } else {
+        fail_code(ERR_STS_BAD_ARG, "Unknown/unsupported border type")?
+    }
+    -1
+}
+
+// ---------------------------------------------------------------------------
+// copyMakeBorder (`modules/core/src/copy.cpp:955-1080, 1178-1237`)
+// ---------------------------------------------------------------------------
+
+pub fn copy_make_border(src: MatView, mut dst: Mat, top: i32, bottom: i32, left: i32, right: i32, border_type: i32, value: Scalar) fails { Error } {
+    cv_assert(top >= 0 && bottom >= 0 && left >= 0 && right >= 0 && src.dims() <= 2, "copyMakeBorder: negative border or dims > 2")?
+    let bt = border_type & ~BORDER_ISOLATED
+    if src.is_submatrix() && (border_type & BORDER_ISOLATED) == 0 {
+        let (expanded, t, b, l, r) = src.expand_roi(top, bottom, left, right)?
+        mx_make_border(expanded, mut dst, t, b, l, r, bt, value)?
+    } else {
+        mx_make_border(src, mut dst, top, bottom, left, right, bt, value)?
+    }
+}
+
+priv fn mx_make_border(src: MatView, mut dst: Mat, top: i32, bottom: i32, left: i32, right: i32, bt: i32, value: Scalar) fails { Error } {
+    if top == 0 && bottom == 0 && left == 0 && right == 0 {
+        copy_to(src, mut dst)?
+        return
+    }
+    let rows = src.rows.to_i64() + top.to_i64() + bottom.to_i64()
+    let cols = src.cols.to_i64() + left.to_i64() + right.to_i64()
+    cv_assert(rows <= 2147483647 && cols <= 2147483647, "copyMakeBorder: output size overflow")?
+    dst.create(rows.to_i32(), cols.to_i32(), src.typ())?
+
+    let esz = src.elem_size()
+    let first = left.to_u64() * esz
+    let width = src.cols.to_u64() * esz
+    let after = first + width
+    let dm = dst.mut_view()
+    if bt == BORDER_CONSTANT {
+        if src.channels() > 4 {
+            cv_assert(value.v0 == value.v1 && value.v0 == value.v2 && value.v0 == value.v3,
+                "copyMakeBorder: cn > 4 requires equal scalar values")?
+        }
+        let pixel = build_pixel_template(src.typ(), value)
+        for y in 0..rows.to_u64() {
+            let inside = y >= top.to_u64() && y < (top + src.rows).to_u64()
+            if inside && width > 0u64 {
+                let center = dm.cols_slice_mut(y, left.to_u64(), src.cols.to_u64())
+                let _ = std.slice.copy_bytes(mut center, src.row(y - top.to_u64()))
+            }
+            let drow = dm.row_mut(y)
+            let pad = if inside { left.to_u64() } else { cols.to_u64() }
+            for x in 0..pad {
+                for b in 0..esz { drow[x * esz + b] = pixel[b] }
+            }
+            if inside {
+                for x in 0..right.to_u64() {
+                    for b in 0..esz { drow[after + x * esz + b] = pixel[b] }
+                }
+            }
+        }
+        return
+    }
+
+    // Only border columns need mapping. Copy each logical source row in bulk.
+    if bt != BORDER_REPLICATE && bt != BORDER_REFLECT && bt != BORDER_REFLECT_101 && bt != BORDER_WRAP {
+        fail_code(ERR_STS_BAD_ARG, "Unknown/unsupported border type")?
+    }
+    if rows == 0 || cols == 0 { return }
+    cv_assert(!src.is_empty(), "copyMakeBorder: cannot extrapolate empty input")?
+    let count = (left + right).to_u64()
+    let offsets = Vec.with_capacity<u64>(count)
+    for x in 0..count {
+        let p = if x < left.to_u64() { x.to_i32() - left } else { src.cols + x.to_i32() - left }
+        offsets.push(border_interpolate(p, src.cols, bt)?.to_u64() * esz)
+    }
+    for y in 0..rows.to_u64() {
+        let sy = border_interpolate(y.to_i32() - top, src.rows, bt)?
+        let srow = src.row(sy.to_u64())
+        let center = dm.cols_slice_mut(y, left.to_u64(), src.cols.to_u64())
+        let _ = std.slice.copy_bytes(mut center, srow)
+        let drow = dm.row_mut(y)
+        for x in 0..count {
+            let sb = offsets[x]
+            let db = if x < left.to_u64() { x * esz } else { x * esz + width }
+            for b in 0..esz { drow[db + b] = srow[sb + b] }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// sort / sortIdx (modules/core/src/matrix_operations.cpp).
+// Sort one index permutation for both APIs. The f64 comparison keys represent
+// every supported integer and float exactly, and the result copies original
+// bytes so signed zeros and NaN payloads survive. The pinned C++ build uses
+// libstdc++ introsort. Its pivot, partition and heap tie choices determine
+// sortIdx output even on inputs consisting entirely of equal keys.
+// ---------------------------------------------------------------------------
+
+// Restore a max-heap by promoting the larger child down to a leaf (right
+// child wins a tie), then find the insertion position of the displaced key.
+priv fn mx_sift(mut ids: Vec<u64>, keys: [f64], base: u64, n: u64, root: u64) {
+    let pos = root
+    let item = ids[base + pos]
+    while pos < n / 2u64 {
+        let child = pos * 2u64 + 1u64
+        if child + 1u64 < n && !(keys[ids[base + child + 1u64]] < keys[ids[base + child]]) {
+            child += 1u64
+        }
+        ids[base + pos] = ids[base + child]
+        pos = child
+    }
+    while pos > root {
+        let parent = (pos - 1u64) / 2u64
+        if !(keys[ids[base + parent]] < keys[item]) { break }
+        ids[base + pos] = ids[base + parent]
+        pos = parent
+    }
+    ids[base + pos] = item
+}
+
+priv fn mx_heap_sort(mut ids: Vec<u64>, keys: [f64], base: u64, n: u64) {
+    let parent = n / 2u64
+    while parent > 0u64 {
+        parent -= 1u64
+        mx_sift(mut ids, keys, base, n, parent)
+    }
+    let left = n
+    while left > 1u64 {
+        left -= 1u64
+        ids.swap(base, base + left)
+        mx_sift(mut ids, keys, base, left, 0u64)
+    }
+}
+
+priv fn mx_partition(mut ids: Vec<u64>, keys: [f64], begin: u64, end: u64) -> u64 {
+    let a = begin + 1u64
+    let b = begin + (end - begin) / 2u64
+    let c = end - 1u64
+    let x = keys[ids[a]]
+    let y = keys[ids[b]]
+    let z = keys[ids[c]]
+    let pivot = if x < y {
+        if y < z { b } else if x < z { c } else { a }
+    } else {
+        if x < z { a } else if y < z { c } else { b }
+    }
+    ids.swap(begin, pivot)
+    let value = keys[ids[begin]]
+    let l = a
+    let r = c
+    while l <= r {
+        while l <= r && keys[ids[l]] < value { l += 1u64 }
+        while r >= l && value < keys[ids[r]] { r -= 1u64 }
+        if l >= r { break }
+        ids.swap(l, r)
+        l += 1u64
+        r -= 1u64
+    }
+    l
+}
+
+priv fn mx_introsort(mut ids: Vec<u64>, keys: [f64], first: u64, last: u64, limit: u64) {
+    let end = last
+    let depth = limit
+    while end - first > 16u64 {
+        if depth == 0u64 {
+            mx_heap_sort(mut ids, keys, first, end - first)
+            return
+        }
+        depth -= 1u64
+        let cut = mx_partition(mut ids, keys, first, end)
+        mx_introsort(mut ids, keys, cut, end, depth)
+        end = cut
+    }
+}
+
+priv fn mx_order(mut ids: Vec<u64>, keys: [f64]) {
+    let n = ids.len()
+    let limit = 0u64
+    let remaining = n
+    while remaining > 1u64 {
+        remaining /= 2u64
+        limit += 2u64
+    }
+    mx_introsort(mut ids, keys, 0u64, n, limit)
+
+    // Finish the small partitions with insertion sort. The first 16 keys
+    // use a separate move-to-front check (observable for unordered values).
+    for i in 1u64..n {
+        let item = ids[i]
+        let front = i < 16u64 && keys[item] < keys[ids[0u64]]
+        let j = i
+        while j > 0u64 && (front || keys[item] < keys[ids[j - 1u64]]) {
+            ids[j] = ids[j - 1u64]
+            j -= 1u64
+        }
+        ids[j] = item
+    }
+}
+
+priv fn mx_sort_impl(src: MatView, mut dst: Mat, flags: i32, is_idx: bool) fails { Error } {
+    cv_assert(src.dims() <= 2 && src.channels() == 1, "sort: expected single-channel 2D input")?
+    dst.create(src.rows, src.cols, if is_idx { CV_32SC1 } else { src.typ() })?
+    // Empty matrices both have null data, which fails src.data != dst.data in sortIdx_.
+    cv_assert(!is_idx || !src.is_empty(), "sortIdx: src.data != dst.data")?
+    cv_assert(src.depth() != CV_16F, "sort: unsupported depth")?
+    if src.is_empty() { return }
+
+    let rowwise = (flags & SORT_EVERY_COLUMN) == 0
+    let desc = (flags & SORT_DESCENDING) != 0
+    let lines = if rowwise { src.rows.to_u64() } else { src.cols.to_u64() }
+    let len = if rowwise { src.cols.to_u64() } else { src.rows.to_u64() }
+    let size = src.elem_size1()
+    let step = if rowwise { size } else { src.step() }
+    let line_step = if rowwise { src.step() } else { size }
+    let dst_step = if rowwise { dst.elem_size1() } else { dst.step() }
+    let dst_line_step = if rowwise { dst.step() } else { dst.elem_size1() }
+    let data = src.bytes_view()
+    let out = dst.buf_mut()
+    let keys = Vec.filled<f64>(len, 0.0)
+    let ids = Vec.filled<u64>(len, 0u64)
+    for i in 0..lines {
+        let base = i * line_step
+        for j in 0..len {
+            keys[j] = load_num_at(data, base + j * step, src.depth())
+            ids[j] = j
+        }
+        mx_order(mut ids, keys.view_of())
+        for j in 0..len {
+            let idx = ids[if desc { len - j - 1u64 } else { j }]
+            let off = i * dst_line_step + j * dst_step
+            if is_idx {
+                std.bytes.store_u32_le_slice(mut out, off, idx.to_u32())
+            } else {
+                let start = base + idx * step
+                for b in 0..size { out[off + b] = data[start + b] }
+            }
+        }
+    }
+}
+
+pub fn sort(src: MatView, mut dst: Mat, flags: i32) fails { Error } {
+    mx_sort_impl(src, mut dst, flags, false)?
+}
+
+pub fn sort_idx(src: MatView, mut dst: Mat, flags: i32) fails { Error } {
+    mx_sort_impl(src, mut dst, flags, true)?
+}
+
+// ---------------------------------------------------------------------------
+// checkRange (`modules/core/src/mathfuncs.cpp:1204-1359`)
+// ---------------------------------------------------------------------------
+
+priv fn mx_toggle_f32_bits(bits: u32) -> i32 {
+    let b = bits.to_i32()
+    if b < 0 { b ^ 0x7fffffff } else { b }
+}
+
+priv fn mx_toggle_f64_bits(bits: u64) -> i64 {
+    let b = bits.to_i64()
+    if b < 0 { b ^ 0x7fffffffffffffff } else { b }
+}
+
+/// Returns (valid, first bad column, first bad row). Like the C++ oracle, the
+/// position starts at (0, 0) and is overwritten only when an invalid pixel is found.
+pub fn check_range(a: MatView, quiet: bool, min_val: f64, max_val: f64) -> (bool, i32, i32) fails { Error } {
+    cv_assert(a.dims() <= 2, "checkRange: position unavailable for N-D input")?
+    let depth = a.depth()
+    let channels = a.channels().to_u64()
+    let count = a.cols.to_u64() * channels
+    let size = a.elem_size1()
+
+    // Use an exclusive upper bound for every depth. OpenCV's integer path
+    // floors the lower bound and uses ceil(maxVal) - 1 as its last valid value.
+    let lo: i64 = 0
+    let hi: i64 = 0
+    if depth < CV_32F {
+        lo = if min_val <= -2147483648.0 { std.i32.MIN.to_i64() } else { cv_floor_f64(min_val).to_i64() }
+        hi = if max_val > 2147483647.0 { 2147483648i64 } else { cv_ceil_f64(max_val).to_i64() }
+        let (tmin, tmax): (i64, i64) = if depth == CV_8U {
+            (0, 255)
+        } else if depth == CV_8S {
+            (-128, 127)
+        } else if depth == CV_16U {
+            (0, 65535)
+        } else if depth == CV_16S {
+            (-32768, 32767)
+        } else {
+            (std.i32.MIN.to_i64(), 2147483647i64)
+        }
+        if lo <= tmin && hi > tmax {
+            return (true, 0, 0)
+        }
+        if lo > tmax || hi <= tmin || hi <= lo {
+            if !quiet {
+                // OpenCV formats the bad pixel via an ROI before throwing.
+                cv_assert(!a.is_empty(), "checkRange: empty bad pixel ROI")?
+                fail_code(ERR_STS_OUT_OF_RANGE, "checkRange: value out of range")?
+            }
+            return (false, 0, 0)
+        }
+    } else if depth == CV_32F {
+        let flt_max: f64 = 3.4028234663852886e38
+        let amin = if min_val < -flt_max { -flt_max } else { min_val }
+        let bmax = if max_val > flt_max { flt_max } else { max_val }
+        lo = mx_toggle_f32_bits(amin.to_f32().to_bits()).to_i64()
+        hi = mx_toggle_f32_bits(bmax.to_f32().to_bits()).to_i64()
+    } else if depth == CV_64F {
+        lo = mx_toggle_f64_bits(min_val.to_bits())
+        hi = mx_toggle_f64_bits(max_val.to_bits())
+    } else {
+        // OpenCV 4.14.0 mathfuncs.cpp treats CV_16F storage as int64 and
+        // can read past its end. Do not synthesize bytes beyond the input.
+        fail_code(ERR_STS_UNSUPPORTED_FORMAT, "checkRange: unsupported half precision")?
+    }
+
+    if a.is_empty() { return (true, 0, 0) }
+    for r in 0..a.rows.to_u64() {
+        let row = a.row(r)
+        for i in 0..count {
+            let value = if depth == CV_32F {
+                mx_toggle_f32_bits(std.bytes.load_u32_le(row, i * size)).to_i64()
+            } else if depth == CV_64F {
+                mx_toggle_f64_bits(std.bytes.load_u64_le(row, i * size))
+            } else {
+                load_num_at(row, i * size, depth).to_i64()
+            }
+            if value < lo || value >= hi {
+                if !quiet {
+                    fail_code(ERR_STS_OUT_OF_RANGE, "checkRange: value out of range")?
+                }
+                return (false, (i / channels).to_i32(), r.to_i32())
+            }
+        }
+    }
+    (true, 0, 0)
+}

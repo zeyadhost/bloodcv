@@ -90,26 +90,44 @@ pub struct Mat {
     priv nd_steps: Vec<u64>
 }
 
+// A 2-D slice remembers the bounds of the ROI inside the parent. A dense
+// N-D matrix instead borrows its shape and spans the entire allocation.
+@derive(Copy)
+priv enum ViewExtent {
+    Region(u64, u64)
+    Shape([i64])
+}
+
+@inline
+priv fn ViewExtent.bounds(e: ViewExtent, len: u64) -> (u64, u64) {
+    match e {
+        .Region(start, end) => (start, end)
+        .Shape(_) => (0u64, len)
+    }
+}
+
 /// Read-only zero-copy matrix view (`InputArray`); copies like OpenCV's `Mat` header, borrows parent.
 @derive(Copy)
 pub struct MatView {
     priv bytes: [u8]
+    priv extent: ViewExtent
     pub rows: i32
     pub cols: i32
     priv row_step: u64
     priv typ: i32
-    priv dims_: i32
+    priv dims_: u8
     priv sub: bool
 }
 
 /// Writable zero-copy matrix view (ROI destination borrowing a parent `Mat`).
 pub struct MatMut {
     priv bytes: [u8]
+    priv extent: ViewExtent
     pub rows: i32
     pub cols: i32
     priv row_step: u64
     priv typ: i32
-    priv dims_: i32
+    priv dims_: u8
     priv sub: bool
 }
 
@@ -255,6 +273,11 @@ pub fn Mat.create_nd(mut m: Mat, sizes: [i64], typ: i32) fails { Error } {
         let r = sizes[0]
         cv_assert(r >= 0 && r <= 2147483647, "invalid dimension size")?
         m.create(r.to_i32(), 1, t)?
+        return
+    }
+    if d == 2u64 {
+        cv_assert(sizes[0] >= 0 && sizes[0] <= 2147483647 && sizes[1] >= 0 && sizes[1] <= 2147483647, "invalid dimension size")?
+        m.create(sizes[0].to_i32(), sizes[1].to_i32(), t)?
         return
     }
     let esz = elem_size(t)
@@ -414,15 +437,23 @@ pub fn MatView.elem_size(v: MatView) -> u64 { elem_size(v.typ) }
 pub fn MatView.elem_size1(v: MatView) -> u64 { elem_size1(v.typ) }
 pub fn MatView.step(v: MatView) -> u64 { v.row_step }
 pub fn MatView.size(v: MatView) -> Size { Size { width: v.cols, height: v.rows } }
-pub fn MatView.dims(v: MatView) -> i32 { v.dims_ }
-pub fn MatView.is_empty(v: MatView) -> bool { v.rows <= 0 || v.cols <= 0 || v.bytes.is_empty() }
+pub fn MatView.dims(v: MatView) -> i32 { v.dims_.to_i32() }
+pub fn MatView.is_empty(v: MatView) -> bool { v.bytes.is_empty() || v.rows == 0 || v.cols == 0 }
+
+pub fn MatView.nd_size(v: MatView, dim: u64) -> i64 fails { Error } {
+    cv_assert(dim < v.dims_.to_u64(), "dimension index out of range")?
+    match v.extent {
+        .Region(_, _) => if dim == 0 { v.rows.to_i64() } else { v.cols.to_i64() }
+        .Shape(sizes) => sizes[dim]
+    }
+}
 
 pub fn MatView.total(v: MatView) -> u64 {
-    if v.is_empty() { 0u64 } else { v.rows.to_u64() * v.cols.to_u64() }
+    if v.dims_ > 2 { v.bytes.len() / v.elem_size() } else { v.rows.to_u64() * v.cols.to_u64() }
 }
 
 pub fn MatView.is_continuous(v: MatView) -> bool {
-    is_cont_2d(v.rows, v.cols, v.row_step, type_channels(v.typ), elem_size1(v.typ))
+    v.dims_ > 2 || is_cont_2d(v.rows, v.cols, v.row_step, type_channels(v.typ), elem_size1(v.typ))
 }
 
 pub fn MatView.is_submatrix(v: MatView) -> bool { v.sub }
@@ -443,10 +474,10 @@ pub fn MatMut.elem_size(v: MatMut) -> u64 { elem_size(v.typ) }
 pub fn MatMut.elem_size1(v: MatMut) -> u64 { elem_size1(v.typ) }
 pub fn MatMut.step(v: MatMut) -> u64 { v.row_step }
 pub fn MatMut.size(v: MatMut) -> Size { Size { width: v.cols, height: v.rows } }
-pub fn MatMut.dims(v: MatMut) -> i32 { v.dims_ }
-pub fn MatMut.is_empty(v: MatMut) -> bool { v.rows <= 0 || v.cols <= 0 || v.bytes.is_empty() }
+pub fn MatMut.dims(v: MatMut) -> i32 { v.dims_.to_i32() }
+pub fn MatMut.is_empty(v: MatMut) -> bool { v.bytes.is_empty() || v.rows == 0 || v.cols == 0 }
 pub fn MatMut.is_continuous(v: MatMut) -> bool {
-    is_cont_2d(v.rows, v.cols, v.row_step, type_channels(v.typ), elem_size1(v.typ))
+    v.dims_ > 2 || is_cont_2d(v.rows, v.cols, v.row_step, type_channels(v.typ), elem_size1(v.typ))
 }
 pub fn MatMut.is_submatrix(v: MatMut) -> bool { v.sub }
 
@@ -457,8 +488,9 @@ pub fn MatMut.is_submatrix(v: MatMut) -> bool { v.sub }
 /// Whole-matrix read-only view (`m` itself, `noArray()` handled by `MatView.empty()`).
 pub fn Mat.view_of(m: Mat) -> MatView from { m } {
     MatView {
-        bytes: m.buf.view_of(), rows: m.rows, cols: m.cols, row_step: m.row_step,
-        typ: m.typ, dims_: m.dims_, sub: m.sub,
+        bytes: m.buf.view_of(), extent: if m.dims_ > 2 { .Shape(m.nd_sizes.view_of()) } else { .Region(0, m.buf.len()) },
+        rows: m.rows, cols: m.cols, row_step: m.row_step,
+        typ: m.typ, dims_: m.dims_.to_u8(), sub: m.sub,
     }
 }
 
@@ -467,14 +499,15 @@ pub fn Mat.mut_view(mut m: Mat) -> MatMut from { m } {
     let n = m.buf.len()
     let s = m.buf.slice_mut(0u64, n)
     MatMut {
-        bytes: s, rows: m.rows, cols: m.cols, row_step: m.row_step,
-        typ: m.typ, dims_: m.dims_, sub: m.sub,
+        bytes: s, extent: if m.dims_ > 2 { .Shape(m.nd_sizes.view_of()) } else { .Region(0, n) },
+        rows: m.rows, cols: m.cols, row_step: m.row_step,
+        typ: m.typ, dims_: m.dims_.to_u8(), sub: m.sub,
     }
 }
 
 /// `noArray()` / empty `Mat` view (acts as absent optional input/mask in `InputArray` APIs).
 pub fn MatView.empty() -> MatView {
-    MatView { bytes: [], rows: 0, cols: 0, row_step: 0u64, typ: 0, dims_: 0, sub: false }
+    MatView { bytes: [], extent: .Region(0, 0), rows: 0, cols: 0, row_step: 0u64, typ: 0, dims_: 0, sub: false }
 }
 
 /// Zero-copy `MatView` over an external borrowed byte slice with explicit geometry and byte stride.
@@ -485,7 +518,7 @@ pub fn MatView.from_slice(bytes: [u8], rows: i32, cols: i32, typ: i32, step_byte
     let need = span_bytes_2d(rows, step_bytes, rb)
     cv_assert(bytes.len() >= need, "view slice smaller than extent")?
     MatView {
-        bytes: bytes[0u64..need], rows: rows, cols: cols, row_step: step_bytes,
+        bytes: bytes[0u64..need], extent: .Region(0, need), rows: rows, cols: cols, row_step: step_bytes,
         typ: typ & CV_MAT_TYPE_MASK, dims_: 2,
         sub: false,
     }
@@ -495,43 +528,40 @@ pub fn MatView.from_slice(bytes: [u8], rows: i32, cols: i32, typ: i32, step_byte
 /// (`-215` on out-of-range rect) and `SUBMATRIX_FLAG` (set iff sub-rect of full `m`); zero-sized ROI
 /// releases to an empty view just like OpenCV `Mat(Rect)`.
 pub fn Mat.roi(m: Mat, r: Rect) -> MatView from { m } fails { Error } {
-    cv_assert(m.dims_ <= 2, "2D ROI on n-D matrix")?
-    cv_assert(r.x >= 0 && r.width >= 0 && r.y >= 0 && r.height >= 0 && r.x + r.width <= m.cols && r.y + r.height <= m.rows, "ROI rect out of bounds")?
-    if r.width <= 0 || r.height <= 0 {
-        return MatView {
-            bytes: m.buf.view_of()[0u64..0u64], rows: 0, cols: 0, row_step: m.row_step,
-            typ: m.typ, dims_: m.dims_, sub: false,
-        }
-    }
-    let rb = r.width.to_u64() * elem_size(m.typ)
-    let start = r.y.to_u64() * m.row_step + r.x.to_u64() * elem_size(m.typ)
-    let span = span_bytes_2d(r.height, m.row_step, rb)
+    validate_roi(m.rows, m.cols, m.dims(), r)?
+    let empty = r.width == 0 || r.height == 0
+    let esz = elem_size(m.typ)
+    let start = if empty { 0u64 } else { r.y.to_u64() * m.row_step + r.x.to_u64() * esz }
+    let end = start + span_bytes_2d(r.height, m.row_step, r.width.to_u64() * esz)
+    let n = if empty { 0u64 } else { m.buf.len() }
     MatView {
-        bytes: m.buf.view_of()[start..start + span], rows: r.height, cols: r.width,
-        row_step: m.row_step, typ: m.typ, dims_: 2,
-        sub: r.width < m.cols || r.height < m.rows,
+        bytes: m.buf.view_of()[0u64..n], extent: .Region(start, end),
+        rows: if empty { 0 } else { r.height }, cols: if empty { 0 } else { r.width },
+        row_step: m.row_step, typ: m.typ, dims_: m.dims_.to_u8(),
+        sub: !empty && (r.width < m.cols || r.height < m.rows),
     }
 }
 
-/// Zero-copy writable ROI view sharing the parent's pixel buffer (mutating it mutates `m`).
+priv fn validate_roi(rows: i32, cols: i32, dims: i32, r: Rect) fails { Error } {
+    cv_assert(dims <= 2, "2D ROI on n-D matrix")?
+    cv_assert(r.x >= 0 && r.y >= 0 && r.width >= 0 && r.height >= 0 &&
+        r.x <= cols && r.width <= cols - r.x && r.y <= rows && r.height <= rows - r.y,
+        "ROI rect out of bounds")?
+}
+
+/// Zero-copy writable ROI. Keep the parent borrow for read-only views of this ROI.
 pub fn Mat.roi_mut(mut m: Mat, r: Rect) -> MatMut from { m } fails { Error } {
-    cv_assert(m.dims_ <= 2, "2D ROI on n-D matrix")?
-    cv_assert(r.x >= 0 && r.width >= 0 && r.y >= 0 && r.height >= 0 && r.x + r.width <= m.cols && r.y + r.height <= m.rows, "ROI rect out of bounds")?
-    if r.width <= 0 || r.height <= 0 {
-        let s = m.buf.slice_mut(0u64, 0u64)
-        return MatMut {
-            bytes: s, rows: 0, cols: 0, row_step: m.row_step,
-            typ: m.typ, dims_: m.dims_, sub: false,
-        }
-    }
-    let rb = r.width.to_u64() * elem_size(m.typ)
-    let start = r.y.to_u64() * m.row_step + r.x.to_u64() * elem_size(m.typ)
-    let span = span_bytes_2d(r.height, m.row_step, rb)
-    let s = m.buf.slice_mut(start, start + span)
+    validate_roi(m.rows, m.cols, m.dims(), r)?
+    let empty = r.width == 0 || r.height == 0
+    let esz = elem_size(m.typ)
+    let start = if empty { 0u64 } else { r.y.to_u64() * m.row_step + r.x.to_u64() * esz }
+    let end = start + span_bytes_2d(r.height, m.row_step, r.width.to_u64() * esz)
+    let n = if empty { 0u64 } else { m.buf.len() }
     MatMut {
-        bytes: s, rows: r.height, cols: r.width, row_step: m.row_step,
-        typ: m.typ, dims_: m.dims_,
-        sub: r.width < m.cols || r.height < m.rows,
+        bytes: m.buf.slice_mut(0u64, n), extent: .Region(start, end),
+        rows: if empty { 0 } else { r.height }, cols: if empty { 0 } else { r.width },
+        row_step: m.row_step, typ: m.typ, dims_: m.dims_.to_u8(),
+        sub: !empty && (r.width < m.cols || r.height < m.rows),
     }
 }
 
@@ -566,89 +596,140 @@ pub fn Mat.ranges(m: Mat, rr: Range, cr: Range) -> MatView from { m } fails { Er
 
 /// Sub-view of an existing `MatView` (`v(roirec)`).
 pub fn MatView.roi(v: MatView, r: Rect) -> MatView from { v } fails { Error } {
-    cv_assert(r.x >= 0 && r.width >= 0 && r.y >= 0 && r.height >= 0 && r.x + r.width <= v.cols && r.y + r.height <= v.rows, "ROI rect out of bounds")?
-    if r.width <= 0 || r.height <= 0 {
+    validate_roi(v.rows, v.cols, v.dims(), r)?
+    if r.width == 0 || r.height == 0 {
         return MatView {
-            bytes: v.bytes[0u64..0u64], rows: 0, cols: 0, row_step: v.row_step,
+            bytes: v.bytes[0u64..0u64], extent: .Region(0, 0), rows: 0, cols: 0, row_step: v.row_step,
             typ: v.typ, dims_: v.dims_, sub: false,
         }
     }
-    let rb = r.width.to_u64() * elem_size(v.typ)
-    let start = r.y.to_u64() * v.row_step + r.x.to_u64() * elem_size(v.typ)
-    let span = span_bytes_2d(r.height, v.row_step, rb)
+    let start = v.extent.bounds(v.bytes.len()).0 + r.y.to_u64() * v.row_step + r.x.to_u64() * v.elem_size()
+    let span = span_bytes_2d(r.height, v.row_step, r.width.to_u64() * v.elem_size())
     MatView {
-        bytes: v.bytes[start..start + span], rows: r.height, cols: r.width,
+        bytes: v.bytes, extent: .Region(start, start + span), rows: r.height, cols: r.width,
         row_step: v.row_step, typ: v.typ, dims_: 2,
         sub: v.sub || r.width < v.cols || r.height < v.rows,
     }
 }
 
+/// OpenCV Mat::locateROI. The parent span ends at the last logical pixel, excluding row padding.
+pub fn MatView.locate_roi(v: MatView) -> (Size, Point) fails { Error } {
+    cv_assert(v.dims_ <= 2 && v.row_step > 0u64, "locateROI requires a positive 2D row stride")?
+    let step = v.row_step
+    let esz = v.elem_size()
+    let start = v.extent.bounds(v.bytes.len()).0
+    let x = ((start % step) / esz).to_i32()
+    let y = (start / step).to_i32()
+    if v.bytes.is_empty() {
+        return (size_(v.cols, v.rows), point(x, y))
+    }
+    let rows = (v.bytes.len() - 1u64) / step + 1u64
+    let cols = (v.bytes.len() - (rows - 1u64) * step) / esz
+    (size_(cols.to_i32(), rows.to_i32()), point(x, y))
+}
+
+priv fn roi_bound(val: i64, limit: i32) -> i32 {
+    if val < 0 { 0 } else if val > limit.to_i64() { limit } else { val.to_i32() }
+}
+
+/// Return a new header, keeping the original view valid. Like adjustROI, clip to the
+/// parent and swap crossed edges. Use widened sums before clipping extreme deltas.
+pub fn MatView.adjust_roi(v: MatView, top: i32, bottom: i32, left: i32, right: i32) -> MatView from { v } fails { Error } {
+    let (whole, ofs) = v.locate_roi()?
+    let y1 = roi_bound(ofs.y.to_i64() - top.to_i64(), whole.height)
+    let y2 = roi_bound(ofs.y.to_i64() + v.rows.to_i64() + bottom.to_i64(), whole.height)
+    let x1 = roi_bound(ofs.x.to_i64() - left.to_i64(), whole.width)
+    let x2 = roi_bound(ofs.x.to_i64() + v.cols.to_i64() + right.to_i64(), whole.width)
+    let y = if y1 < y2 { y1 } else { y2 }
+    let x = if x1 < x2 { x1 } else { x2 }
+    let rows = if y1 < y2 { y2 - y1 } else { y1 - y2 }
+    let cols = if x1 < x2 { x2 - x1 } else { x1 - x2 }
+    let start = y.to_u64() * v.row_step + x.to_u64() * v.elem_size()
+    let span = span_bytes_2d(rows, v.row_step, cols.to_u64() * v.elem_size())
+    MatView {
+        bytes: v.bytes, extent: .Region(start, start + span), rows: rows, cols: cols,
+        row_step: v.row_step, typ: v.typ, dims_: v.dims_, sub: v.sub,
+    }
+}
+
+/// Consume available parent pixels first, leaving the remaining border for extrapolation.
+pub fn MatView.expand_roi(v: MatView, top: i32, bottom: i32, left: i32, right: i32) -> (MatView, i32, i32, i32, i32) from { v } fails { Error } {
+    cv_assert(top >= 0 && bottom >= 0 && left >= 0 && right >= 0, "negative ROI expansion")?
+    let wider = v.adjust_roi(top, bottom, left, right)?
+    let delta = v.extent.bounds(v.bytes.len()).0 - wider.extent.bounds(wider.bytes.len()).0
+    let dt = (delta / v.row_step).to_i32()
+    let dl = ((delta % v.row_step) / v.elem_size()).to_i32()
+    (wider, top - dt, bottom - (wider.rows - v.rows - dt), left - dl, right - (wider.cols - v.cols - dl))
+}
+
 /// Row `r` logical pixel bytes (`cols * elem_size` bytes, excludes stride padding).
 pub fn MatView.row(v: MatView, r: u64) -> [u8] from { v } {
     let start = r * v.row_step
-    v.bytes[start .. start + v.cols.to_u64() * elem_size(v.typ)]
+    v.bytes_view()[start .. start + v.cols.to_u64() * elem_size(v.typ)]
 }
 
 /// Row `r` slice up to stride bound (`min(row_step, remaining_span)`): safe for SIMD loads that may
 /// read into row padding on non-last rows while never exceeding the allocation on the last row.
 pub fn MatView.row_span(v: MatView, r: u64) -> [u8] from { v } {
     let start = r * v.row_step
-    let avail = v.bytes.len() - start
+    let avail = v.bytes_view().len() - start
     let n = if avail < v.row_step { avail } else { v.row_step }
-    v.bytes[start .. start + n]
+    v.bytes_view()[start .. start + n]
 }
 
 /// Sub-slice of row `r` starting at column `col` in pixels, `len` pixels.
 pub fn MatView.cols_slice(v: MatView, r: u64, col: u64, len_px: u64) -> [u8] from { v } {
     let esz = elem_size(v.typ)
     let start = r * v.row_step + col * esz
-    v.bytes[start .. start + len_px * esz]
+    v.bytes_view()[start .. start + len_px * esz]
 }
 
 /// `MatMut.row_mut(r)`: mutable logical row bytes (`cols * elem_size` bytes).
 pub fn MatMut.row_mut(mut m: MatMut, r: u64) -> [u8] from { m } {
     let start = r * m.row_step
     let w = m.cols.to_u64() * elem_size(m.typ)
-    m.bytes[start .. start + w]
+    let (lo, hi) = m.extent.bounds(m.bytes.len())
+    m.bytes[lo..hi][start .. start + w]
 }
 
 /// `MatMut.span_mut(r)`: mutable slice up to stride bound (`min(row_step, remaining_span)`).
 pub fn MatMut.span_mut(mut m: MatMut, r: u64) -> [u8] from { m } {
     let start = r * m.row_step
-    let avail = m.bytes.len() - start
+    let (lo, hi) = m.extent.bounds(m.bytes.len())
+    let avail = hi - lo - start
     let n = if avail < m.row_step { avail } else { m.row_step }
-    m.bytes[start .. start + n]
+    m.bytes[lo..hi][start .. start + n]
 }
 
 /// Sub-slice of writable row `r` starting at pixel `col` for `len_px` pixels.
 pub fn MatMut.cols_slice_mut(mut m: MatMut, r: u64, col: u64, len_px: u64) -> [u8] from { m } {
     let esz = elem_size(m.typ)
     let start = r * m.row_step + col * esz
-    m.bytes[start .. start + len_px * esz]
+    let (lo, hi) = m.extent.bounds(m.bytes.len())
+    m.bytes[lo..hi][start .. start + len_px * esz]
 }
 
 /// Read-only `MatView` of a `MatMut` span.
 pub fn MatMut.as_view(v: MatMut) -> MatView from { v } {
     MatView {
-        bytes: v.bytes, rows: v.rows, cols: v.cols, row_step: v.row_step,
+        bytes: v.bytes, extent: v.extent, rows: v.rows, cols: v.cols, row_step: v.row_step,
         typ: v.typ, dims_: v.dims_, sub: v.sub,
     }
 }
 
 /// Sub-ROI of `MatMut` preserving writability (`mut m: MatMut`).
 pub fn MatMut.roi_mut(mut m: MatMut, r: Rect) -> MatMut from { m } fails { Error } {
-    cv_assert(r.x >= 0 && r.width >= 0 && r.y >= 0 && r.height >= 0 && r.x + r.width <= m.cols && r.y + r.height <= m.rows, "ROI rect out of bounds")?
-    if r.width <= 0 || r.height <= 0 {
-        let s = m.bytes[0u64..0u64]
-        return MatMut { bytes: s, rows: 0, cols: 0, row_step: m.row_step, typ: m.typ, dims_: m.dims_, sub: false }
-    }
-    let rb = r.width.to_u64() * elem_size(m.typ)
-    let start = r.y.to_u64() * m.row_step + r.x.to_u64() * elem_size(m.typ)
-    let span = span_bytes_2d(r.height, m.row_step, rb)
+    validate_roi(m.rows, m.cols, m.dims(), r)?
+    let empty = r.width == 0 || r.height == 0
+    let esz = elem_size(m.typ)
+    let start = if empty { 0u64 } else { m.extent.bounds(m.bytes.len()).0 + r.y.to_u64() * m.row_step + r.x.to_u64() * esz }
+    let end = start + span_bytes_2d(r.height, m.row_step, r.width.to_u64() * esz)
+    let n = if empty { 0u64 } else { m.bytes.len() }
     MatMut {
-        bytes: m.bytes[start..start + span], rows: r.height, cols: r.width,
+        bytes: m.bytes[0u64..n], extent: .Region(start, end),
+        rows: if empty { 0 } else { r.height }, cols: if empty { 0 } else { r.width },
         row_step: m.row_step, typ: m.typ, dims_: m.dims_,
-        sub: m.sub || r.width < m.cols || r.height < m.rows,
+        sub: !empty && (m.sub || r.width < m.cols || r.height < m.rows),
     }
 }
 
@@ -658,7 +739,7 @@ pub fn MatView.at(v: MatView, r: u64, c: u64, ch: u64) -> f64 {
     let esz1 = elem_size1(v.typ)
     let cn = type_channels(v.typ).to_u64()
     let off = r * v.row_step + (c * cn + ch) * esz1
-    load_num_at(v.bytes, off, d)
+    load_num_at(v.bytes_view(), off, d)
 }
 
 /// Generic single-channel saturating write.
@@ -666,13 +747,15 @@ pub fn MatMut.set(mut m: MatMut, r: u64, c: u64, ch: u64, val: f64) {
     let d = type_depth(m.typ)
     let esz1 = elem_size1(m.typ)
     let cn = type_channels(m.typ).to_u64()
-    let off = r * m.row_step + (c * cn + ch) * esz1
-    store_num_at(mut m.bytes, off, d, val)
+    let off = (c * cn + ch) * esz1
+    let buf = m.row_mut(r)
+    store_num_at(mut buf, off, d, val)
 }
 
-/// Contiguous logical byte view for continuous matrices (or row-major flattened copy into `out`).
+/// Borrow only the logical span of the view. An empty adjusted ROI can start past the final pixel.
 pub fn MatView.bytes_view(v: MatView) -> [u8] from { v } {
-    v.bytes
+    let (lo, hi) = v.extent.bounds(v.bytes.len())
+    if lo == hi { v.bytes[0u64..0u64] } else { v.bytes[lo..hi] }
 }
 
 /// Direct access to `Mat` owned byte span for low-level kernels in this package (`[u8]` borrow).

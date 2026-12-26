@@ -1,0 +1,52 @@
+namespace cv
+
+test "nested mutable ROI preserves parent pixels and offsets through as_view" {
+    let parent = Mat.from_strided_slice(3, 4, CV_8UC1, 6u64, [1,2,3,4,99,99,5,6,7,8,99,99,9,10,11,12])?
+    {
+        let outer = parent.roi_mut(rect(1, 0, 3, 3))?
+        let inner = outer.roi_mut(rect(1, 1, 1, 1))?
+        inner.set(0, 0, 0, 33.0)
+        let v = inner.as_view()
+        assert v.bytes_view().len() == 1 && v.bytes_view()[0] == 33u8
+        let (whole, ofs) = v.locate_roi()?
+        assert whole == size_(4, 3) && ofs == point(2, 1)
+        let dst = Mat.empty()
+        copy_make_border(v, mut dst, 1, 1, 2, 1, BORDER_CONSTANT, scalar_zero())?
+        assert dst.rows == 3 && dst.cols == 4
+        for i in 0u64..12u64 {
+            let expected = if i == 6 { 33u8 } else { (i + 1u64).to_u8() }
+            assert dst.buf_view()[i] == expected
+        }
+        copy_make_border(v, mut dst, 1, 1, 2, 1, BORDER_CONSTANT | BORDER_ISOLATED, scalar_zero())?
+        assert dst.buf_view()[0] == 0u8 && dst.buf_view()[6] == 33u8
+    }
+    assert parent.view_of().at(1, 2, 0) == 33.0
+}
+
+test "adjustROI clips and swaps crossed edges without changing the input header" {
+    let m = Mat.wrap_strided(4, 8, CV_16UC2, 48)?
+    let v = m.roi(rect(2, 1, 3, 2))?
+    let a = v.adjust_roi(100, 100, -5, -4)?
+    let (whole, pos) = a.locate_roi()?
+    assert pos == point(1, 0) && whole == size_(8, 4)
+    assert a.rows == 4 && a.cols == 6 && !a.is_continuous()
+    assert v.rows == 2 && v.cols == 3 && v.bytes_view().len() == 60
+    let b = v.adjust_roi(-20, 20, 1, 1)?
+    assert b.rows == 0 && b.cols == 5 && b.bytes_view().is_empty()
+}
+
+test "create_nd with two axes has normal 2D rows and columns" {
+    let m = Mat.empty()
+    m.create_nd([3, 4], CV_32FC2)?
+    assert m.rows == 3 && m.cols == 4 && m.step() == 32u64
+    assert m.view_of().total() == 12u64
+}
+
+test "3D views borrow shape metadata without flattening the axes" {
+    let m = Mat.empty()
+    m.create_nd([4, 1, 2], CV_32FC1)?
+    let v = m.view_of()
+    assert v.dims() == 3 && v.is_continuous() && !v.is_empty()
+    assert v.nd_size(0)? == 4 && v.nd_size(1)? == 1 && v.nd_size(2)? == 2
+    assert v.total() == 8 && v.bytes_view().len() == 32
+}
