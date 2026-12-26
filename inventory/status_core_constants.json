@@ -989,6 +989,60 @@
     "tolerance_mode": "exact",
     "verified_evidence": "tools/verify_constants.py compiled a static assertion for cv::Error::StsVecLengthErr == -28 against the pinned headers."
   },
+  "core:cv:ALGO_HINT_ACCURATE#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.ALGO_HINT_ACCURATE",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "tools/verify_constants.py compiled a static assertion for cv::ALGO_HINT_ACCURATE == 1 against the pinned headers."
+  },
+  "core:cv:ALGO_HINT_APPROX#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.ALGO_HINT_APPROX",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "tools/verify_constants.py compiled a static assertion for cv::ALGO_HINT_APPROX == 2 against the pinned headers."
+  },
+  "core:cv:ALGO_HINT_DEFAULT#0": {
+    "blood_files": [
+      "src/core/consts.blood"
+    ],
+    "blood_symbol": "cv.ALGO_HINT_DEFAULT",
+    "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/verify_constants.py"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "tools/verify_constants.py compiled a static assertion for cv::ALGO_HINT_DEFAULT == 0 against the pinned headers."
+  },
   "core:cv:AUTO_STEP#0": {
     "blood_files": [
       "src/core/consts.blood"

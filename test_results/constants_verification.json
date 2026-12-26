@@ -1,8 +1,8 @@
 {
   "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
-  "blood_consts_parsed": 475,
-  "verified_in_inventory": 475,
-  "compiled_static_assertions": 475,
+  "blood_consts_parsed": 478,
+  "verified_in_inventory": 478,
+  "compiled_static_assertions": 478,
   "mismatches": [],
   "not_in_features_inventory_count": 0,
   "not_in_features_inventory": []

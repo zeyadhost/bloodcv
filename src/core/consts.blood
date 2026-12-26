@@ -115,6 +115,11 @@ pub const ERR_OPENCL_DOUBLE_NOT_SUPPORTED: i32 = -221
 pub const ERR_OPENCL_INIT_ERROR: i32 = -222
 pub const ERR_OPENCL_NO_AMD_BLAS_FFT: i32 = -223
 
+// AlgorithmHint (modules/core/include/opencv2/core/utility.hpp).
+pub const ALGO_HINT_DEFAULT: i32 = 0
+pub const ALGO_HINT_ACCURATE: i32 = 1
+pub const ALGO_HINT_APPROX: i32 = 2
+
 // NormTypes (`modules/core/include/opencv2/core/base.hpp`).
 pub const NORM_INF: i32 = 1
 pub const NORM_L1: i32 = 2

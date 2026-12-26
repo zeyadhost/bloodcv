@@ -1,0 +1,53 @@
+namespace cv.imgproc
+
+test "NV12 and NV21 honor separate steps and preserve RGBA order" {
+    let y = cv.Mat.from_strided_slice(2, 2, cv.CV_8UC1, 4, [16u8, 235, 111, 111, 82, 82])?
+    let uv = cv.Mat.from_slice(1, 1, cv.CV_8UC2, [128u8, 128])?
+    let dst = cv.Mat.empty()
+    cvt_color_two_plane(y.view_of(), uv.view_of(), mut dst, cv.COLOR_YUV2RGBA_NV12)?
+    assert dst.type() == cv.CV_8UC4
+    for k in 0u64..3u64 {
+        assert dst.buf_view()[k] == 0 && dst.buf_view()[4 + k] == 255
+    }
+    assert dst.buf_view()[3] == 255 && dst.buf_view()[7] == 255
+    let vu = cv.Mat.from_slice(1, 1, cv.CV_8UC2, [240u8, 90])?
+    cvt_color_two_plane_with(y.view_of(), vu.view_of(), mut dst, cv.COLOR_YUV2RGB_NV21, cv.ALGO_HINT_APPROX)?
+    assert dst.type() == cv.CV_8UC3
+    assert dst.buf_view()[6] == 255 && dst.buf_view()[7] == 1 && dst.buf_view()[8] == 0
+    let bad = cv.Mat.zeros(1, 1, cv.CV_8UC1)?
+    let result = try cvt_color_two_plane(y.view_of(), bad.view_of(), mut dst, cv.COLOR_YUV2RGB_NV12)
+    assert code_of_u(result) == -215
+}
+
+test "I420 stores chroma half rows across a padded plane boundary" {
+    let rgb = cv.Mat.zeros(6, 2, cv.CV_8UC3)?
+    for r in 0u64..6u64 {
+        rgb.set_val(r, 0, 0, 255.0)
+        rgb.set_val(r, 1, 2, 255.0)
+    }
+    let dst = cv.Mat.wrap_strided(9, 2, cv.CV_8UC1, 5)?
+    cvt_color(rgb.view_of(), mut dst, cv.COLOR_RGB2YUV_I420)?
+    let bytes = dst.buf_view()
+    assert dst.step() == 5 && bytes[0] == 82 && bytes[1] == 41
+    assert bytes[30] == 90 && bytes[31] == 90 && bytes[35] == 90
+    assert bytes[36] == 240 && bytes[40] == 240 && bytes[41] == 240
+    let decoded = cv.Mat.empty()
+    cvt_color(dst.view_of(), mut decoded, cv.COLOR_YUV2RGB_I420)?
+    assert decoded.rows == 6 && decoded.cols == 2 && decoded.type() == cv.CV_8UC3
+    assert decoded.buf_view()[0] == 255 && decoded.buf_view()[1] == 1 && decoded.buf_view()[2] == 0
+    cvt_color(dst.view_of(), mut decoded, cv.COLOR_YUV2GRAY_420)?
+    assert decoded.rows == 6 && decoded.buf_view()[10] == 82 && decoded.buf_view()[11] == 41
+}
+
+test "packed 422 averages horizontal pairs and extracts odd width luma" {
+    let rgb = cv.Mat.from_slice(1, 2, cv.CV_8UC3, [255u8, 0, 0, 0, 0, 255])?
+    let dst = cv.Mat.empty()
+    cvt_color(rgb.view_of(), mut dst, cv.COLOR_RGB2YUV_UYVY)?
+    let expected = [165u8, 82, 175, 41]
+    for i in 0u64..4u64 { assert dst.buf_view()[i] == expected[i] }
+    let packed = cv.Mat.from_slice(1, 3, cv.CV_8UC2, [12u8, 1, 34, 2, 56, 3])?
+    cvt_color(packed.view_of(), mut dst, cv.COLOR_YUV2GRAY_YUY2)?
+    assert dst.buf_view()[0] == 12 && dst.buf_view()[1] == 34 && dst.buf_view()[2] == 56
+    let err = try cvt_color(packed.view_of(), mut dst, cv.COLOR_YUV2BGR_YUY2)
+    assert code_of_u(err) == -215
+}

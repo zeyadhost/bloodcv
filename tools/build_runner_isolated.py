@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 IMGPROC_FILES = [
     "color_consts.blood",
     "color.blood",
+    "color_yuv.blood",
     "threshold.blood",
     "histograms.blood",
     "transforms.blood",

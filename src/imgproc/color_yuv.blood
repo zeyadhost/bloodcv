@@ -1,0 +1,194 @@
+namespace cv.imgproc
+
+// Limited-range ITU-R BT.601, color_yuv.simd.hpp:1072-1151. Both 4:2:0
+// and 4:2:2 use the same 20-bit decoder. A horizontal pair shares chroma.
+@inline
+priv fn yuv_pair(mut row: [u8], x: u64, cn: u64, blue: u64, y0: u8, y1: u8, u: u8, v: u8) {
+    let du = u.to_i32() - 128
+    let dv = v.to_i32() - 128
+    let red = 524288 + 1673527 * dv
+    let green = 524288 - 852492 * dv - 409993 * du
+    let blue_term = 524288 + 2116026 * du
+    for i in 0u64..2u64 {
+        let yy = (if i == 0 { y0 } else { y1 }).to_i32()
+        let luma = if yy > 16 { (yy - 16) * 1220542 } else { 0i32 }
+        let off = (x + i) * cn
+        row[off + blue] = cv.sat_u8_i32((luma + blue_term) >> 20)
+        row[off + 1] = cv.sat_u8_i32((luma + green) >> 20)
+        row[off + (2 - blue)] = cv.sat_u8_i32((luma + red) >> 20)
+        if cn == 4 { row[off + 3] = 255 }
+    }
+}
+
+// In I420/YV12 two half-width chroma rows share one physical row.
+// For heights congruent to 2 mod 4 the second plane starts mid-row.
+@inline
+priv fn chroma_row(row: u64, width: u64, height: u64, step: u64) -> u64 {
+    (height + row / 2) * step + (row % 2) * (width / 2)
+}
+
+priv fn decode_nv(y: cv.MatView, uv: cv.MatView, mut dst: cv.Mat, code: i32, dcn: i32) fails { cv.Error } {
+    let blue = if code % 2 == 0 { 2u64 } else { 0u64 }
+    let ui = if code == 92 || code == 93 || code == 96 || code == 97 { 1u64 } else { 0u64 }
+    dst.create(y.rows, y.cols, cv.make_type(cv.CV_8U, dcn))?
+    let dm = dst.mut_view()
+    for r in 0u64..y.rows.to_u64() {
+        let luma = y.row(r)
+        let chroma = uv.row(r / 2)
+        let row = dm.row_mut(r)
+        for j in 0u64..y.cols.to_u64() / 2 {
+            let x = 2 * j
+            yuv_pair(mut row, x, dcn.to_u64(), blue, luma[x], luma[x + 1], chroma[x + ui], chroma[x + 1 - ui])
+        }
+    }
+}
+
+/// cv::cvtColorTwoPlane for NV12 and NV21, with the default algorithm hint.
+pub fn cvt_color_two_plane(y: cv.MatView, uv: cv.MatView, mut dst: cv.Mat, code: i32) fails { cv.Error } {
+    cvt_color_two_plane_with(y, uv, mut dst, code, cv.ALGO_HINT_DEFAULT)?
+}
+
+/// The pinned CPU implementation uses the same fixed-point conversion for
+/// all hints when no alternate HAL is installed (color_yuv.dispatch.cpp).
+pub fn cvt_color_two_plane_with(y: cv.MatView, uv: cv.MatView, mut dst: cv.Mat, code: i32, hint: i32) fails { cv.Error } {
+    let _ = hint
+    if code < 90 || code > 97 {
+        cv.fail_code(cv.ERR_STS_BAD_FLAG, "unknown two-plane conversion code")?
+    }
+    cv.cv_assert(y.dims() <= 2 && uv.dims() <= 2 && y.depth() == cv.CV_8U, "invalid luma plane")?
+    cv.cv_assert(y.cols.to_i64() == uv.cols.to_i64() * 2 && y.rows.to_i64() == uv.rows.to_i64() * 2, "chroma must be half the luma width and height")?
+    // The reference kernel reads width bytes per UV row. Reject undersized
+    // rows instead of accessing storage beyond the supplied matrix.
+    cv.cv_assert(y.is_empty() || uv.elem_size() >= 2, "undersized chroma samples")?
+    decode_nv(y, uv, mut dst, code, dst_channels_default(code))?
+}
+
+priv fn decode_420(src: cv.MatView, mut dst: cv.Mat, code: i32, dcn: i32) fails { cv.Error } {
+    if src.channels() != 1 { err_bad_channels()? }
+    if code != 106 { check_dcn_34(dcn)? }
+    if src.depth() != cv.CV_8U { err_bad_depth()? }
+    cv.cv_assert(src.dims() == 2 && src.cols % 2 == 0 && src.rows % 3 == 0, "invalid 4:2:0 shape")?
+    let h = src.rows / 3 * 2
+    let y = src.roi(cv.Rect { x: 0, y: 0, width: src.cols, height: h })?
+    if code == 106 {
+        cv.copy_to(y, mut dst)?
+        return
+    }
+    if code <= 97 {
+        let uv = src.roi(cv.Rect { x: 0, y: h, width: src.cols, height: h / 2 })?
+        decode_nv(y, uv, mut dst, code, dcn)?
+        return
+    }
+    let vu = code == 98 || code == 99 || code == 102 || code == 103
+    let blue = if code % 2 == 0 { 2u64 } else { 0u64 }
+    let width = src.cols.to_u64()
+    let height = h.to_u64()
+    let s = src.bytes_view()
+    dst.create(h, src.cols, cv.make_type(cv.CV_8U, dcn))?
+    let dm = dst.mut_view()
+    for r in 0u64..height {
+        let first = chroma_row(r / 2, width, height, src.step())
+        let second = chroma_row(r / 2 + height / 2, width, height, src.step())
+        let u = if vu { second } else { first }
+        let v = if vu { first } else { second }
+        let luma = y.row(r)
+        let row = dm.row_mut(r)
+        for j in 0u64..width / 2 {
+            yuv_pair(mut row, 2 * j, dcn.to_u64(), blue, luma[2 * j], luma[2 * j + 1], s[u + j], s[v + j])
+        }
+    }
+}
+
+priv fn decode_422(src: cv.MatView, mut dst: cv.Mat, code: i32, dcn: i32) fails { cv.Error } {
+    if code == 123 || code == 124 {
+        cv.cv_assert(src.type() == cv.CV_8UC2, "packed luma requires 8UC2")?
+        cv.extract_channel(src, mut dst, if code == 123 { 1 } else { 0 })?
+        return
+    }
+    if src.channels() != 2 { err_bad_channels()? }
+    check_dcn_34(dcn)?
+    if src.depth() != cv.CV_8U { err_bad_depth()? }
+    cv.cv_assert(src.dims() == 2 && src.cols % 2 == 0, "packed YUV requires even width")?
+    let blue = if code % 2 == 1 { 2u64 } else { 0u64 }
+    let uyvy = code <= 112
+    let yvyu = code == 117 || code == 118 || code == 121 || code == 122
+    let yi = if uyvy { 1u64 } else { 0u64 }
+    let ui = if uyvy { 0u64 } else if yvyu { 3u64 } else { 1u64 }
+    let vi = ui ^ 2u64
+    dst.create(src.rows, src.cols, cv.make_type(cv.CV_8U, dcn))?
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let s = src.row(r)
+        let row = dm.row_mut(r)
+        for j in 0u64..src.cols.to_u64() / 2 {
+            let i = 4 * j
+            yuv_pair(mut row, 2 * j, dcn.to_u64(), blue, s[i + yi], s[i + yi + 2], s[i + ui], s[i + vi])
+        }
+    }
+}
+
+// 4:2:0 takes chroma from the top-left pixel of each 2x2 block.
+// 4:2:2 instead uses a horizontal pair sum and distinct 14-bit coefficients
+// (color_yuv.simd.hpp:1529-1576, 1926-1953).
+priv fn encode_subsampled(src: cv.MatView, mut dst: cv.Mat, code: i32) fails { cv.Error } {
+    check_scn_34(src.channels())?
+    if src.depth() != cv.CV_8U { err_bad_depth()? }
+    let planar = code <= 134
+    cv.cv_assert(src.dims() == 2 && src.cols % 2 == 0 && (!planar || src.rows % 2 == 0), "invalid subsampling dimensions")?
+    let width = src.cols.to_u64()
+    let height = src.rows.to_u64()
+    let cn = src.channels().to_u64()
+    let blue = if code % 2 == 1 { 2u64 } else { 0u64 }
+    let red = 2u64 - blue
+    if planar {
+        cv.cv_assert(height / 2 * 3 <= 2147483647, "4:2:0 image too tall")?
+        dst.create(src.rows / 2 * 3, src.cols, cv.CV_8UC1)?
+    } else {
+        dst.create(src.rows, src.cols, cv.CV_8UC2)?
+    }
+    let step = dst.step()
+    let out = dst.buf_mut()
+    let uyvy = code >= 143 && code <= 146
+    let yvyu = code == 149 || code == 150 || code == 153 || code == 154
+    let yi = if uyvy { 1u64 } else { 0u64 }
+    let ui = if uyvy { 0u64 } else if yvyu { 3u64 } else { 1u64 }
+    for y in 0u64..height {
+        let row = src.row(y)
+        let base = y * step
+        if planar {
+            let first = chroma_row(y / 2, width, height, step)
+            let second = chroma_row(y / 2 + height / 2, width, height, step)
+            let u = if code >= 131 { second } else { first }
+            let v = if code >= 131 { first } else { second }
+            for x in 0u64..width {
+                let i = x * cn
+                let r = row[i + red].to_i32()
+                let g = row[i + 1].to_i32()
+                let b = row[i + blue].to_i32()
+                out[base + x] = (16 + ((269484 * r + 528482 * g + 102760 * b + 524288) >> 20)).to_u8()
+                if y % 2 == 0 && x % 2 == 0 {
+                    out[u + x / 2] = (128 + ((460324 * b - 155188 * r - 305135 * g + 524288) >> 20)).to_u8()
+                    out[v + x / 2] = (128 + ((460324 * r - 385875 * g - 74448 * b + 524288) >> 20)).to_u8()
+                }
+            }
+        } else {
+            for j in 0u64..width / 2 {
+                let i = j * 2 * cn
+                let p = base + 4 * j
+                let r0 = row[i + red].to_i32()
+                let g0 = row[i + 1].to_i32()
+                let b0 = row[i + blue].to_i32()
+                let r1 = row[i + cn + red].to_i32()
+                let g1 = row[i + cn + 1].to_i32()
+                let b1 = row[i + cn + blue].to_i32()
+                out[p + yi] = (16 + ((4211 * r0 + 8258 * g0 + 1606 * b0 + 8192) >> 14)).to_u8()
+                out[p + yi + 2] = (16 + ((4211 * r1 + 8258 * g1 + 1606 * b1 + 8192) >> 14)).to_u8()
+                let r = r0 + r1
+                let g = g0 + g1
+                let b = b0 + b1
+                out[p + ui] = (128 + ((3596 * b - 1212 * r - 2384 * g + 8192) >> 14)).to_u8()
+                out[p + (ui ^ 2u64)] = (128 + ((3596 * r - 3015 * g - 582 * b + 8192) >> 14)).to_u8()
+            }
+        }
+    }
+}
