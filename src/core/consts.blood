@@ -107,8 +107,13 @@ pub const ERR_STS_NOT_IMPLEMENTED: i32 = -213
 pub const ERR_STS_BAD_MEM_BLOCK: i32 = -214
 pub const ERR_STS_ASSERT: i32 = -215
 pub const ERR_GPU_NOT_SUPPORTED: i32 = -216
+pub const ERR_GPU_API_CALL_ERROR: i32 = -217
 pub const ERR_OPENGL_NOT_SUPPORTED: i32 = -218
-pub const ERR_OPENCL_NOT_SUPPORTED: i32 = -220
+pub const ERR_OPENGL_API_CALL_ERROR: i32 = -219
+pub const ERR_OPENCL_API_CALL_ERROR: i32 = -220
+pub const ERR_OPENCL_DOUBLE_NOT_SUPPORTED: i32 = -221
+pub const ERR_OPENCL_INIT_ERROR: i32 = -222
+pub const ERR_OPENCL_NO_AMD_BLAS_FFT: i32 = -223
 
 // NormTypes (`modules/core/include/opencv2/core/base.hpp`).
 pub const NORM_INF: i32 = 1

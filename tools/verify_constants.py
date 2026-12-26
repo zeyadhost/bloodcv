@@ -1,111 +1,127 @@
 #!/usr/bin/env python3
-"""Verify numeric `pub const` values in BloodCV core against pinned OpenCV header constants.
-
-Reads `src/core/consts.blood` and compares against `inventory/features.json` entries whose exact
-`enum_value` was extracted from OpenCV 4.14.0 headers by `tools/gen_inventory.py`. Only constants
-whose C++ integer value matches `enum_value` AND appear unambiguously in `namespace cv` of `features.json`
-are marked `verified` in `inventory/status_core_constants.json`.
-"""
+"""Check exported integer literals against the inventory and compiled OpenCV headers."""
 
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[1]
+SOURCES = (
+    "src/core/consts.blood", "src/core/rng.blood", "src/core/svd.blood",
+    "src/imgproc/color_consts.blood", "src/imgproc/histograms.blood", "src/imgproc/threshold.blood",
+)
+DECL = re.compile(r"^pub const (\w+): (i32|u64|i64|u32) = (.+)$", re.M)
+SCOPES = {
+    "TERM_CRITERIA_": "cv::TermCriteria::",
+    "SVD_": "cv::SVD::",
+    "MAT_": "cv::Mat::",
+    "RNG_": "cv::RNG::",
+}
 
 
-def eval_int_expr(expr: str):
-    s = expr.strip()
-    # Handle simple `0x...`, decimal with underscores (none expected from consts), hex suffix none.
-    try:
-        return int(s, 0)
-    except ValueError:
-        pass
-    try:
-        return eval(s, {"__builtins__": {}}, {})
-    except Exception:
-        return None
+def cpp_name(name, errors):
+    if name.startswith("ERR_"):
+        # OpenCV uses spellings like BadCallBack, BadCOI and OpenCLApiCallError.
+        return errors.get(name[4:].replace("_", ""))
+    if name == "CV_RNG_COEFF_U64":
+        return "CV_RNG_COEFF"
+    for prefix, scope in SCOPES.items():
+        if name.startswith(prefix):
+            return scope + name[len(prefix):]
+    return name if name.startswith("CV_") else "cv::" + name
+
+
+def check_headers(pin, pairs):
+    checkout = Path(pin["checkout"])
+    head = subprocess.check_output(["git", "-C", checkout, "rev-parse", "HEAD"], text=True).strip()
+    if head != pin["commit"]:
+        raise ValueError(f"Expected OpenCV {pin['commit']}, found {head}")
+    source = [
+        "#include <opencv2/core.hpp>",
+        "#include <opencv2/core/types_c.h>",
+        "#include <opencv2/imgproc.hpp>",
+        "#include <opencv2/imgproc/types_c.h>",
+    ]
+    for qualified, value in pairs:
+        source.append(f'static_assert(static_cast<long long>({qualified}) == {value}LL, "{qualified}");')
+    headers = [checkout / "modules" / mod / "include" for mod in ("core", "imgproc")]
+    subprocess.run(
+        ["c++", "-std=c++17", "-fsyntax-only", "-x", "c++", *[f"-I{h}" for h in headers],
+         "-I" + pin["build_dir"], "-"],
+        input="\n".join(source) + "\n", text=True, check=True,
+    )
 
 
 def main():
-    blood_consts = {}
-    const_files = {}
-    for rel in ("src/core/consts.blood", "src/imgproc/color_consts.blood"):
-        fpath = ROOT / rel
-        if not fpath.exists():
-            continue
-        src = fpath.read_text()
-        for m in re.finditer(r"^pub const ([A-Za-z0-9_]+): (i32|u64|i64|u32) = ([^\n]+)$", src, flags=re.M):
-            name, typ, expr = m.groups()
-            val = eval_int_expr(expr)
-            if val is not None:
-                blood_consts[name] = int(val)
-                const_files[name] = rel
-
-    feats = json.loads((ROOT / "inventory/features.json").read_text())["features"]
+    pin = json.loads((ROOT / "upstream.lock.json").read_text())["opencv"]
+    inventory = json.loads((ROOT / "inventory/features.json").read_text())
+    if inventory["opencv_commit"] != pin["commit"]:
+        raise ValueError("Inventory and reference revisions differ")
     by_name = {}
-    for f in feats:
-        if f.get("kind") not in ("constant", "enum"):
+    errors = {}
+    for f in inventory["features"]:
+        if f["kind"] != "constant" or f["module"] not in ("core", "imgproc"):
             continue
-        if f.get("enum_value") is None:
-            continue
-        # C++ `cv::` constants live in namespace `cv` (core). Prefer exact namespace == "cv" match.
-        by_name.setdefault(f["cpp_name"], []).append(f)
+        qualified = f["qualified_name"]
+        by_name.setdefault(qualified, []).append(f)
+        if f["namespace"] == "cv::Error":
+            key = f["cpp_name"].upper()
+            if key in errors:
+                raise ValueError(f"Ambiguous error code {key}")
+            errors[key] = qualified
 
     verified_ids = {}
+    pairs = []
     mismatches = []
-    missing_in_cpp = []
-    ambiguous = 0
-    for name, bval in sorted(blood_consts.items()):
-        candidates = by_name.get(name, [])
-        if not candidates:
-            missing_in_cpp.append(name)
-            continue
-        exact_vals = {c["enum_value"] for c in candidates}
-        if len(exact_vals) != 1:
-            # Multiple overloads/enum entries but check if all numeric values equal bval.
-            if any(c["enum_value"] == bval for c in candidates):
-                chosen = [c for c in candidates if c["enum_value"] == bval]
-            else:
-                mismatches.append((name, bval, sorted(str(v) for v in exact_vals)))
+    missing = []
+    for rel in SOURCES:
+        for name, typ, expr in DECL.findall((ROOT / rel).read_text()):
+            # Accept only the literal forms used in this public constant set.
+            value = int(expr.removesuffix(typ).replace("_", ""), 0)
+            qualified = cpp_name(name, errors)
+            candidates = by_name.get(qualified, [])
+            if not candidates:
+                missing.append(name)
                 continue
-        chosen = [c for c in candidates if c["enum_value"] == bval]
-        if not chosen:
-            mismatches.append((name, bval, [c["enum_value"] for c in candidates]))
-            continue
-        # Prefer namespace == "cv" if present among exact matches; otherwise skip non-cv namespaces
-        # (e.g. cv::gapi internal macro with same name) to avoid cross-module collisions.
-        in_cv = [c for c in chosen if c.get("namespace") in ("cv", "") and c.get("module") in ("core", "imgproc")]
-        if not in_cv:
-            continue
-        for c in in_cv:
+            # Never use the value itself to choose between same-named C++ entries.
+            if len(candidates) != 1:
+                raise ValueError(f"Ambiguous inventory entry for {qualified}")
+            c = candidates[0]
+            if value != c["enum_value"]:
+                mismatches.append((name, value, c["enum_value"]))
+                continue
+            if c["id"] in verified_ids:
+                raise ValueError(f"Duplicate mapping for {qualified}")
+            pairs.append((qualified, value))
             verified_ids[c["id"]] = {
                 "status": "verified",
                 "blood_symbol": f"cv.{name}",
-                "blood_files": [const_files[name]],
+                "blood_files": [rel],
                 "tolerance_mode": "exact",
                 "tests": {"blood": [], "differential": ["tools/verify_constants.py"], "upstream": []},
-                "verified_evidence": f"Exact value {bval} equals pinned OpenCV 4.14.0 constant ({c['signature']}) verified by tools/verify_constants.py",
+                "verified_evidence": f"tools/verify_constants.py compiled a static assertion for {qualified} == {value} against the pinned headers.",
                 "notes": "Exact constant value verified against pinned OpenCV 4.14.0 header.",
                 "notes_mode": "append",
             }
-
+    if not pairs or mismatches or missing:
+        sys.exit(f"Constant check failed. Missing {missing}, mismatches {mismatches}, resolved {len(pairs)}")
+    check_headers(pin, pairs)
     out = ROOT / "inventory" / "status_core_constants.json"
     out.write_text(json.dumps(verified_ids, indent=2, sort_keys=True) + "\n")
     summary = {
-        "blood_consts_parsed": len(blood_consts),
+        "opencv_commit": pin["commit"],
+        "blood_consts_parsed": len(pairs),
         "verified_in_inventory": len(verified_ids),
+        "compiled_static_assertions": len(pairs),
         "mismatches": mismatches,
-        "not_in_features_inventory_count": len(missing_in_cpp),
-        "not_in_features_inventory": missing_in_cpp,
+        "not_in_features_inventory_count": len(missing),
+        "not_in_features_inventory": missing,
     }
     (ROOT / "test_results").mkdir(exist_ok=True)
     (ROOT / "test_results" / "constants_verification.json").write_text(json.dumps(summary, indent=2) + "\n")
-    print(json.dumps({k: v for k, v in summary.items() if k != "not_in_features_inventory"}, indent=2))
-    if mismatches:
-        sys.exit(1)
+    print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":
