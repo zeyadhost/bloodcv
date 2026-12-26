@@ -15,8 +15,8 @@ STATUS_LABELS = [
     "Pending", "In progress", "Impl. unverified", "Verified", "Blocked", "Not applicable",
 ]
 BANNER = (
-    "**Full 1:1 parity has NOT been achieved. Only entries with status 'verified' have passing "
-    "differential and/or ported-upstream test evidence recorded.**"
+    "**The port is incomplete. Verified overloads have differential or ported upstream test "
+    "evidence for the scope described in each row. Verified constants match the pinned headers.**"
 )
 
 KIND_GROUPS = [
@@ -93,8 +93,8 @@ def build_markdown():
     w("|---|---|")
     w("| `pending` | Not implemented in BloodCV yet; no implementation claimed. |")
     w("| `in_progress` | Implementation is actively being written and is not complete. |")
-    w("| `implemented_unverified` | Code is written in BloodCV, but differential or ported-upstream test evidence against the pinned C++ OpenCV oracle is not yet recorded. |")
-    w("| `verified` | Proven against the pinned OpenCV 4.14.0 oracle (byte-identical for exact ops, documented tolerances for float ops) and/or ported upstream tests, with test evidence listed. |")
+    w("| `implemented_unverified` | Code exists, but the documented evidence covers only part of the overload or is still missing. |")
+    w("| `verified` | Checked within the documented scope against the OpenCV 4.14.0 oracle, upstream tests or header constants. |")
     w("| `blocked` | Blocked by a documented compiler or environment limitation (exact diagnostic / upstream Blood blocker recorded in `notes` / `PORTING.md` notes). |")
     w("| `not_applicable` | Intentionally non-portable or non-C++-library item (e.g. `ts` test framework, language bindings, umbrella module, or language-specific C++ construct with an explicit justification in `notes`). |")
     w("")
@@ -131,7 +131,7 @@ def build_markdown():
     w("")
     w("Counts of feature entries by status per module. Non-C++-library modules (`world`, `java`, `js`, `objc`, `python`) have no entries in `features.json` (they are umbrella/binding modules, `not_applicable` at the module level); `ts` entries are listed with status `not_applicable`.")
     w("")
-    header = ["Module", "Class"] + STATUS_LABELS + ["Total features", "Upstream tests", "Ported/verified upstream tests", "Upstream perf"]
+    header = ["Module", "Class"] + STATUS_LABELS + ["Total features", "Upstream tests", "Upstream tests with evidence (including partial)", "Upstream perf"]
     w("| " + " | ".join(header) + " |")
     w("|" + "---|" * len(header))
     rows_for_sum = []
@@ -161,7 +161,7 @@ def build_markdown():
     w("| OpenCV C++ concept | BloodCV representation / mapping | Parity notes |")
     w("|---|---|---|")
     compat_rows = [
-        ("`cv::Mat` ownership & shallow copy (`Mat` copy shares refcounted `UMatData`)", "Blood `cv.Mat` owns `buf: Vec<u8>` with `row_step` (`step`); `cv.MatView` / `cv.MatMut` are borrowed zero-copy views with compile-time lifetimes; `.clone()` makes a deep copy", "Implicit C++ shallow `Mat` copy is not implicit in Blood value semantics: use `.clone()` for an independent deep copy, or explicit `shallow()` / borrowing views (`m.view_of()`, `m.roi(rect)`, `MatMut`) for shared storage with statically checked lifetimes."),
+        ("`cv::Mat` ownership & shallow copy (`Mat` copy shares refcounted `UMatData`)", "Blood `cv.Mat` owns `buf: Vec<u8>` with `row_step` (`step`); `cv.MatView` / `cv.MatMut` are borrowed zero-copy views with compile-time lifetimes; `.deep_clone()` makes a deep copy", "Implicit C++ shallow `Mat` copy is not implicit in Blood value semantics: use `.deep_clone()` for an independent deep copy, or borrowing views (`m.view_of()`, `m.roi(rect)`, `MatMut`) for shared storage with statically checked lifetimes."),
         ("`cv::InputArray`", "`cv.MatView` (`m.view_of()`, `m.roi(rect)`, `m.row_view(r)`)", "Zero-copy read-only borrowed view; slice kernels over `(bytes: [u8], step: u64, ...)` are shared between `Mat` and `MatView`."),
         ("`cv::OutputArray`", "`mut dst: cv.Mat` with `dst.create(rows, cols, typ)`", "`create` reuses the buffer iff `dims <= 2 && rows == old_rows && cols == old_cols && typ == old_typ && !is_empty` (matching C++ `Mat::create`), otherwise reallocates with tight `step`."),
         ("`noArray()` optional mask / `InputArray` empty", "Empty `cv.MatView` where `mask.is_empty()` is true", "Checked explicitly by functions instead of a nullable C++ `InputArray` proxy."),
@@ -170,7 +170,7 @@ def build_markdown():
         ("C++ exceptions `cv::Exception` / `CV_Error` (`cv::Error::Code` integer codes)", "`fails { cv.Error }` error union return; callers use `foo()?` or `try { ... } catch { cv.Error { code, msg } => ... }`", "Error codes preserve exact `cv::Error::Code` integer values; no C++ exceptions or `setjmp` cross-calling."),
         ("C++ class templates (`Mat_<T>`, `Point_<T>`, `Rect_<T>`, `Vec<T, N>`, `Scalar_<T>`)", "Concrete non-generic structs (`Point`, `Point2f`, `Point3d`, `Rect`, `Rect2f`, `Vec3b`, `Vec3f`, `Mat` with runtime `typ()`, or dedicated concrete structs)", "Blood port instantiates concrete element-type layouts explicitly rather than reproducing C++ header-only templates; template class declarations (`Point_` etc.) are listed in the tables with their proposed names."),
         ("`std::vector<T>` arguments and outputs (`vector<Point>`, `vector<Mat>`)", "`Vec<T>` from std/Blood runtime, or `Vec<Mat>` / `Mat` packed vector outputs for `vector<Mat>`", "Zero-copy slice views used in inner loops where possible to avoid per-element `.get` clones."),
-        ("OpenCL `cv::UMat` / `cv::ocl` and CUDA `cv::cuda::GpuMat` / `cuda::*` APIs", "Marked `not_applicable` / `blocked` with platform-backend notes in feature notes (or proposed Blood CPU equivalents for `UMat` entry points where applicable)", "OpenCL and CUDA are platform backends disabled in the pinned reference build (`WITH_OPENCL=OFF`, IPP OFF; CUDA not built) and are documented as out-of-scope GPU backends for BloodCV's pure-Blood CPU port; `UMat` CPU host-API overlap remains tracked in the feature tables."),
+        ("OpenCL `cv::UMat` / `cv::ocl` and CUDA `cv::cuda::GpuMat` / `cuda::*` APIs", "Tracked individually in the feature tables.", "OpenCL and CUDA are disabled in the pinned CPU reference build. Their API and backend parity remains pending until supported builds and hardware provide verification."),
     ]
     for a, b, c in compat_rows:
         w(f"| {esc(a)} | {esc(b)} | {esc(c)} |")
@@ -246,7 +246,7 @@ def build_markdown():
     w("")
     w("Each `TEST(Suite, Name)`, `TEST_F(Fixture, Name)` and `TEST_P(Fixture, Name)` macro in non-CUDA/non-OCL `modules/<m>/test/*.cpp` files is recorded once (comment-stripped, multiline-aware). Initial status `not_ported` until ported or linked to BloodCV differential evidence (`covered_by`).")
     w("")
-    w("| Module | Total tests | Ported/verified (status != `not_ported` or covered_by) | Distinct suites | Oracle test binary |")
+    w("| Module | Total tests | With evidence (includes partial ports) | Distinct suites | Oracle test binary |")
     w("|---|---:|---:|---:|---|")
     for m in topo:
         mt = tests_by_mod.get(m)
@@ -278,7 +278,7 @@ def build_markdown():
     # Upstream perf coverage
     w("## Upstream perf test coverage")
     w("")
-    w("Each `PERF_TEST(Suite, Name)` and `PERF_TEST_P(Fixture, Name, params)` macro in `modules/<m>/perf/*.cpp` is recorded once (including parameterized 3-argument `PERF_TEST_P`). OpenCV's non-standard wrapper macros `PERF_TEST_P_` and `PERF_TEST_P_ACCUMULATE` are outside the specified `PERF_TEST`/`PERF_TEST_P` patterns. Oracle test/perf executables are not currently built in `/home/zy/bloodcv-upstream/opencv-build/bin` (only shared libraries); expected binary paths are recorded per row. Initial status `not_run`, with `baseline` and `bloodcv` timing fields `null` until measured against the C++ OpenCV baseline.")
+    w("Each `PERF_TEST(Suite, Name)` and `PERF_TEST_P(Fixture, Name, params)` macro in `modules/<m>/perf/*.cpp` is recorded once (including parameterized 3-argument `PERF_TEST_P`). OpenCV's non-standard wrapper macros `PERF_TEST_P_` and `PERF_TEST_P_ACCUMULATE` are outside the specified `PERF_TEST`/`PERF_TEST_P` patterns. The pinned build includes test and performance executables. A partial baseline covers only the named C++ parameter sets. The separate paired microbenchmarks are documented in [BENCHMARKS.md](BENCHMARKS.md).")
     w("")
     w("| Module | Total perf tests | With baseline | With bloodcv | Oracle perf binary |")
     w("|---|---:|---:|---:|---|")

@@ -33,7 +33,7 @@
       "suite": "Size_MatType"
     },
     {
-      "baseline": null,
+      "baseline": "test_results/upstream_perf/add_weighted_t1.txt (parameters 0, 7, 14, 20)",
       "binary": "/home/zy/bloodcv-upstream/opencv-build/bin/opencv_perf_core",
       "bloodcv": null,
       "file": "modules/core/perf/perf_addWeighted.cpp",
@@ -41,7 +41,7 @@
       "line": 10,
       "module": "core",
       "name": "addWeighted",
-      "status": "not_run",
+      "status": "partial_baseline",
       "suite": "Size_MatType"
     },
     {

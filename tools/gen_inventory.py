@@ -1794,12 +1794,13 @@ def apply_override_maps(features, override_maps):
                         raise ValueError(f"Invalid status {val!r} in override for {f['id']}")
                     f["status"] = val
                 elif field == "notes":
+                    f.setdefault("upstream_notes", f["notes"])
                     mode = ov.get("notes_mode", "append")
                     if mode == "replace" or not f.get("notes"):
                         f["notes"] = str(val)
                     elif mode == "append":
-                        if str(val) not in f["notes"].split("; "):
-                            f["notes"] = f["notes"] + "; " + str(val)
+                        if val and f["notes"] != str(val):
+                            f["notes"] += "; " + str(val)
                     else:
                         raise ValueError(f"notes_mode must be 'append' or 'replace', got {mode!r}")
                 elif field == "tests":
@@ -1831,14 +1832,24 @@ def update_status_fast():
     if not features_path.exists():
         return full_generate()
     doc = json.loads(features_path.read_text())
-    features = doc["features"] if isinstance(doc, dict) and "features" in doc else doc
+    if not isinstance(doc, dict) or not doc.get("preserves_upstream_notes"):
+        # A legacy snapshot cannot distinguish header notes from old overrides.
+        return full_generate()
+    features = doc["features"]
+    # Reconstruct the same base as assemble_features before applying the
+    # current overrides. Changed and removed mappings must leave no stale text,
+    # evidence or test links. Notes can themselves contain semicolons.
+    for f in features:
+        f["notes"] = f.pop("upstream_notes", f["notes"])
+        f["blood_symbol"] = None
+        f["blood_files"] = []
+        f["status"] = "not_applicable" if f["module"] == "ts" else "pending"
+        f["tests"] = {"blood": [], "differential": [], "upstream": []}
+        f["tolerance_mode"] = compute_tolerance_mode(f)
+        f["verified_evidence"] = None
     feature_overrides, status_overrides = load_overrides_and_statuses()
     apply_override_maps(features, [feature_overrides, status_overrides])
-    if isinstance(doc, dict):
-        doc["features"] = features
-        write_json(features_path, doc)
-    else:
-        write_json(features_path, features)
+    write_json(features_path, doc)
     run_gen_porting_md()
     return features
 
@@ -1883,6 +1894,7 @@ def full_generate():
         "blood_version": BLOOD_VERSION,
         "blood_commit": BLOOD_COMMIT,
         "feature_count": len(features),
+        "preserves_upstream_notes": True,
         "features": features,
     })
 

@@ -13,41 +13,49 @@
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_imgproc_batch1.json"
+        "test_results/diff_imgproc_batch1.json",
+        "tools/gen_cases_imgproc1.py",
+        "test_results/diff_imgproc_threshold_simd.json"
       ],
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.adaptiveThreshold: 500/500 byte-exact pass (cases_per_op=500); seed=20261226); report(s) test_results/diff_imgproc_batch1.json."
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.adaptiveThreshold: 500/500 byte-exact pass (cases_per_op=500); seed=20261226); report(s) test_results/diff_imgproc_batch1.json. Additional imgproc.adaptiveThreshold suite passed 1500 cases (seed 20261226, test_results/diff_imgproc_threshold_simd.json)."
   },
   "imgproc:cv:calcBackProject#0": {
     "blood_files": [
-      "src/imgproc/histograms.blood"
+      "src/imgproc/histograms.blood",
+      "src/core/mat.blood"
     ],
-    "blood_symbol": "cv.imgproc.calc_back_project",
-    "notes": "Uniform ranges, scale factor, N-D input images and matching histograms, multiple channels/dims 1-4 tested. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity.",
+    "blood_symbol": "cv.imgproc.calc_back_project_images",
+    "notes": "Uniform vector overload with explicit scale. calc_back_project accepts a single image. 8U, 16U and 32F image planes. The vector wrapper validates a reshaped multi-channel header before indexing the original histogram. Histogram storage above two dimensions is contiguous. Tested through rank five. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity. Mat.pack_nd copies non-overlapping strided single-channel input bins into dense storage.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/imgproc/batch1_tests.blood"
+        "src/imgproc/batch1_tests.blood",
+        "src/core/layout_nd_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
         "test_results/diff_imgproc_batch1.json",
-        "test_results/diff_imgproc_hist_nd.json"
+        "tools/gen_cases_imgproc1.py",
+        "tools/gen_cases_hist_nd.py",
+        "test_results/diff_imgproc_hist_nd.json",
+        "test_results/diff_imgproc_hist_strides.json"
       ],
       "upstream": []
     },
-    "tolerance_mode": "float",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.calcBackProject dims 1-2: 500/500 pass (cases_per_op=500); dims 3-4: 120/120 pass (test_results/diff_imgproc_hist_nd.json); seed=20261226); report(s) test_results/diff_imgproc_batch1.json, test_results/diff_imgproc_hist_nd.json."
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.calcBackProject 500/500 pass; seed=20261226); report(s) test_results/diff_imgproc_batch1.json. Additional imgproc.calcBackProjectND suite passed 1000 cases (seed 4242, test_results/diff_imgproc_hist_nd.json). Additional imgproc.calcBackProjectND suite passed 1500 cases (seed 2484, test_results/diff_imgproc_hist_strides.json)."
   },
   "imgproc:cv:calcHist#0": {
     "blood_files": [
-      "src/imgproc/histograms.blood"
+      "src/imgproc/histograms.blood",
+      "src/imgproc/threshold.blood"
     ],
-    "blood_symbol": "cv.imgproc.calc_hist",
-    "notes": "Uniform ranges (calcHist overload #0 default uniform=true), accumulate true/false, masks/noArray, 1-channel and multi-channel inputs. Dims 1-2 and 3-4 both differential-tested; N-D output buffers and strides verified. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity.",
+    "blood_symbol": "cv.imgproc.calc_hist_images",
+    "notes": "Uniform vector overload. Pass accumulate=false for the default. Global channel indices or one plane per image, masks and cvRound on reused float bins. calc_hist accepts a single image. Histogram storage above two dimensions is contiguous. Tested through rank five. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
@@ -57,55 +65,97 @@
       "differential": [
         "tools/diff_test.py",
         "test_results/diff_imgproc_batch1.json",
+        "tools/gen_cases_imgproc1.py",
+        "tools/gen_cases_hist_nd.py",
         "test_results/diff_imgproc_hist_nd.json"
       ],
-      "upstream": []
+      "upstream": [
+        "modules/imgproc/test/test_histograms.cpp (Imgproc_Hist_Calc.calcHist_regression_11544)"
+      ]
     },
-    "tolerance_mode": "float",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.calcHist dims 1-2: 500/500 pass (cases_per_op=500); dims 3-4: 120/120 pass (test_results/diff_imgproc_hist_nd.json); seed=20261226); report(s) test_results/diff_imgproc_batch1.json, test_results/diff_imgproc_hist_nd.json."
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.calcHist 500/500 pass; seed=20261226); report(s) test_results/diff_imgproc_batch1.json. Additional imgproc.calcHistND suite passed 1000 cases (seed 4242, test_results/diff_imgproc_hist_nd.json)."
   },
   "imgproc:cv:compareHist#0": {
     "blood_files": [
-      "src/imgproc/histograms.blood"
+      "src/imgproc/histograms.blood",
+      "src/core/mat.blood"
     ],
     "blood_symbol": "cv.imgproc.compare_hist",
-    "notes": "compareHist(InputArray, InputArray, int) overload; all supported comparison methods and malformed inputs verified. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity.",
+    "notes": "Dense histogram comparison, all six methods. Logical row traversal for padded 2D matrices. Histogram storage above two dimensions is contiguous. Tested through rank five. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity. Mat.pack_nd copies non-overlapping strided single-channel input bins into dense storage.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/imgproc/batch1_tests.blood"
+        "src/imgproc/batch1_tests.blood",
+        "src/core/layout_nd_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_imgproc_batch1.json"
+        "test_results/diff_imgproc_batch1.json",
+        "tools/gen_cases_imgproc1.py",
+        "tools/gen_cases_hist_nd.py",
+        "test_results/diff_imgproc_hist_nd.json",
+        "test_results/diff_imgproc_hist_strides.json"
       ],
       "upstream": []
     },
     "tolerance_mode": "float",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.compareHist: 500/500 pass (cases_per_op=500); seed=20261226); report(s) test_results/diff_imgproc_batch1.json."
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.compareHist 500/500 pass; seed=20261226); report(s) test_results/diff_imgproc_batch1.json. Additional imgproc.compareHistND suite passed 1000 cases (seed 4242, test_results/diff_imgproc_hist_nd.json). Additional imgproc.compareHistND suite passed 1500 cases (seed 2484, test_results/diff_imgproc_hist_strides.json)."
   },
   "imgproc:cv:cvtColor#0": {
     "blood_files": [
-      "src/imgproc/color.blood"
+      "src/imgproc/color.blood",
+      "src/imgproc/color_yuv.blood"
     ],
     "blood_symbol": "cv.imgproc.cvt_color_cn",
-    "notes": "PARTIAL OVERLOAD DOMAIN \u2014 not claimed verified. The 500 implemented conversion codes (COLOR_BGR/RGB/RGBA/BGRA<->GRAY, channel permutations, 565/555, YCrCb/HSV/HLS/XYZ gray/color families among the 60 codes) passed 500/500 differential cases (report test_results/diff_imgproc_batch1.json) with exact pixel output and exact error codes. Other valid cvtColor codes (Bayer, Lab/Luv, multi-plane/4:2:0/UYVY/YUY2 YUV, mRGBA 125/126, etc.) still return -206 (StsNotImplemented) and remain pending in inventory until implemented and verified. Also both cv.imgproc.cvt_color (dstCn default 0) and cv.imgproc.cvt_color_cn are implemented. Default AlgorithmHint only.",
+    "notes": "Partial coverage of 113 numeric codes. Default AlgorithmHint only. cvt_color defaults dstCn to zero. Includes straight and premultiplied RGBA, 8U planar I420/YV12, NV12/NV21 and packed UYVY/YUY2/YVYU. The Bayer and Lab/Luv families remain unsupported and return -206 (StsBadFlag).",
     "notes_mode": "append",
     "status": "implemented_unverified",
     "tests": {
-      "blood": [],
+      "blood": [
+        "src/imgproc/batch1_tests.blood",
+        "src/imgproc/color_yuv_tests.blood"
+      ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_imgproc_batch1.json"
+        "tools/gen_cases_imgproc1.py",
+        "tools/gen_cases_yuv.py",
+        "test_results/diff_imgproc_batch1.json",
+        "test_results/diff_imgproc_alpha.json",
+        "test_results/diff_imgproc_yuv.json"
       ],
       "upstream": []
     },
-    "tolerance_mode": "exact"
+    "tolerance_mode": "float"
+  },
+  "imgproc:cv:cvtColorTwoPlane#0": {
+    "blood_files": [
+      "src/imgproc/color_yuv.blood",
+      "src/imgproc/color.blood"
+    ],
+    "blood_symbol": "cv.imgproc.cvt_color_two_plane_with",
+    "notes": "NV12 and NV21 with independent strides, 8UC1 Y and 8UC2 UV. cvt_color_two_plane uses ALGO_HINT_DEFAULT. The pinned CPU build uses identical fixed-point arithmetic for all three hints. Blood rejects undersized chroma rows with -215 to prevent out-of-bounds reads.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/color_yuv_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_yuv.py",
+        "test_results/diff_imgproc_yuv.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. imgproc.cvtColorTwoPlane 3387/3387 passed (2714 successes, 673 matched errors, seed 420422, test_results/diff_imgproc_yuv.json)."
   },
   "imgproc:cv:equalizeHist#0": {
     "blood_files": [
-      "src/imgproc/histograms.blood"
+      "src/imgproc/histograms.blood",
+      "src/imgproc/threshold.blood"
     ],
     "blood_symbol": "cv.imgproc.equalize_hist",
     "notes": "Byte-exact CV_8UC1 histogram equalization and non-CV_8UC1 assert codes. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity.",
@@ -124,6 +174,207 @@
     "tolerance_mode": "exact",
     "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.equalizeHist: 500/500 byte-exact pass (cases_per_op=500); seed=20261226); report(s) test_results/diff_imgproc_batch1.json."
   },
+  "imgproc:cv:getAffineTransform#0": {
+    "blood_files": [
+      "src/imgproc/transforms.blood"
+    ],
+    "blood_symbol": "cv.imgproc.get_affine_transform_mat",
+    "notes": "MatView point vectors, including continuous 3-D layouts.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/transforms_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_transforms.py",
+        "test_results/diff_imgproc_transforms.json",
+        "test_results/diff_imgproc_transform_regression.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. imgproc.getAffineTransformMat 1000/1000 passed (663 successes, 337 matched errors, seed 20261226, test_results/diff_imgproc_transforms.json). imgproc.getAffineTransformMat 1500/1500 passed (995 successes, 505 matched errors, seed 712, test_results/diff_imgproc_transform_regression.json)."
+  },
+  "imgproc:cv:getAffineTransform#1": {
+    "blood_files": [
+      "src/imgproc/transforms.blood"
+    ],
+    "blood_symbol": "cv.imgproc.get_affine_transform",
+    "notes": "Point2f slices.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/transforms_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_transforms.py",
+        "test_results/diff_imgproc_transforms.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. imgproc.getAffineTransform 1000/1000 passed (937 successes, 63 matched errors, seed 20261226, test_results/diff_imgproc_transforms.json)."
+  },
+  "imgproc:cv:getPerspectiveTransform#0": {
+    "blood_files": [
+      "src/imgproc/transforms.blood"
+    ],
+    "blood_symbol": "cv.imgproc.get_perspective_transform_mat_with",
+    "notes": "MatView point vectors, including continuous 3-D layouts. get_perspective_transform_mat defaults to DECOMP_LU.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/transforms_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_transforms.py",
+        "test_results/diff_imgproc_transforms.json",
+        "test_results/diff_imgproc_transform_regression.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. imgproc.getPerspectiveTransformMat 1000/1000 passed (595 successes, 405 matched errors, seed 20261226, test_results/diff_imgproc_transforms.json). imgproc.getPerspectiveTransformMat 1500/1500 passed (901 successes, 599 matched errors, seed 712, test_results/diff_imgproc_transform_regression.json)."
+  },
+  "imgproc:cv:getPerspectiveTransform#1": {
+    "blood_files": [
+      "src/imgproc/transforms.blood"
+    ],
+    "blood_symbol": "cv.imgproc.get_perspective_transform",
+    "notes": "Point2f slices. The default method is DECOMP_LU. Pass the method explicitly to get_perspective_transform_with.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/transforms_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_transforms.py",
+        "test_results/diff_imgproc_transforms.json",
+        "test_results/diff_imgproc_point_methods.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. imgproc.getPerspectiveTransform 1000/1000 passed (937 successes, 63 matched errors, seed 20261226, test_results/diff_imgproc_transforms.json). imgproc.getPerspectiveTransform 2500/2500 passed (2216 successes, 284 matched errors, seed 474, test_results/diff_imgproc_point_methods.json)."
+  },
+  "imgproc:cv:getRotationMatrix2D#0": {
+    "blood_files": [
+      "src/imgproc/transforms.blood"
+    ],
+    "blood_symbol": "cv.imgproc.get_rotation_matrix_2d",
+    "notes": "Point2f center, angle in degrees and scale. Returns a 2 by 3 CV_64F matrix.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/transforms_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_transforms.py",
+        "test_results/diff_imgproc_transforms.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. imgproc.getRotationMatrix2D 1000/1000 passed (1000 successes, 0 matched errors, seed 20261226, test_results/diff_imgproc_transforms.json)."
+  },
+  "imgproc:cv:integral#0": {
+    "blood_files": [
+      "src/imgproc/integral.blood"
+    ],
+    "blood_symbol": "cv.imgproc.integral_tilted_with",
+    "notes": "cv.imgproc.integral_tilted defaults both depths to -1. Checks all three outputs. Empty tilted input returns -215 to avoid unsafe upstream reads.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/integral_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_integral.py",
+        "test_results/diff_imgproc_integral.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. imgproc.integralTilted 500/500 passed (431 successes, 69 matched errors, seed 20261226, test_results/diff_imgproc_integral.json)."
+  },
+  "imgproc:cv:integral#1": {
+    "blood_files": [
+      "src/imgproc/integral.blood"
+    ],
+    "blood_symbol": "cv.imgproc.integral_sq_sum_with",
+    "notes": "cv.imgproc.integral_sq_sum defaults both depths to -1. Sum and squared sum compared separately.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/integral_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_integral.py",
+        "test_results/diff_imgproc_integral.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. imgproc.integralSqSum 500/500 passed (431 successes, 69 matched errors, seed 20261226, test_results/diff_imgproc_integral.json)."
+  },
+  "imgproc:cv:integral#2": {
+    "blood_files": [
+      "src/imgproc/integral.blood"
+    ],
+    "blood_symbol": "cv.imgproc.integral_with",
+    "notes": "cv.imgproc.integral defaults sdepth to -1.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/integral_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_integral.py",
+        "test_results/diff_imgproc_integral.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. imgproc.integral 500/500 passed (447 successes, 53 matched errors, seed 20261226, test_results/diff_imgproc_integral.json)."
+  },
+  "imgproc:cv:invertAffineTransform#0": {
+    "blood_files": [
+      "src/imgproc/transforms.blood"
+    ],
+    "blood_symbol": "cv.imgproc.invert_affine_transform",
+    "notes": "2 by 3 CV_32F or CV_64F matrices, including singular inputs.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/transforms_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_transforms.py",
+        "test_results/diff_imgproc_transforms.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. imgproc.invertAffineTransform 1000/1000 passed (832 successes, 168 matched errors, seed 20261226, test_results/diff_imgproc_transforms.json)."
+  },
   "imgproc:cv:threshold#0": {
     "blood_files": [
       "src/imgproc/threshold.blood"
@@ -134,15 +385,18 @@
     "status": "verified",
     "tests": {
       "blood": [
-        "src/imgproc/batch1_tests.blood"
+        "src/imgproc/batch1_tests.blood",
+        "src/imgproc/threshold_simd_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_imgproc_batch1.json"
+        "test_results/diff_imgproc_batch1.json",
+        "tools/gen_cases_imgproc1.py",
+        "test_results/diff_imgproc_threshold_simd.json"
       ],
       "upstream": []
     },
     "tolerance_mode": "float",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.threshold: 500/500 pass (cases_per_op=500); seed=20261226); report(s) test_results/diff_imgproc_batch1.json."
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.threshold: 500/500 pass (cases_per_op=500); seed=20261226); report(s) test_results/diff_imgproc_batch1.json. Additional imgproc.threshold suite passed 1500 cases (seed 20261226, test_results/diff_imgproc_threshold_simd.json)."
   }
 }

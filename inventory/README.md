@@ -209,18 +209,17 @@ is a JSON object mapping **either** an exact `feature_id` **or** `"group:" + ove
 ```json
 {
   "imgproc:cv:cvtColor#0": {
-    "status": "verified",
-    "blood_symbol": "cv.imgproc.cvt_color",
+    "status": "implemented_unverified",
+    "blood_symbol": "cv.imgproc.cvt_color_cn",
     "blood_files": ["src/imgproc/color.blood"],
     "tests": {
-      "blood": ["src/imgproc/color_tests.blood"],
-      "differential": ["oracle/diff_cvt_color.py"],
+      "blood": ["src/imgproc/batch1_tests.blood"],
+      "differential": ["test_results/diff_imgproc_batch1.json"],
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "notes": "byte-identical for 8U/32F paths tested",
-    "notes_mode": "append",
-    "verified_evidence": "python3 oracle/diff_cvt_color.py (PASS 2026-12-26)"
+    "notes": "Partial conversion code coverage. See the per-code tests.",
+    "notes_mode": "append"
   },
   "group:core:cv:Mat::create": {
     "blood_symbol": "cv.Mat.create",
@@ -236,9 +235,13 @@ Merge semantics:
 - Mergeable fields: `status` (validated against the 6 allowed statuses), `blood_symbol`, `blood_files`
   (list), `tests` (per-category list replacement for `blood`/`differential`/`upstream` keys provided),
   `tolerance_mode` (`exact`/`float`), `notes`, `verified_evidence`.
-- `notes_mode` defaults to `"append"` (appends with `"; "` if that exact note segment is not already present —
-  keeping repeated `--update-status` runs idempotent — and replacing empty notes directly). Set
-  `"notes_mode": "replace"` to overwrite existing notes.
+- `notes_mode` defaults to `"append"`. `"replace"` overwrites the upstream note. A feature with a note
+  override keeps the header text in `upstream_notes`. Each fast update starts from that text, clears
+  previous status, symbols, files, evidence and tests, and reapplies the current overrides. Older
+  snapshots without `preserves_upstream_notes` require a full rebuild on the first update.
+- Run `python3 tools/sync_porting_status.py` after refreshing differential reports. It checks the
+  OpenCV pin, case counts, successful calls, failures and missing implementations before updating
+  the core and imgproc status fragments. Use `python3 tools/replay_differentials.py` to rerun the cases.
 - Unknown feature IDs/groups raise `ValueError` rather than being silently ignored, catching stale IDs after
   regeneration.
 

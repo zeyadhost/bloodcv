@@ -1,4 +1,28 @@
 {
+  "core:cv:LUT#0": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.lut",
+    "notes": "Raw 8-bit and 16-bit indices, including signed inputs. Single-channel and per-channel tables. Strided 2-D and contiguous N-D inputs.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.LUT 500/500 passed (274 successes, 226 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
+  },
   "core:cv:Mat#0": {
     "blood_files": [
       "src/core/mat.blood"
@@ -59,6 +83,52 @@
       "upstream": []
     }
   },
+  "core:cv:SVBackSubst#0": {
+    "blood_files": [
+      "src/core/svd.blood",
+      "src/core/lapack.blood"
+    ],
+    "blood_symbol": "cv.sv_back_subst",
+    "notes": "Pass an empty matrix view for the pseudoinverse. Tests vector and diagonal weights, thin and full factors.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/svd_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_svb.py",
+        "test_results/diff_core_svb.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.SVBackSubst 1500/1500 passed (1124 successes, 376 matched errors, seed 20261226, test_results/diff_core_svb.json)."
+  },
+  "core:cv:SVDecomp#0": {
+    "blood_files": [
+      "src/core/svd.blood",
+      "src/core/lapack.blood"
+    ],
+    "blood_symbol": "cv.sv_decomp_with",
+    "notes": "cv.sv_decomp defaults to thin factors. Compares all entries of w, u and vt including signs. FULL_UV with exactly one empty axis returns -215 unless NO_UV takes precedence.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/svd_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_svd.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.SVDecomp 1000/1000 passed (937 successes, 63 matched errors, seed 20261226, test_results/diff_core_svd.json)."
+  },
   "core:cv:TermCriteria#0": {
     "blood_files": [
       "src/core/types.blood"
@@ -78,15 +148,12 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.abs_mat",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Oracle executes o[0] = cv::Mat(cv::abs(i.at(0))) (MatExpr abs(const Mat&) #0 evaluated); lazy MatExpr overloads not claimed.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -102,87 +169,82 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.absdiff",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Array-array and Scalar-operand absdiff both verified (oracle absdiffScalar passes Scalar via InputArray to absdiff#0).",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_arithm_stat_dft.json"
+        "test_results/diff_core_arithm_stat_dft.json",
+        "tools/gen_cases_core2.py",
+        "test_results/diff_simd_arithmetic.json"
       ],
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.absdiff: 500/500 pass, core.absdiffScalar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.absdiff: 500/500 pass, core.absdiffScalar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json. Additional core.absdiff suite passed 500 cases (seed 20261226, test_results/diff_simd_arithmetic.json)."
   },
   "core:cv:add#0": {
     "blood_files": [
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.add",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Matrix-matrix add and scalar-operand forms both differential-verified (core.add, core.addScalar).",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_arithm_stat_dft.json"
+        "test_results/diff_core_arithm_stat_dft.json",
+        "tools/gen_cases_core2.py",
+        "test_results/diff_simd_arithmetic.json"
       ],
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.add: 500/500 pass, core.addScalar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.add: 500/500 pass, core.addScalar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json. Additional core.add suite passed 500 cases (seed 20261226, test_results/diff_simd_arithmetic.json)."
   },
   "core:cv:addWeighted#0": {
     "blood_files": [
-      "src/core/arithm.blood"
+      "src/core/arithm.blood",
+      "src/core/convert.blood"
     ],
     "blood_symbol": "cv.add_weighted",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_arithm_stat_dft.json"
+        "test_results/diff_core_arithm_stat_dft.json",
+        "tools/gen_cases_core2.py",
+        "test_results/diff_simd_conversion.json"
       ],
       "upstream": []
     },
     "tolerance_mode": "float",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.addWeighted: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.addWeighted: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json. Additional core.addWeighted suite passed 1000 cases (seed 20261226, test_results/diff_simd_conversion.json)."
   },
   "core:cv:bitwise_and#0": {
     "blood_files": [
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.bitwise_and",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Includes masks (CV_8U/CV_8S), strided ROIs, preallocated dst, and malformed-input error codes.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -198,33 +260,34 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.bitwise_not",
-    "notes": "Unmasked cv::bitwise_not(src, dst) verified 500/500 in differential harness (report test_results/diff_core_arithm_stat_dft.json); oracle handler does not pass mask, so masked bitwise_not is not claimed verified.",
+    "notes": "Bytewise comparison with masks, omitted masks and preallocated destinations.",
     "notes_mode": "append",
-    "status": "implemented_unverified",
+    "status": "verified",
     "tests": {
-      "blood": [],
+      "blood": [
+        "src/core/arithm_stat_tests.blood"
+      ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_arithm_stat_dft.json"
+        "tools/gen_cases_core2.py",
+        "test_results/diff_core_named_inputs.json"
       ],
       "upstream": []
     },
-    "tolerance_mode": "exact"
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.bitwise_not 1000/1000 passed (664 successes, 336 matched errors, seed 20261226, test_results/diff_core_named_inputs.json)."
   },
   "core:cv:bitwise_or#0": {
     "blood_files": [
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.bitwise_or",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Includes masks, strided ROIs, preallocated dst, and error-code parity.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -240,15 +303,12 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.bitwise_xor",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Includes masks, strided ROIs, preallocated dst, and error-code parity.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -259,19 +319,64 @@
     "tolerance_mode": "exact",
     "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.bitwise_xor: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
+  "core:cv:borderInterpolate#0": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.border_interpolate",
+    "notes": "Closed-form replication, reflection, wrapping and constant borders.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.borderInterpolate 500/500 passed (288 successes, 212 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
+  },
+  "core:cv:broadcast#0": {
+    "blood_files": [
+      "src/core/broadcast.blood"
+    ],
+    "blood_symbol": "cv.broadcast",
+    "notes": "Supply the target shape as a CV_32S matrix. Expansion to zero-sized output returns -215.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/broadcast_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_broadcast.py",
+        "test_results/diff_core_broadcast.json"
+      ],
+      "upstream": [
+        "modules/core/test/test_arithm.cpp (BroadcastTo.basic)"
+      ]
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.broadcast 1000/1000 passed (675 successes, 325 matched errors, seed 20261226, test_results/diff_core_broadcast.json)."
+  },
   "core:cv:cartToPolar#0": {
     "blood_files": [
       "src/core/polar.blood"
     ],
     "blood_symbol": "cv.cart_to_polar",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
       ],
       "differential": [
@@ -283,20 +388,41 @@
     "tolerance_mode": "float",
     "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.cartToPolar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch2_rng_polar.json."
   },
+  "core:cv:checkRange#0": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.check_range",
+    "notes": "Returns (valid, x, y). Use cv.check_range_no_pos for a null position, including contiguous N-D input. CV_16F returns -210 to avoid an invalid upstream read.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.checkRange 500/500 passed (351 successes, 149 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
+  },
   "core:cv:compare#0": {
     "blood_files": [
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.compare",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "All CMP_* codes and scalar-like checkScalar operand forms verified.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -307,20 +433,40 @@
     "tolerance_mode": "exact",
     "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.compare: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
+  "core:cv:completeSymm#0": {
+    "blood_files": [
+      "src/core/broadcast.blood"
+    ],
+    "blood_symbol": "cv.complete_symm_with",
+    "notes": "Mutates the matrix in place. cv.complete_symm copies the upper triangle to the lower triangle.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/broadcast_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_broadcast.py",
+        "test_results/diff_core_broadcast.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.completeSymm 1000/1000 passed (846 successes, 154 matched errors, seed 20261226, test_results/diff_core_broadcast.json)."
+  },
   "core:cv:convertScaleAbs#0": {
     "blood_files": [
       "src/core/convert.blood"
     ],
     "blood_symbol": "cv.convert_scale_abs",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -330,6 +476,30 @@
     },
     "tolerance_mode": "float",
     "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.convertScaleAbs: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
+  },
+  "core:cv:copyMakeBorder#0": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.copy_make_border",
+    "notes": "Pass value explicitly. Uses parent pixels unless BORDER_ISOLATED is set. Undefined empty-source extrapolations are excluded as described in TESTING.md.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.copyMakeBorder 500/500 passed (341 successes, 159 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
   },
   "core:cv:copyTo#1": {
     "blood_files": [
@@ -352,15 +522,12 @@
       "src/core/stat.blood"
     ],
     "blood_symbol": "cv.count_non_zero",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -370,6 +537,28 @@
     },
     "tolerance_mode": "exact",
     "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.countNonZero: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:cv::Mat::adjustROI#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.MatView.adjust_roi",
+    "notes": "Returns a new borrowed view clipped to the original parent. The input header remains valid.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.adjustROI 500/500 passed (461 successes, 39 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
   },
   "core:cv:cv::Mat::channels#0": {
     "blood_files": [
@@ -466,24 +655,24 @@
       "src/core/convert.blood"
     ],
     "blood_symbol": "cv.convert_to",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_batch1.json"
+        "test_results/diff_core_batch1.json",
+        "tools/gen_cases_core2.py",
+        "test_results/diff_simd_conversion.json"
       ],
       "upstream": []
     },
     "tolerance_mode": "float",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.convertTo: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.convertTo: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json. Additional core.convertTo suite passed 1000 cases (seed 20261226, test_results/diff_simd_conversion.json)."
   },
   "core:cv:cv::Mat::copyTo#0": {
     "blood_files": [
@@ -508,15 +697,13 @@
       "src/core/copy.blood"
     ],
     "blood_symbol": "cv.copy_to_mask",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -743,6 +930,28 @@
       "upstream": []
     }
   },
+  "core:cv:cv::Mat::locateROI#0": {
+    "blood_files": [
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.MatView.locate_roi",
+    "notes": "Returns the parent extent and offset. The same test checks the pixels and flags after adjusting this header.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.adjustROI 500/500 passed (461 successes, 39 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
+  },
   "core:cv:cv::Mat::ones#0": {
     "blood_files": [
       "src/core/mat.blood"
@@ -874,15 +1083,13 @@
       "src/core/setto.blood"
     ],
     "blood_symbol": "cv.Mat.set_to",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity. Note: avoids upstream UB on empty mask with mismatched channels (see TESTING.md).",
+    "notes": "See the linked differential report and TESTING.md for the tested domain. Note: avoids upstream UB on empty mask with mismatched channels (see TESTING.md).",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1006,15 +1213,13 @@
       "src/core/lapack.blood"
     ],
     "blood_symbol": "cv.determinant",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "double determinant(InputArray) (#0; Matx #1 not claimed); CV_32FC1/64FC1 square non-empty domain, singular 0.0 returns, exact -215 codes. Blood file src/core/lapack.blood.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/lapack_tests.blood",
+        "src/core/svd_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1030,15 +1235,12 @@
       "src/core/dft.blood"
     ],
     "blood_symbol": "cv.dft",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "flags (DFT_ROWS, SCALE, INVERSE, REAL_OUTPUT, COMPLEX_OUTPUT, COMPLEX_INPUT), nonzeroRows, CCS packing and 1D/2D layouts verified. Inverse-to-real tested with conjugate-symmetric (Hermitian) spectra per upstream precondition. CV_64F tolerance override atol=rtol=2e-11 documented in tools/diff_test.py (butterfly order vs upstream twiddle tables).",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1054,15 +1256,12 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.divide",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Matrix-matrix and scalar divide verified; divide#1 (scale/src2 overload) not claimed.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1078,15 +1277,13 @@
       "src/core/lapack.blood"
     ],
     "blood_symbol": "cv.eigen",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "JacobiImpl_ port: eigenvalues N x 1 descending and eigenvectors N x N rows with upstream signs/order verified elementwise; symmetric distinct-eigenvalue domain plus non-square/integer type -215 codes. Blood file src/core/lapack.blood.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/lapack_tests.blood",
+        "src/core/svd_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1102,15 +1299,12 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.exp",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "void exp(InputArray, OutputArray) (#4). Exact upstream AVX2 exp32f/exp64f polynomial+table model including SIMD/scalar split and NaN/Inf semantics.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1126,15 +1320,13 @@
       "src/core/layout.blood"
     ],
     "blood_symbol": "cv.extract_channel",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1150,15 +1342,12 @@
       "src/core/stat.blood"
     ],
     "blood_symbol": "cv.find_non_zero",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1174,39 +1363,63 @@
       "src/core/layout.blood"
     ],
     "blood_symbol": "cv.flip",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Horizontal and combined flips reverse whole pixels in 16-byte SIMD windows. Tests include partial windows, padded outputs and elements wider than 16 bytes.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/layout_nd_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_batch1.json"
+        "test_results/diff_core_batch1.json",
+        "tools/gen_cases_layout_nd.py",
+        "test_results/diff_core_flip.json"
       ],
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.flip: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.flip: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json. Additional core.flip suite passed 2000 cases (seed 1616, test_results/diff_core_flip.json)."
+  },
+  "core:cv:flipND#0": {
+    "blood_files": [
+      "src/core/layout_nd.blood",
+      "src/core/layout.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.flip_nd",
+    "notes": "Negative axes count from the last dimension. Logical pixels are reversed without writing row padding.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/layout_nd_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_layout_nd.py",
+        "test_results/diff_core_layout_nd.json"
+      ],
+      "upstream": [
+        "modules/core/test/test_arithm.cpp (FlipND.basic)"
+      ]
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.flipND 1000/1000 passed (864 successes, 136 matched errors, seed 20261226, test_results/diff_core_layout_nd.json)."
   },
   "core:cv:gemm#0": {
     "blood_files": [
       "src/core/matmul.blood"
     ],
     "blood_symbol": "cv.gemm",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "CV_32F/64F 1ch and 2ch complex types, GEMM_1_T/2_T/3_T flag combinations, alpha/beta scaling (f32-cast alpha/beta on 32F inputs), src3/noArray and beta==0 ignore semantics, -215 assert parity. Blood file src/core/matmul.blood.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matmul_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1222,15 +1435,12 @@
       "src/core/dft.blood"
     ],
     "blood_symbol": "cv.get_optimal_dft_size",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Exact integer return values (verbatim upstream optimalDFTSizeTab).",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1241,20 +1451,89 @@
     "tolerance_mode": "exact",
     "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.getOptimalDFTSize: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
+  "core:cv:hconcat#0": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.hconcat",
+    "notes": "Pass a slice of MatView values. Its length supplies the number of matrices.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.hconcatPair 500/500 passed (295 successes, 205 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
+  },
+  "core:cv:hconcat#1": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.hconcat",
+    "notes": "Pass a slice of MatView values. Its length supplies the number of matrices.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.hconcat 500/500 passed (298 successes, 202 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
+  },
+  "core:cv:hconcat#2": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.hconcat",
+    "notes": "Pass a slice of MatView values. Its length supplies the number of matrices.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.hconcatArray 500/500 passed (325 successes, 175 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
+  },
   "core:cv:idft#0": {
     "blood_files": [
       "src/core/dft.blood"
     ],
     "blood_symbol": "cv.idft",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "idft (ORs DFT_INVERSE) verified on conjugate-symmetric spectra for inverse-real; 64F override atol=rtol=2e-11 documented in tools/diff_test.py.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1270,15 +1549,12 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.in_range",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1294,15 +1570,13 @@
       "src/core/layout.blood"
     ],
     "blood_symbol": "cv.insert_channel",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1318,15 +1592,13 @@
       "src/core/lapack.blood"
     ],
     "blood_symbol": "cv.invert",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "DECOMP_LU/SVD/EIG/CHOLESKY flags, retval scalars, pinv shapes, singular/preallocated dst semantics, -215 codes. SVD wide (rows<cols) upstream OOB w[n-1] read excluded per TESTING.md. Blood file src/core/lapack.blood.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/lapack_tests.blood",
+        "src/core/svd_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1342,15 +1614,12 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.log",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "void log(InputArray, OutputArray) (#5). Exact upstream AVX2 log32f/log64f bit-level table+polynomial model (including negative/zero/subnormal/Inf/NaN bit semantics).",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1366,14 +1635,11 @@
       "src/core/polar.blood"
     ],
     "blood_symbol": "cv.magnitude",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
       ],
       "differential": [
@@ -1390,33 +1656,34 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.max",
-    "notes": "void max(InputArray, InputArray, OutputArray) overload: Scalar-operand form exercised via core.maxScalar (500/500 pass); Mat-Mat form exercised on overload #9 (500/500). Full #8 signature-level run not separately executed.",
+    "notes": "Explicit InputArray overload on two matrices. Use cv.max_scalar for a Scalar operand.",
     "notes_mode": "append",
-    "status": "implemented_unverified",
+    "status": "verified",
     "tests": {
-      "blood": [],
+      "blood": [
+        "src/core/arithm_stat_tests.blood"
+      ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_arithm_stat_dft.json"
+        "tools/gen_cases_core2.py",
+        "test_results/diff_core_named_inputs.json"
       ],
       "upstream": []
     },
-    "tolerance_mode": "exact"
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.maxInput 1000/1000 passed (895 successes, 105 matched errors, seed 20261226, test_results/diff_core_named_inputs.json). core.maxScalar 1000/1000 passed (1000 successes, 0 matched errors, seed 20261226, test_results/diff_core_named_inputs.json)."
   },
   "core:cv:max#9": {
     "blood_files": [
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.max",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "const Mat& overload (cv::max resolved to #9 for Mat, Mat, Mat).",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1432,15 +1699,12 @@
       "src/core/stat.blood"
     ],
     "blood_symbol": "cv.mean",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Includes CV_32S sum32s accumulation semantics and masks (empty-src+mismatched non-empty mask segfault in upstream excluded per TESTING.md).",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1456,15 +1720,12 @@
       "src/core/stat.blood"
     ],
     "blood_symbol": "cv.mean_std_dev",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Mean/stddev scalars and mask/error parity verified; empty-src+mismatched non-empty mask upstream crash domain excluded per TESTING.md.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1480,15 +1741,13 @@
       "src/core/layout.blood"
     ],
     "blood_symbol": "cv.merge",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1504,33 +1763,34 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.min",
-    "notes": "void min(InputArray, InputArray, OutputArray) overload: Scalar-operand form exercised via core.minScalar (500/500 pass); Mat-Mat form exercised on overload #9 (500/500). Full #8 signature-level run not separately executed.",
+    "notes": "Explicit InputArray overload on two matrices. Use cv.min_scalar for a Scalar operand.",
     "notes_mode": "append",
-    "status": "implemented_unverified",
+    "status": "verified",
     "tests": {
-      "blood": [],
+      "blood": [
+        "src/core/arithm_stat_tests.blood"
+      ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_arithm_stat_dft.json"
+        "tools/gen_cases_core2.py",
+        "test_results/diff_core_named_inputs.json"
       ],
       "upstream": []
     },
-    "tolerance_mode": "exact"
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.minInput 1000/1000 passed (910 successes, 90 matched errors, seed 20261226, test_results/diff_core_named_inputs.json). core.minScalar 1000/1000 passed (1000 successes, 0 matched errors, seed 20261226, test_results/diff_core_named_inputs.json)."
   },
   "core:cv:min#9": {
     "blood_files": [
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.min",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "const Mat& overload (cv::min resolved to #9 by C++ overload resolution for Mat, Mat, Mat). Scalar forms also tested on #8 via core.minScalar.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1546,15 +1806,12 @@
       "src/core/stat.blood"
     ],
     "blood_symbol": "cv.min_max_idx",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "min/max indices (ints) compared exact; min/max scalars float rule.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1570,15 +1827,12 @@
       "src/core/stat.blood"
     ],
     "blood_symbol": "cv.min_max_loc",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Positions and values verified; empty-src+mismatched non-empty mask upstream minMaxIdx SIMD segfault excluded per TESTING.md.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1589,40 +1843,83 @@
     "tolerance_mode": "float",
     "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.minMaxLoc: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
-  "core:cv:mixChannels#2": {
+  "core:cv:mixChannels#0": {
     "blood_files": [
       "src/core/layout.blood"
     ],
-    "blood_symbol": "cv.mix_channels",
-    "notes": "cv.mix_channels verified 500/500 cases for single-dst (ndsts=1) slices; multi-dst (ndsts>1) general vector overload not yet covered.",
+    "blood_symbol": "cv.mix_channels_multi",
+    "notes": "Preallocate a Vec<Mat> of destinations. Global channel indices address the concatenated arrays. Pass channel pairs in a slice. cv.mix_channels accepts one destination.",
     "notes_mode": "append",
-    "status": "implemented_unverified",
+    "status": "verified",
     "tests": {
       "blood": [
         "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_batch1.json"
+        "tools/gen_cases_core2.py",
+        "test_results/diff_core_mix.json"
       ],
       "upstream": []
     },
-    "tolerance_mode": "exact"
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.mixChannelsArray 1000/1000 passed (612 successes, 388 matched errors, seed 20261226, test_results/diff_core_mix.json)."
+  },
+  "core:cv:mixChannels#1": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.mix_channels_multi",
+    "notes": "Preallocate a Vec<Mat> of destinations. Global channel indices address the concatenated arrays. Pass channel pairs in a slice. cv.mix_channels accepts one destination.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core2.py",
+        "test_results/diff_core_mix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.mixChannelsVector 1000/1000 passed (573 successes, 427 matched errors, seed 20261226, test_results/diff_core_mix.json)."
+  },
+  "core:cv:mixChannels#2": {
+    "blood_files": [
+      "src/core/layout.blood"
+    ],
+    "blood_symbol": "cv.mix_channels_multi",
+    "notes": "Preallocate a Vec<Mat> of destinations. Global channel indices address the concatenated arrays. Pass channel pairs in a slice. cv.mix_channels accepts one destination.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_ops_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core2.py",
+        "test_results/diff_core_mix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.mixChannels 1000/1000 passed (612 successes, 388 matched errors, seed 20261226, test_results/diff_core_mix.json)."
   },
   "core:cv:mulSpectrums#0": {
     "blood_files": [
       "src/core/dft.blood"
     ],
     "blood_symbol": "cv.mul_spectrums",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Both complex 2-channel and packed CCS 1-channel inputs, flags and conjB verified.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1638,15 +1935,12 @@
       "src/core/matmul.blood"
     ],
     "blood_symbol": "cv.mul_transposed",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "aTa true/false, scale, delta (noArray and 1ch scalar/row/col/full delta matrices), supported (src_depth, dtype) table and exact -215 codes. Blood file src/core/matmul.blood.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matmul_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1662,39 +1956,35 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.multiply",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Matrix-matrix and scalar multiply verified (integer outputs exact, float scaling/depth promotion per upstream).",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_arithm_stat_dft.json"
+        "test_results/diff_core_arithm_stat_dft.json",
+        "tools/gen_cases_core2.py",
+        "test_results/diff_simd_arithmetic.json"
       ],
       "upstream": []
     },
     "tolerance_mode": "float",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.multiply: 500/500 pass, core.multiplyScalar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.multiply: 500/500 pass, core.multiplyScalar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json. Additional core.multiply suite passed 500 cases (seed 20261226, test_results/diff_simd_arithmetic.json)."
   },
   "core:cv:norm#2": {
     "blood_files": [
       "src/core/stat.blood"
     ],
     "blood_symbol": "cv.norm_diff",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "2-input norm overload norm#2 incl. NORM_RELATIVE, Hamming bitwise_and/xor mask semantics, and exact error codes.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1710,15 +2000,12 @@
       "src/core/stat.blood"
     ],
     "blood_symbol": "cv.norm",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "1-input norm overload norm#3 (INF, L1, L2, L2SQR, HAMMING, HAMMING2; CV_16S pmaddwd pair-wrap model); norm#2 exercised via core.normDiff.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1734,15 +2021,12 @@
       "src/core/stat.blood"
     ],
     "blood_symbol": "cv.normalize",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "void normalize(InputArray, InputOutputArray, ...) (#2); L1, L2, MINMAX norms and masks verified.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1758,15 +2042,12 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.patch_nans",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Oracle clones src then calls cv::patchNaNs in place; Blood patch_nans(src, dst, val) mirrors that on non-aliasing inputs/outputs.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1782,14 +2063,11 @@
       "src/core/polar.blood"
     ],
     "blood_symbol": "cv.phase",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
       ],
       "differential": [
@@ -1806,14 +2084,11 @@
       "src/core/polar.blood"
     ],
     "blood_symbol": "cv.polar_to_cart",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
       ],
       "differential": [
@@ -1830,15 +2105,12 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.pow",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Non-integer power on CV_32F/CV_64F (exact upstream AVX2 log/exp/invSqrt SIMD-vs-scalar models), integer powers with non-overflowing defined domain; upstream UB domains (integer non-integer pointer reinterpretation, INT_MIN negative power) excluded and documented in TESTING.md.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1854,14 +2126,11 @@
       "src/core/rng.blood"
     ],
     "blood_symbol": "cv.Rng.rand_shuffle",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
       ],
       "differential": [
@@ -1878,14 +2147,11 @@
       "src/core/rng.blood"
     ],
     "blood_symbol": "cv.randn",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
       ],
       "differential": [
@@ -1902,14 +2168,11 @@
       "src/core/rng.blood"
     ],
     "blood_symbol": "cv.randu",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
       ],
       "differential": [
@@ -1926,15 +2189,12 @@
       "src/core/stat.blood"
     ],
     "blood_symbol": "cv.reduce",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "dim 0 and non-zero dim, REDUCE_SUM/AVG/MAX/MIN/SUM2, dtype conversions, REDUCE_SUM2 SIMD int32 lane-wrap semantics modeled.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1944,6 +2204,54 @@
     },
     "tolerance_mode": "float",
     "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.reduce: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:reduceArgMax#0": {
+    "blood_files": [
+      "src/core/reduce_arg.blood"
+    ],
+    "blood_symbol": "cv.reduce_arg_max_with",
+    "notes": "cv.reduce_arg_max selects the first tied index. The explicit form accepts last_index. Contiguous N-D and strided 2-D input. Zero-rank arrays return -215.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/reduce_arg_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_reduce_arg.py",
+        "test_results/diff_core_reduce_arg.json"
+      ],
+      "upstream": [
+        "modules/core/test/test_arithm.cpp (Core_reduceArgMinMax/ElemWiseTest.accuracy/0)"
+      ]
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.reduceArgMax 1000/1000 passed (814 successes, 186 matched errors, seed 20261226, test_results/diff_core_reduce_arg.json)."
+  },
+  "core:cv:reduceArgMin#0": {
+    "blood_files": [
+      "src/core/reduce_arg.blood"
+    ],
+    "blood_symbol": "cv.reduce_arg_min_with",
+    "notes": "cv.reduce_arg_min selects the first tied index. The explicit form accepts last_index. Contiguous N-D and strided 2-D input. Zero-rank arrays return -215.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/reduce_arg_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_reduce_arg.py",
+        "test_results/diff_core_reduce_arg.json"
+      ],
+      "upstream": [
+        "modules/core/test/test_arithm.cpp (Core_reduceArgMinMax/ElemWiseTest.accuracy/0)"
+      ]
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.reduceArgMin 1000/1000 passed (816 successes, 184 matched errors, seed 20261226, test_results/diff_core_reduce_arg.json)."
   },
   "core:cv:repeat#0": {
     "blood_files": [
@@ -1966,15 +2274,13 @@
       "src/core/layout.blood"
     ],
     "blood_symbol": "cv.repeat",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -1990,15 +2296,13 @@
       "src/core/layout.blood"
     ],
     "blood_symbol": "cv.rotate",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -2014,15 +2318,12 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.scale_add",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -2038,15 +2339,13 @@
       "src/core/setto.blood"
     ],
     "blood_symbol": "cv.Mat.set_identity",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -2062,15 +2361,13 @@
       "src/core/lapack.blood"
     ],
     "blood_symbol": "cv.solve",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "dst compared under tolerances.json float rule; retval ints compared exact. LU/SVD/EIG/Cholesky/QR and DECOMP_NORMAL combinations on non-UB shapes (src2 rows matched to avoid upstream OOB; DECOMP_EIG non-NORMAL restricted to symmetric square input because non-square DECOMP_EIG causes upstream OOB in SVBkSb \u2014 TESTING.md). Small singular LU/Chol path leaves preallocated dst untouched exactly like upstream (lapack.cpp:1080-1177). Blood file src/core/lapack.blood.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/lapack_tests.blood",
+        "src/core/svd_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -2081,20 +2378,66 @@
     "tolerance_mode": "float",
     "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.solve: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_lapack.json."
   },
+  "core:cv:sort#0": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.sort",
+    "notes": "Row and column orders on single-channel matrices. CV_16F rejected.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.sort 500/500 passed (397 successes, 103 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
+  },
+  "core:cv:sortIdx#0": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.sort_idx",
+    "notes": "CV_32S indices. Tied values follow the pinned libstdc++ sorting order.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.sortIdx 500/500 passed (364 successes, 136 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
+  },
   "core:cv:split#0": {
     "blood_files": [
       "src/core/layout.blood"
     ],
     "blood_symbol": "cv.split",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/matrix_ops_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -2126,15 +2469,12 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.sqrt",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Free function void sqrt(InputArray, OutputArray) (#3, not Quat sqrt). Tested on CV_32F/CV_64F; upstream non-integer sqrt on integer/16F is UB (TESTING.md).",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -2150,39 +2490,35 @@
       "src/core/arithm.blood"
     ],
     "blood_symbol": "cv.subtract",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Matrix-matrix, subtractScalar, and subtract-from-scalar forms all verified on this overload.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_arithm_stat_dft.json"
+        "test_results/diff_core_arithm_stat_dft.json",
+        "tools/gen_cases_core2.py",
+        "test_results/diff_simd_arithmetic.json"
       ],
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.subtract: 500/500 pass, core.subtractScalar: 500/500 pass, core.subtractScalarFrom: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.subtract: 500/500 pass, core.subtractScalar: 500/500 pass, core.subtractScalarFrom: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json. Additional core.subtract suite passed 500 cases (seed 20261226, test_results/diff_simd_arithmetic.json)."
   },
   "core:cv:sum#0": {
     "blood_files": [
       "src/core/stat.blood"
     ],
     "blood_symbol": "cv.sum",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "Includes CV_32S sum32s SIMD-prefix + int32 4-group scalar-tail wrapping semantics and cn <= 4 domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/arithm_stat_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -2198,15 +2534,13 @@
       "src/core/lapack.blood"
     ],
     "blood_symbol": "cv.trace",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "CV_32FC1/64FC1 fast diagonal sum and general per-channel sum(diag) semantics; exact -2 (cn>4) and -215 (CV_16F sumTab NULL) codes verified. Blood file src/core/lapack.blood.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
-        "src/core/core_basics_tests.blood",
-        "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/lapack_tests.blood",
+        "src/core/svd_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
@@ -2222,23 +2556,122 @@
       "src/core/layout.blood"
     ],
     "blood_symbol": "cv.transpose",
-    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes": "See the linked differential report and TESTING.md for the tested domain.",
     "notes_mode": "append",
     "status": "verified",
     "tests": {
       "blood": [
-        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
-        "src/core/rng_polar_tests.blood"
+        "src/core/layout_nd_tests.blood"
       ],
       "differential": [
         "tools/diff_test.py",
-        "test_results/diff_core_batch1.json"
+        "test_results/diff_core_batch1.json",
+        "tools/gen_cases_layout_nd.py",
+        "test_results/diff_core_transpose.json"
       ],
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.transpose: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.transpose: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json. Additional core.transpose suite passed 1500 cases (seed 20261226, test_results/diff_core_transpose.json)."
+  },
+  "core:cv:transposeND#0": {
+    "blood_files": [
+      "src/core/layout_nd.blood",
+      "src/core/layout.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.transpose_nd",
+    "notes": "Pass a permutation of axes as an integer slice. Input must be continuous and single-channel.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/layout_nd_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_layout_nd.py",
+        "test_results/diff_core_layout_nd.json"
+      ],
+      "upstream": [
+        "modules/core/test/test_arithm.cpp (TransposeND.basic)"
+      ]
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.transposeND 1000/1000 passed (685 successes, 315 matched errors, seed 20261226, test_results/diff_core_layout_nd.json)."
+  },
+  "core:cv:vconcat#0": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.vconcat",
+    "notes": "Pass a slice of MatView values. Its length supplies the number of matrices.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.vconcatPair 500/500 passed (291 successes, 209 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
+  },
+  "core:cv:vconcat#1": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.vconcat",
+    "notes": "Pass a slice of MatView values. Its length supplies the number of matrices.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.vconcat 500/500 passed (309 successes, 191 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
+  },
+  "core:cv:vconcat#2": {
+    "blood_files": [
+      "src/core/matrix_extra.blood",
+      "src/core/mat.blood"
+    ],
+    "blood_symbol": "cv.vconcat",
+    "notes": "Pass a slice of MatView values. Its length supplies the number of matrices.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/matrix_extra_tests.blood",
+        "src/core/roi_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "tools/gen_cases_core_linalg.py",
+        "test_results/diff_core_matrix.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. core.vconcatArray 500/500 passed (325 successes, 175 matched errors, seed 20261226, test_results/diff_core_matrix.json)."
   }
 }

@@ -3,8 +3,7 @@
 and regenerate `PORTING.md` via `tools/gen_inventory.py --update-status`.
 
 Only overloads that were ACTUALLY invoked by the C++ oracle handlers for an op are marked `verified`.
-Overloads implemented in Blood but not themselves exercised (or partial-shape variants like
-single-dst `mixChannels`) are marked `implemented_unverified` with an explicit scope note.
+Partial implementations and untested overloads retain a separate scope note.
 """
 
 import json
@@ -230,21 +229,185 @@ CORE_OVERLOAD_MAP.update({
 for _sym in ["cv.trace", "cv.determinant", "cv.invert", "cv.solve", "cv.eigen"]:
     CORE_FILES[_sym] = "src/core/lapack.blood"
 
-def main():
-    report_paths = sorted((ROOT / "test_results").glob("diff_core_*.json"))
-    if not report_paths:
-        print("No test_results/diff_core_*.json reports found", file=sys.stderr)
-        sys.exit(2)
 
-    # Choose, per op, the strongest passing report (pass > 0, fail == 0).
+PIN = json.loads((ROOT / "upstream.lock.json").read_text())["opencv"]["commit"]
+
+
+def passing_report(report, op, *, require_outputs=False):
+    """Require all requested cases, even when the report covers multiple operations."""
+    b = report.get("by_op", {}).get(op, {})
+    return (report.get("opencv_commit") == PIN
+            and report.get("cases_per_op", 0) >= 500
+            and b.get("pass") == report["cases_per_op"]
+            and all(b.get(k) == 0 for k in ("fail", "unimplemented_blood", "unsupported_oracle"))
+            and (not require_outputs or b.get("successful_outputs", 0) > 0))
+
+
+def verified_group(status, module, reports, generator, sources, tests, entries):
+    """Bind each overload to the precise oracle path, including regression seeds."""
+    data = {}
+    for name in reports:
+        path = f"test_results/diff_{name}.json"
+        data[path] = json.loads((ROOT / path).read_text())
+    for overload, symbol, ops, tol, note in entries:
+        evidence = []
+        refs = ["tools/diff_test.py", f"tools/gen_cases_{generator}.py"]
+        for name in ops:
+            op = f"{module}.{name}"
+            if op not in next(iter(data.values()))["by_op"]:
+                raise ValueError(f"Missing primary oracle result for {op}")
+            for path, report in data.items():
+                if op not in report["by_op"]:
+                    continue
+                if not passing_report(report, op, require_outputs=True):
+                    raise ValueError(f"Insufficient differential evidence for {op} in {path}")
+                n = report["cases_per_op"]
+                outputs = report["by_op"][op]["successful_outputs"]
+                evidence.append(f"{op} {n}/{n} passed ({outputs} successes, {n - outputs} matched errors, "
+                                f"seed {report['seed']}, {path})")
+                if path not in refs:
+                    refs.append(path)
+        status[f"{module}:cv:{overload}"] = {
+            "status": "verified",
+            "blood_symbol": ("cv." if module == "core" else f"cv.{module}.") + symbol,
+            "blood_files": [f"src/{module}/{s}.blood" for s in sources],
+            "tolerance_mode": tol,
+            "tests": {"blood": [f"src/{module}/{s}_tests.blood" for s in tests],
+                      "differential": refs, "upstream": []},
+            "verified_evidence": "Pinned OpenCV 4.14.0 C++ oracle. " + ". ".join(evidence) + ".",
+            "notes": note, "notes_mode": "append",
+        }
+
+
+def sync_core_reports(status):
+    matrix = [
+        ("LUT#0", "lut", ["LUT"], "exact",
+         "Raw 8-bit and 16-bit indices, including signed inputs. Single-channel and per-channel tables. "
+         "Strided 2-D and contiguous N-D inputs."),
+        ("sort#0", "sort", ["sort"], "exact", "Row and column orders on single-channel matrices. CV_16F rejected."),
+        ("sortIdx#0", "sort_idx", ["sortIdx"], "exact",
+         "CV_32S indices. Tied values follow the pinned libstdc++ sorting order."),
+        ("borderInterpolate#0", "border_interpolate", ["borderInterpolate"], "exact",
+         "Closed-form replication, reflection, wrapping and constant borders."),
+        ("copyMakeBorder#0", "copy_make_border", ["copyMakeBorder"], "exact",
+         "Pass value explicitly. Uses parent pixels unless BORDER_ISOLATED is set. "
+         "Undefined empty-source extrapolations are excluded as described in TESTING.md."),
+        ("checkRange#0", "check_range", ["checkRange"], "exact",
+         "Returns (valid, x, y). Use cv.check_range_no_pos for a null position, including contiguous N-D input. "
+         "CV_16F returns -210 to avoid an invalid upstream read."),
+    ]
+    for op in ("hconcat", "vconcat"):
+        for i, suffix in enumerate(("Pair", "", "Array")):
+            matrix.append((f"{op}#{i}", op, [op + suffix], "exact",
+                           "Pass a slice of MatView values. Its length supplies the number of matrices."))
+    verified_group(status, "core", ["core_matrix"], "core_linalg",
+                   ["matrix_extra", "mat"], ["matrix_extra", "roi"], matrix)
+    verified_group(status, "core", ["core_matrix"], "core_linalg", ["mat"], ["roi"], [
+        ("cv::Mat::locateROI#0", "MatView.locate_roi", ["adjustROI"], "exact",
+         "Returns the parent extent and offset. The same test checks the pixels and flags after adjusting this header."),
+        ("cv::Mat::adjustROI#0", "MatView.adjust_roi", ["adjustROI"], "exact",
+         "Returns a new borrowed view clipped to the original parent. The input header remains valid."),
+    ])
+    verified_group(status, "core", ["core_svd"], "core_linalg", ["svd", "lapack"], ["svd"], [
+        ("SVDecomp#0", "sv_decomp_with", ["SVDecomp"], "float",
+         "cv.sv_decomp defaults to thin factors. Compares all entries of w, u and vt including signs. "
+         "FULL_UV with exactly one empty axis returns -215 unless NO_UV takes precedence."),
+    ])
+    verified_group(status, "core", ["core_svb"], "svb", ["svd", "lapack"], ["svd"], [
+        ("SVBackSubst#0", "sv_back_subst", ["SVBackSubst"], "float",
+         "Pass an empty matrix view for the pseudoinverse. Tests vector and diagonal weights, thin and full factors."),
+    ])
+    verified_group(status, "core", ["core_named_inputs"], "core2", ["arithm"], ["arithm_stat"], [
+        ("bitwise_not#0", "bitwise_not", ["bitwise_not"], "exact",
+         "Bytewise comparison with masks, omitted masks and preallocated destinations."),
+        ("min#8", "min", ["minInput", "minScalar"], "exact",
+         "Explicit InputArray overload on two matrices. Use cv.min_scalar for a Scalar operand."),
+        ("max#8", "max", ["maxInput", "maxScalar"], "exact",
+         "Explicit InputArray overload on two matrices. Use cv.max_scalar for a Scalar operand."),
+    ])
+    verified_group(status, "core", ["core_mix"], "core2", ["layout"], ["matrix_ops"], [
+        (f"mixChannels#{i}", "mix_channels_multi", ["mixChannels" + suffix], "exact",
+         "Preallocate a Vec<Mat> of destinations. Global channel indices address the concatenated arrays. "
+         "Pass channel pairs in a slice. cv.mix_channels accepts one destination.")
+        for i, suffix in enumerate(("Array", "Vector", ""))
+    ])
+
+    verified_group(status, "core", ["core_layout_nd"], "layout_nd", ["layout_nd", "layout", "mat"], ["layout_nd"], [
+        ("transposeND#0", "transpose_nd", ["transposeND"], "exact",
+         "Pass a permutation of axes as an integer slice. Input must be continuous and single-channel."),
+        ("flipND#0", "flip_nd", ["flipND"], "exact",
+         "Negative axes count from the last dimension. Logical pixels are reversed without writing row padding."),
+    ])
+    verified_group(status, "core", ["core_reduce_arg"], "reduce_arg", ["reduce_arg"], ["reduce_arg"], [
+        (f"reduceArg{suffix}#0", f"reduce_arg_{suffix.lower()}_with", ["reduceArg" + suffix], "exact",
+         f"cv.reduce_arg_{suffix.lower()} selects the first tied index. The explicit form accepts last_index. "
+         "Contiguous N-D and strided 2-D input. Zero-rank arrays return -215.")
+        for suffix in ("Min", "Max")
+    ])
+    verified_group(status, "core", ["core_broadcast"], "broadcast", ["broadcast"], ["broadcast"], [
+        ("broadcast#0", "broadcast", ["broadcast"], "exact",
+         "Supply the target shape as a CV_32S matrix. Expansion to zero-sized output returns -215."),
+        ("completeSymm#0", "complete_symm_with", ["completeSymm"], "exact",
+         "Mutates the matrix in place. cv.complete_symm copies the upper triangle to the lower triangle."),
+    ])
+    for op, suite in (("transposeND", "TransposeND.basic"), ("flipND", "FlipND.basic"),
+                      ("broadcast", "BroadcastTo.basic"), ("reduceArgMin", "Core_reduceArgMinMax/ElemWiseTest.accuracy/0"),
+                      ("reduceArgMax", "Core_reduceArgMinMax/ElemWiseTest.accuracy/0")):
+        status[f"core:cv:{op}#0"]["tests"]["upstream"] = [f"modules/core/test/test_arithm.cpp ({suite})"]
+
+
+def supplement(entry, name, op, generator, *, spans=False):
+    path = f"test_results/diff_{name}.json"
+    report = json.loads((ROOT / path).read_text())
+    if bool(report.get("arithmetic_spans")) != spans or not passing_report(report, op, require_outputs=True):
+        raise ValueError(f"Missing supplemental evidence for {op} in {path}")
+    if spans and report["by_op"][op]["successful_outputs"] != report["cases_per_op"]:
+        raise ValueError(f"Expected every span case to return a matrix for {op}")
+    entry["tests"]["differential"].extend([f"tools/gen_cases_{generator}.py", path])
+    entry["verified_evidence"] += (
+        f" Additional {op} suite passed {report['cases_per_op']} cases "
+        f"(seed {report['seed']}, {path})."
+    )
+
+
+def sync_imgproc_reports(status):
+    transforms = [
+        ("getRotationMatrix2D#0", "get_rotation_matrix_2d", ["getRotationMatrix2D"], "float",
+         "Point2f center, angle in degrees and scale. Returns a 2 by 3 CV_64F matrix."),
+        ("invertAffineTransform#0", "invert_affine_transform", ["invertAffineTransform"], "float",
+         "2 by 3 CV_32F or CV_64F matrices, including singular inputs."),
+    ]
+    for name, sym in (("getAffineTransform", "get_affine_transform"),
+                      ("getPerspectiveTransform", "get_perspective_transform")):
+        perspective = name == "getPerspectiveTransform"
+        transforms.append((name + "#1", sym, [name], "float",
+                           "Point2f slices." + (" The default method is DECOMP_LU. Pass the method "
+                           "explicitly to get_perspective_transform_with." if perspective else "")))
+        transforms.append((name + "#0", sym + ("_mat_with" if perspective else "_mat"), [name + "Mat"], "float",
+                           "MatView point vectors, including continuous 3-D layouts." +
+                           (" get_perspective_transform_mat defaults to DECOMP_LU." if perspective else "")))
+    verified_group(status, "imgproc", ["imgproc_transforms", "imgproc_transform_regression", "imgproc_point_methods"],
+                   "transforms", ["transforms"], ["transforms"], transforms)
+    verified_group(status, "imgproc", ["imgproc_integral"], "integral", ["integral"], ["integral"], [
+        ("integral#2", "integral_with", ["integral"], "exact", "cv.imgproc.integral defaults sdepth to -1."),
+        ("integral#1", "integral_sq_sum_with", ["integralSqSum"], "float",
+         "cv.imgproc.integral_sq_sum defaults both depths to -1. Sum and squared sum compared separately."),
+        ("integral#0", "integral_tilted_with", ["integralTilted"], "float",
+         "cv.imgproc.integral_tilted defaults both depths to -1. Checks all three outputs. "
+         "Empty tilted input returns -215 to avoid unsafe upstream reads."),
+    ])
+
+
+def main():
+    # Only ingest named project evidence. Local exploratory runs must not
+    # supersede a committed report or become required to regenerate the index.
+    report_paths = [ROOT / "test_results" / f"diff_core_{key}.json"
+                    for key in ("arithm_stat_dft", "batch1", "batch2_rng_polar", "lapack", "matmul")]
     best = {}
     for rp in report_paths:
-        try:
-            d = json.loads(rp.read_text())
-        except Exception:
-            continue
+        d = json.loads(rp.read_text())
         for op, b in d.get("by_op", {}).items():
-            if b.get("pass", 0) > 0 and b.get("fail", 0) == 0:
+            if passing_report(d, op, require_outputs=True):
                 cur = best.get(op)
                 if cur is None or b["pass"] > cur[0]["pass"]:
                     best[op] = (b, d, rp)
@@ -254,7 +417,7 @@ def main():
 
     for op, pairs in CORE_OVERLOAD_MAP.items():
         if op not in best:
-            continue
+            raise ValueError(f"Missing passing primary report for {op}")
         b, d, rp = best[op]
         for entry in pairs:
             fid = entry[0]
@@ -277,15 +440,20 @@ def main():
                 else:
                     all_clean = False
             if not all_clean:
-                continue
+                raise ValueError(f"Missing supplemental report for {fid}")
             bf = [CORE_FILES.get(sym, "src/core/arithm.blood")] if isinstance(CORE_FILES.get(sym), str) else CORE_FILES.get(sym, ["src/core/"])
+            test_files = {
+                "arithm": ["arithm_stat"], "stat": ["arithm_stat"], "dft": ["arithm_stat"],
+                "polar": ["rng_polar"], "rng": ["rng_polar"],
+                "matmul": ["matmul"], "lapack": ["lapack", "svd"],
+            }.get(Path(bf[0]).stem, ["core_basics", "matrix_ops"])
             existing[fid] = {
                 "status": "verified",
                 "blood_symbol": sym,
                 "blood_files": bf,
                 "tolerance_mode": tol,
                 "tests": {
-                    "blood": ["src/core/arithm_stat_tests.blood", "src/core/core_basics_tests.blood", "src/core/matrix_ops_tests.blood", "src/core/rng_polar_tests.blood"],
+                    "blood": [f"src/core/{name}_tests.blood" for name in test_files],
                     "differential": ["tools/diff_test.py"] + diff_refs,
                     "upstream": [],
                 },
@@ -294,31 +462,26 @@ def main():
                     f"cases_per_op={d.get('cases_per_op')}, seed={d.get('seed')}); report(s) {', '.join(diff_refs)}."
                 ),
                 "notes": (
-                    "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity."
+                    (extra_note or "See the linked differential report and TESTING.md for the tested domain.")
                     + (" Note: avoids upstream UB on empty mask with mismatched channels (see TESTING.md)." if op == "core.setTo" else "")
                 ),
                 "notes_mode": "append",
             }
 
-    # mixChannels: our Blood cv.mix_channels handles single-dst (ndsts=1); oracle overload #2 tested
-    # with n_pre dsts (ndsts=1 in harness). Only mark overload #0/#1 unverified with scope note unless
-    # multi-dst verified; record overload #2 partial note as implemented_unverified so full overload parity
-    # is never overclaimed.
-    if "core.mixChannels" in best:
-        b, d, rp = best["core.mixChannels"]
-        existing["core:cv:mixChannels#2"] = {
-            "status": "implemented_unverified",
-            "blood_symbol": "cv.mix_channels",
-            "blood_files": ["src/core/layout.blood"],
-            "tolerance_mode": "exact",
-            "tests": {
-                "blood": ["src/core/matrix_ops_tests.blood"],
-                "differential": ["tools/diff_test.py", str(rp.relative_to(ROOT))],
-                "upstream": [],
-            },
-            "notes": f"cv.mix_channels verified {b['pass']}/{b['pass']} cases for single-dst (ndsts=1) slices; multi-dst (ndsts>1) general vector overload not yet covered.",
-            "notes_mode": "append",
-        }
+    sync_core_reports(existing)
+    for name in ("add", "subtract", "multiply", "absdiff"):
+        supplement(existing[f"core:cv:{name}#0"], "simd_arithmetic", f"core.{name}", "core2", spans=True)
+    supplement(existing["core:cv:cv::Mat::convertTo#0"], "simd_conversion", "core.convertTo", "core2", spans=True)
+    supplement(existing["core:cv:addWeighted#0"], "simd_conversion", "core.addWeighted", "core2", spans=True)
+    existing["core:cv:addWeighted#0"]["blood_files"].append("src/core/convert.blood")
+    for op in ("flip", "transpose"):
+        entry = existing[f"core:cv:{op}#0"]
+        supplement(entry, f"core_{op}", f"core.{op}", "layout_nd")
+        entry["tests"]["blood"].append("src/core/layout_nd_tests.blood")
+    existing["core:cv:flip#0"]["notes"] = (
+        "Horizontal and combined flips reverse whole pixels in 16-byte SIMD windows. "
+        "Tests include partial windows, padded outputs and elements wider than 16 bytes."
+    )
 
     # Additional overloads implemented by our Blood functions (unmasked variants tested indirectly via
     # same core kernels) — record as implemented_unverified with unit test evidence, never fake verified.
@@ -421,7 +584,6 @@ def main():
                     "notes_mode": "append",
                 }
 
-    status_path.write_text(json.dumps(existing, indent=2, sort_keys=True) + "\n")
 
     # Honest partial/untested-scope entries: NEVER marked verified, and never carry verified_evidence.
     def set_unverified(dmap, fid, sym, bf, note, diff_refs):
@@ -437,31 +599,15 @@ def main():
         entry.pop("verified_evidence", None)
         dmap[fid] = entry
 
-    set_unverified(
-        existing, "core:cv:bitwise_not#0", "cv.bitwise_not", ["src/core/arithm.blood"],
-        "Unmasked cv::bitwise_not(src, dst) verified 500/500 in differential harness (report test_results/diff_core_arithm_stat_dft.json); oracle handler does not pass mask, so masked bitwise_not is not claimed verified.",
-        ["test_results/diff_core_arithm_stat_dft.json"],
-    )
-    set_unverified(
-        existing, "core:cv:min#8", "cv.min", ["src/core/arithm.blood"],
-        "void min(InputArray, InputArray, OutputArray) overload: Scalar-operand form exercised via core.minScalar (500/500 pass); Mat-Mat form exercised on overload #9 (500/500). Full #8 signature-level run not separately executed.",
-        ["test_results/diff_core_arithm_stat_dft.json"],
-    )
-    set_unverified(
-        existing, "core:cv:max#8", "cv.max", ["src/core/arithm.blood"],
-        "void max(InputArray, InputArray, OutputArray) overload: Scalar-operand form exercised via core.maxScalar (500/500 pass); Mat-Mat form exercised on overload #9 (500/500). Full #8 signature-level run not separately executed.",
-        ["test_results/diff_core_arithm_stat_dft.json"],
-    )
-    status_path.write_text(json.dumps(existing, indent=2, sort_keys=True) + "\n")
-
     # Imgproc verified overloads and partial-scope notes.
     img_status_path = ROOT / "inventory" / "status_imgproc.json"
     img_existing = json.loads(img_status_path.read_text()) if img_status_path.exists() else {}
 
     b1_rel = "test_results/diff_imgproc_batch1.json"
-    nd_rel = "test_results/diff_imgproc_hist_nd.json"
     b1 = json.loads((ROOT / b1_rel).read_text())
-    nd = json.loads((ROOT / nd_rel).read_text())
+    for name in ("threshold", "adaptiveThreshold", "equalizeHist", "calcHist", "calcBackProject", "compareHist", "cvtColor"):
+        if not passing_report(b1, "imgproc." + name, require_outputs=True):
+            raise ValueError(f"Missing passing primary report for imgproc.{name}")
 
     def img_verified(fid, sym, tol, files, notes, ev_parts, diff_refs):
         img_existing[fid] = {
@@ -497,41 +643,67 @@ def main():
         img_verified("imgproc:cv:equalizeHist#0", "cv.imgproc.equalize_hist", "exact", ["src/imgproc/histograms.blood"],
                      "Byte-exact CV_8UC1 histogram equalization and non-CV_8UC1 assert codes.",
                      [f"imgproc.equalizeHist: {n}/{n} byte-exact pass (cases_per_op={b1.get('cases_per_op')})"], [b1_rel])
-    if (b1["by_op"]["imgproc.calcHist"]["fail"] == 0 and b1["by_op"]["imgproc.calcHist"]["pass"] >= 500
-            and nd["by_op"]["imgproc.calcHist"]["fail"] == 0):
-        n1 = b1["by_op"]["imgproc.calcHist"]["pass"]
-        n2 = nd["by_op"]["imgproc.calcHist"]["pass"]
-        img_verified("imgproc:cv:calcHist#0", "cv.imgproc.calc_hist", "float", ["src/imgproc/histograms.blood"],
-                     "Uniform ranges (calcHist overload #0 default uniform=true), accumulate true/false, masks/noArray, 1-channel and multi-channel inputs. Dims 1-2 and 3-4 both differential-tested; N-D output buffers and strides verified.",
-                     [f"imgproc.calcHist dims 1-2: {n1}/{n1} pass (cases_per_op={b1.get('cases_per_op')})",
-                      f"dims 3-4: {n2}/{n2} pass ({nd_rel})"], [b1_rel, nd_rel])
-    if (b1["by_op"]["imgproc.calcBackProject"]["fail"] == 0 and b1["by_op"]["imgproc.calcBackProject"]["pass"] >= 500
-            and nd["by_op"]["imgproc.calcBackProject"]["fail"] == 0):
-        n1 = b1["by_op"]["imgproc.calcBackProject"]["pass"]
-        n2 = nd["by_op"]["imgproc.calcBackProject"]["pass"]
-        img_verified("imgproc:cv:calcBackProject#0", "cv.imgproc.calc_back_project", "float", ["src/imgproc/histograms.blood"],
-                     "Uniform ranges, scale factor, N-D input images and matching histograms, multiple channels/dims 1-4 tested.",
-                     [f"imgproc.calcBackProject dims 1-2: {n1}/{n1} pass (cases_per_op={b1.get('cases_per_op')})",
-                      f"dims 3-4: {n2}/{n2} pass ({nd_rel})"], [b1_rel, nd_rel])
-    if b1["by_op"]["imgproc.compareHist"]["fail"] == 0 and b1["by_op"]["imgproc.compareHist"]["pass"] >= 500:
-        n = b1["by_op"]["imgproc.compareHist"]["pass"]
-        img_verified("imgproc:cv:compareHist#0", "cv.imgproc.compare_hist", "float", ["src/imgproc/histograms.blood"],
-                     "compareHist(InputArray, InputArray, int) overload; all supported comparison methods and malformed inputs verified.",
-                     [f"imgproc.compareHist: {n}/{n} pass (cases_per_op={b1.get('cases_per_op')})"], [b1_rel])
+    for name, symbol, mode, note in (
+        ("calcHist", "calc_hist_images", "exact",
+         "Uniform vector overload. Pass accumulate=false for the default. Global channel indices or one plane per image, "
+         "masks and cvRound on reused float bins. calc_hist accepts a single image."),
+        ("calcBackProject", "calc_back_project_images", "exact",
+         "Uniform vector overload with explicit scale. calc_back_project accepts a single image. "
+         "8U, 16U and 32F image planes. The vector wrapper validates a reshaped multi-channel header "
+         "before indexing the original histogram."),
+        ("compareHist", "compare_hist", "float",
+         "Dense histogram comparison, all six methods. Logical row traversal for padded 2D matrices."),
+    ):
+        op = f"imgproc.{name}"
+        fid = f"imgproc:cv:{name}#0"
+        n = b1["by_op"][op]["pass"]
+        img_verified(fid, f"cv.imgproc.{symbol}", mode, ["src/imgproc/histograms.blood"],
+                     note + " Histogram storage above two dimensions is contiguous. Tested through rank five.",
+                     [f"{op} {n}/{n} pass"], [b1_rel])
+        entry = img_existing[fid]
+        entry["tests"]["differential"].append("tools/gen_cases_imgproc1.py")
+        supplement(entry, "imgproc_hist_nd", op + "ND", "hist_nd")
+        if name != "calcHist":
+            supplement(entry, "imgproc_hist_strides", op + "ND", "hist_nd")
+            entry["tests"]["differential"] = list(dict.fromkeys(entry["tests"]["differential"]))
+            entry["blood_files"].append("src/core/mat.blood")
+            entry["tests"]["blood"].append("src/core/layout_nd_tests.blood")
+            entry["notes"] += " Mat.pack_nd copies non-overlapping strided single-channel input bins into dense storage."
+    hist = img_existing["imgproc:cv:calcHist#0"]
+    hist["tests"]["upstream"] = ["modules/imgproc/test/test_histograms.cpp (Imgproc_Hist_Calc.calcHist_regression_11544)"]
+    for name in ("calcHist", "equalizeHist"):
+        img_existing[f"imgproc:cv:{name}#0"]["blood_files"].append("src/imgproc/threshold.blood")
 
-    # cvtColor: only 60 of the conversion code families are implemented so far; NEVER claim overload verified.
-    ct_n = b1["by_op"]["imgproc.cvtColor"].get("pass", 0)
-    ct_fail = b1["by_op"]["imgproc.cvtColor"].get("fail", 1)
+    # The full cvtColor overload includes more conversion families than we ported.
+    color_reports = [b1_rel, "test_results/diff_imgproc_alpha.json", "test_results/diff_imgproc_yuv.json"]
+    for path in color_reports:
+        report = json.loads((ROOT / path).read_text())
+        if not passing_report(report, "imgproc.cvtColor", require_outputs=True):
+            raise ValueError(f"Missing cvtColor evidence in {path}")
     set_unverified(
-        img_existing, "imgproc:cv:cvtColor#0", "cv.imgproc.cvt_color_cn", ["src/imgproc/color.blood"],
-        (f"PARTIAL OVERLOAD DOMAIN — not claimed verified. The {ct_n} implemented conversion codes "
-         f"(COLOR_BGR/RGB/RGBA/BGRA<->GRAY, channel permutations, 565/555, YCrCb/HSV/HLS/XYZ gray/color families among the 60 codes) "
-         f"passed {ct_n}/{ct_n + ct_fail} differential cases (report {b1_rel}) with exact pixel output and exact error codes. "
-         f"Other valid cvtColor codes (Bayer, Lab/Luv, multi-plane/4:2:0/UYVY/YUY2 YUV, mRGBA 125/126, etc.) still return -206 (StsNotImplemented) "
-         f"and remain pending in inventory until implemented and verified. Also both cv.imgproc.cvt_color (dstCn default 0) and cv.imgproc.cvt_color_cn are implemented. Default AlgorithmHint only."),
-        [b1_rel],
+        img_existing, "imgproc:cv:cvtColor#0", "cv.imgproc.cvt_color_cn",
+        ["src/imgproc/color.blood", "src/imgproc/color_yuv.blood"],
+        "Partial coverage of 113 numeric codes. Default AlgorithmHint only. cvt_color defaults dstCn to zero. "
+        "Includes straight and premultiplied RGBA, 8U planar I420/YV12, NV12/NV21 and packed UYVY/YUY2/YVYU. "
+        "The Bayer and Lab/Luv families remain unsupported and return -206 (StsBadFlag).",
+        ["tools/gen_cases_imgproc1.py", "tools/gen_cases_yuv.py", *color_reports],
     )
-    img_existing["imgproc:cv:cvtColor#0"]["tolerance_mode"] = "exact"
+    color = img_existing["imgproc:cv:cvtColor#0"]
+    color["tolerance_mode"] = "float"
+    color["tests"]["blood"] = ["src/imgproc/batch1_tests.blood", "src/imgproc/color_yuv_tests.blood"]
+    verified_group(img_existing, "imgproc", ["imgproc_yuv"], "yuv", ["color_yuv", "color"], ["color_yuv"], [
+        ("cvtColorTwoPlane#0", "cvt_color_two_plane_with", ["cvtColorTwoPlane"], "exact",
+         "NV12 and NV21 with independent strides, 8UC1 Y and 8UC2 UV. cvt_color_two_plane uses ALGO_HINT_DEFAULT. "
+         "The pinned CPU build uses identical fixed-point arithmetic for all three hints. "
+         "Blood rejects undersized chroma rows with -215 to prevent out-of-bounds reads."),
+    ])
+    sync_imgproc_reports(img_existing)
+    for name in ("threshold", "adaptiveThreshold"):
+        entry = img_existing[f"imgproc:cv:{name}#0"]
+        supplement(entry, "imgproc_threshold_simd", f"imgproc.{name}", "imgproc1")
+        if name == "threshold":
+            entry["tests"]["blood"].append("src/imgproc/threshold_simd_tests.blood")
+    status_path.write_text(json.dumps(existing, indent=2, sort_keys=True) + "\n")
     img_status_path.write_text(json.dumps(img_existing, indent=2, sort_keys=True) + "\n")
     res = subprocess.run([sys.executable, str(ROOT / "tools/gen_inventory.py"), "--update-status"], cwd=ROOT, capture_output=True, text=True)
     print(res.stdout[-2000:])

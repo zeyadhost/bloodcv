@@ -34,13 +34,17 @@
     },
     {
       "binary": "/home/zy/bloodcv-upstream/opencv-build/bin/opencv_test_core",
-      "covered_by": [],
+      "covered_by": [
+        "Core_reduceArgMinMax/ElemWiseTest.accuracy/0",
+        "src/core/reduce_arg_tests.blood",
+        "test_results/diff_core_reduce_arg.json"
+      ],
       "file": "modules/core/test/test_arithm.cpp",
       "kind": "TEST_P",
       "line": 1578,
       "module": "core",
       "name": "accuracy",
-      "status": "not_ported",
+      "status": "partially_ported",
       "suite": "ElemWiseTest"
     },
     {
@@ -353,35 +357,44 @@
     },
     {
       "binary": "/home/zy/bloodcv-upstream/opencv-build/bin/opencv_test_core",
-      "covered_by": [],
+      "covered_by": [
+        "src/core/layout_nd_tests.blood",
+        "test_results/diff_core_layout_nd.json"
+      ],
       "file": "modules/core/test/test_arithm.cpp",
       "kind": "TEST_P",
       "line": 2374,
       "module": "core",
       "name": "basic",
-      "status": "not_ported",
+      "status": "ported",
       "suite": "TransposeND"
     },
     {
       "binary": "/home/zy/bloodcv-upstream/opencv-build/bin/opencv_test_core",
-      "covered_by": [],
+      "covered_by": [
+        "src/core/layout_nd_tests.blood",
+        "test_results/diff_core_layout_nd.json"
+      ],
       "file": "modules/core/test/test_arithm.cpp",
       "kind": "TEST_P",
       "line": 2445,
       "module": "core",
       "name": "basic",
-      "status": "not_ported",
+      "status": "ported",
       "suite": "FlipND"
     },
     {
       "binary": "/home/zy/bloodcv-upstream/opencv-build/bin/opencv_test_core",
-      "covered_by": [],
+      "covered_by": [
+        "src/core/broadcast_tests.blood",
+        "test_results/diff_core_broadcast.json"
+      ],
       "file": "modules/core/test/test_arithm.cpp",
       "kind": "TEST",
       "line": 2500,
       "module": "core",
       "name": "basic",
-      "status": "not_ported",
+      "status": "ported",
       "suite": "BroadcastTo"
     },
     {
@@ -8889,13 +8902,17 @@
     },
     {
       "binary": "/home/zy/bloodcv-upstream/opencv-build/bin/opencv_test_imgproc",
-      "covered_by": [],
+      "covered_by": [
+        "src/imgproc/batch1_tests.blood",
+        "test_results/upstream/hist_tests.log",
+        "Two 16U ranges with exact counts. Blood has no runtime setUseOptimized switch."
+      ],
       "file": "modules/imgproc/test/test_histograms.cpp",
       "kind": "TEST",
       "line": 1931,
       "module": "imgproc",
       "name": "calcHist_regression_11544",
-      "status": "not_ported",
+      "status": "partially_ported",
       "suite": "Imgproc_Hist_Calc"
     },
     {

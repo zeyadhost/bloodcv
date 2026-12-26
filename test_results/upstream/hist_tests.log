@@ -1,0 +1,23 @@
+CTEST_FULL_OUTPUT
+OpenCV version: 4.14.0
+OpenCV VCS version: 4.14.0
+Build type: Release
+Compiler: /usr/bin/c++  (ver 16.2.1)
+Algorithm hint: ALGO_HINT_ACCURATE
+HAL: NO
+Parallel framework: pthreads (nthreads=14)
+CPU features: SSE SSE2 SSE3 *SSE4.1 *SSE4.2 *AVX *FP16 *AVX2 *AVX512-SKX?
+TEST: Skip tests with tags: 'mem_6gb', 'verylong'
+Note: Google Test filter = Imgproc_Hist_Calc.calcHist_regression_11544:Imgproc_Hist_Calc.badarg
+[==========] Running 2 tests from 1 test case.
+[----------] Global test environment set-up.
+[----------] 2 tests from Imgproc_Hist_Calc
+[ RUN      ] Imgproc_Hist_Calc.calcHist_regression_11544
+[       OK ] Imgproc_Hist_Calc.calcHist_regression_11544 (1 ms)
+[ RUN      ] Imgproc_Hist_Calc.badarg
+[       OK ] Imgproc_Hist_Calc.badarg (0 ms)
+[----------] 2 tests from Imgproc_Hist_Calc (1 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test case ran. (1 ms total)
+[  PASSED  ] 2 tests.
