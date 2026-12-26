@@ -467,6 +467,10 @@ def compare_mats(a: dict, b: dict, rule: dict) -> tuple:
         return False, f"type {a['typ']} != {b['typ']}", 0.0
     if a["sizes"] != b["sizes"]:
         return False, f"sizes {a['sizes']} != {b['sizes']}", 0.0
+    # Empty headers can retain arbitrary old steps after Mat::release.
+    # For nonempty results the actual storage layout is observable by callers.
+    if a["data"] and a["steps"] != b["steps"]:
+        return False, f"byte steps {a['steps']} != {b['steps']}", 0.0
     if len(a["data"]) != len(b["data"]):
         return False, f"data len {len(a['data'])} != {len(b['data'])}", 0.0
 

@@ -1,0 +1,43 @@
+{
+  "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+  "seed": 2484,
+  "cases_per_op": 1500,
+  "ops_in_order": [
+    "imgproc.calcBackProjectND",
+    "imgproc.compareHistND"
+  ],
+  "totals": {
+    "pass": 3000,
+    "fail": 0,
+    "unimplemented_blood": 0,
+    "unsupported_oracle": 0
+  },
+  "implemented_ops_count": 2,
+  "verified_ops_count": 2,
+  "verified_ops": [
+    "imgproc.calcBackProjectND",
+    "imgproc.compareHistND"
+  ],
+  "failing_ops": [],
+  "by_op": {
+    "imgproc.calcBackProjectND": {
+      "pass": 1500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 1201
+    },
+    "imgproc.compareHistND": {
+      "pass": 1500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 1360
+    }
+  },
+  "failure_samples": [],
+  "timing_s": {
+    "oracle": 0.22520852088928223,
+    "blood": 0.10338497161865234
+  }
+}

@@ -161,3 +161,20 @@ test "flip reverses whole pixels and preserves row padding at shuffle boundaries
         }
     }
 }
+
+test "pack_nd skips nested gaps and checks the exact final span" {
+    let source = [1u8, 2, 99, 3, 4, 99, 99, 99, 5, 6, 99, 7, 8]
+    let packed = Mat.pack_nd([2, 2, 2], CV_8UC1, [8, 3, 1], source)?
+    assert packed.total() == 8 && packed.step() == 4
+    for i in 0u64..8u64 { assert packed.buf_view()[i] == (i + 1).to_u8() }
+    let short = try Mat.pack_nd([2, 2, 2], CV_8UC1, [8, 3, 1], source[0..12])
+    match short {
+        .Ok(_) => { assert false },
+        .Err(e) => { assert e.code == ERR_STS_ASSERT },
+    }
+    let huge = try Mat.pack_nd([2, 2, 2], CV_8UC1, [std.u64.MAX, 3, 1], source)
+    match huge {
+        .Ok(_) => { assert false },
+        .Err(e) => { assert e.code == ERR_STS_OUT_OF_RANGE },
+    }
+}

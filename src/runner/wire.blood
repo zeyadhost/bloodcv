@@ -168,7 +168,7 @@ pub fn ia_view(ins: [cv.Mat], kinds: [u8], idx: u64) -> cv.MatView from { ins } 
 
 /// Decodes one input matrix record, mirroring `oracle/protocol.cpp` `decode_mat` (`kind == 1 ||
 /// ndims == 0 || typ < 0` gives empty `Mat`; `steps[0] == 0` gives contiguous row stride).
-pub fn decode_mat(mut c: Cursor) -> (cv.Mat, u8, bool) fails { cv.Error } {
+pub fn decode_mat(mut c: Cursor, pack_histogram: bool) -> (cv.Mat, u8, bool) fails { cv.Error } {
     let kind = c.next_u8()?
     let ndims_u = c.next_u32()?
     let typ = c.next_i32()?
@@ -198,15 +198,34 @@ pub fn decode_mat(mut c: Cursor) -> (cv.Mat, u8, bool) fails { cv.Error } {
         for s in sizes {
             s64.push(s.to_i64())
         }
+        if roi_parent != 0 {
+            cv.fail_code(STATUS_NOT_IMPLEMENTED_BLOOD, "N-D parent ROI is not representable by this protocol")?
+        }
+        let dense = cv.elem_size(typ)
+        let axis = ndims
+        let padded = false
+        while axis > 0 {
+            axis -= 1
+            let size = s64[axis]
+            cv.cv_assert(size >= 0, "negative dimension")?
+            if steps[axis] != 0 && steps[axis] != dense { padded = true }
+            if size > 0 && dense > std.u64.MAX / size.to_u64() {
+                cv.fail_code(cv.ERR_STS_OUT_OF_RANGE, "matrix size overflow")?
+            }
+            dense *= size.to_u64()
+        }
+        if padded && dense > 0 {
+            if !pack_histogram || cv.type_channels(typ) != 1 {
+                cv.fail_code(STATUS_NOT_IMPLEMENTED_BLOOD, "operation requires native strided N-D storage")?
+            }
+            let packed = cv.Mat.pack_nd(s64, typ, steps, data)?
+            return (packed, kind, false)
+        }
         let m = cv.Mat.empty()
         m.create_nd(s64, typ)?
-        let total_bytes = m.total() * m.elem_size()
-        if data.len() >= total_bytes {
-            let buf = m.buf_mut()
-            for i in 0..total_bytes {
-                buf[i] = data[i]
-            }
-        }
+        let buf = m.buf_mut()
+        let n = if data.len() < dense { data.len() } else { dense }
+        for i in 0..n { buf[i] = data[i] }
         return (m, kind, false)
     }
 

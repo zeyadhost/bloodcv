@@ -231,6 +231,62 @@ pub fn Mat.from_strided_slice(rows: i32, cols: i32, typ: i32, step_bytes: u64, s
     m
 }
 
+/// Own a dense copy of a strided N-D source. Steps are byte distances,
+/// including the innermost element width. Zero selects the natural step.
+/// Like cloning an external OpenCV header, this discards all source padding.
+pub fn Mat.pack_nd(sizes: [i64], typ: i32, steps: [u64], src: [u8]) -> Mat fails { Error } {
+    let rank = sizes.len()
+    cv_assert(rank >= 3 && rank <= CV_MAX_DIM.to_u64() && steps.len() == rank, "invalid N-D shape or step count")?
+    let m = Mat.empty()
+    let empty = false
+    for d in sizes {
+        cv_assert(d >= 0 && d <= 2147483647, "invalid dimension size")?
+        if d == 0 { empty = true }
+    }
+    if empty {
+        m.create_nd(sizes, typ)?
+        return m
+    }
+    let stride = [0u64; 32]
+    let span = elem_size(typ)
+    let i = rank
+    while i > 0 {
+        i -= 1
+        let natural = span
+        if i + 1 < rank {
+            let n = sizes[i + 1].to_u64()
+            if stride[i + 1] > std.u64.MAX / n { fail_code(ERR_STS_OUT_OF_RANGE, "step overflow")? }
+            natural = stride[i + 1] * n
+        }
+        let step = if steps[i] == 0 { natural } else { steps[i] }
+        cv_assert(step >= natural && step % elem_size1(typ) == 0, "invalid byte step")?
+        cv_assert(i + 1 < rank || step == elem_size(typ), "last dimension must be packed")?
+        stride[i] = step
+        let count = sizes[i].to_u64() - 1
+        if count > (std.u64.MAX - span) / step { fail_code(ERR_STS_OUT_OF_RANGE, "source span overflow")? }
+        span += count * step
+    }
+    cv_assert(src.len() >= span, "source slice too small")?
+    m.create_nd(sizes, typ)?
+    let width = sizes[rank - 1].to_u64() * elem_size(typ)
+    let out = m.buf_mut()
+    for row in 0u64..out.len() / width {
+        let offset = 0u64
+        let index = row
+        let axis = rank - 1
+        while axis > 0 {
+            axis -= 1
+            let n = sizes[axis].to_u64()
+            offset += index % n * stride[axis]
+            index /= n
+        }
+        for j in 0u64..width {
+            out[row * width + j] = src[offset + j]
+        }
+    }
+    m
+}
+
 /// `Mat::create(rows, cols, type)` (`modules/core/src/matrix.cpp:529`): reuses allocation iff
 /// `dims <= 2 && old_rows == rows && old_cols == cols && old_type == typ && data != 0`, keeping
 /// existing `step` and pixels. Otherwise releases and allocates fresh tight rows (`step = cols*esz`).

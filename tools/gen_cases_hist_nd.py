@@ -43,6 +43,27 @@ def _hist(shape, rng, pad=0, zero=False):
     )
 
 
+def _padded_hist(shape, rng, idx):
+    # Padding markers must never contribute to a score or be projected.
+    # Exercise explicit gaps and implicit outer strides derived from them.
+    h = _hist(shape, rng)
+    row = 4 * shape[-1]
+    step = row + 4 * (1 + idx % 5)
+    chunk = struct.pack("<f", 10000.0)
+    data = bytearray()
+    for offset in range(0, len(h.data), row):
+        if offset:
+            data += chunk * ((step - row) // 4)
+        data += h.data[offset:offset + row]
+    h.data = bytes(data)
+    h.steps[-2] = step
+    for axis in range(len(shape) - 3, -1, -1):
+        h.steps[axis] = h.steps[axis + 1] * shape[axis + 1]
+    if idx % 2:
+        h.steps[:-2] = [0] * (len(shape) - 2)
+    return h
+
+
 def _compare(rng, idx):
     # Hit all six methods at each rank before introducing errors.
     method = idx % 6
@@ -87,6 +108,11 @@ _ERRORS = (
 
 def gen_case(op, spec, rng, idx):
     if op == "imgproc.compareHistND":
+        if idx >= 1000:
+            shape = [rng.randint(2, 5) for _ in range(3 + idx % 3)]
+            a = _padded_hist(shape, rng, idx)
+            b = a if idx % 7 == 0 else _padded_hist(shape, rng, idx + 1)
+            return [("i64", idx % 6)], [a, b], []
         return _compare(rng, idx)
     if op not in ("imgproc.calcHistND", "imgproc.calcBackProjectND"):
         return None
@@ -155,7 +181,8 @@ def gen_case(op, spec, rng, idx):
     if project:
         scale = rng.choice((-1.0, 0.0, 0.5, 1.0, 1.5, 8.0, 2048.0))
         params = [("i64vec", channels), ("f64vec", ranges), ("f64", scale)]
-        return params, [_hist(shape, rng), *images], []
+        histogram = _padded_hist(shape, rng, idx) if idx >= 1000 else _hist(shape, rng)
+        return params, [histogram, *images], []
 
     mask = no_array_spec()
     if fault in ("mask_size", "mask_type") or idx % 7 in (1, 3, 4, 5):

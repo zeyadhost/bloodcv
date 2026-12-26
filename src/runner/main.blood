@@ -21,7 +21,11 @@ priv fn process_frame_body(body: [u8]) -> std.bytes.Bytes {
         let kinds: Vec<u8> = Vec.with_capacity<u8>(nin)
         let first_roi = false
         for i in 0..nin {
-            let dm = decode_mat(mut c)?
+            // These read-only histograms can be copied into dense storage.
+            // Other operations can observe the original step or continuity.
+            let histogram = op == "imgproc.compareHist" || op == "imgproc.compareHistND" ||
+                (op == "imgproc.calcBackProjectND" && i == 0) || (op == "imgproc.calcBackProject" && i == 1)
+            let dm = decode_mat(mut c, histogram)?
             if i == 0u64 { first_roi = dm.2 }
             ins.push(move dm.0)
             kinds.push(dm.1)
@@ -29,7 +33,7 @@ priv fn process_frame_body(body: [u8]) -> std.bytes.Bytes {
         let npre = c.next_u32()?.to_u64()
         let pre: Vec<cv.Mat> = Vec.with_capacity<cv.Mat>(npre)
         for _ in 0..npre {
-            let dm = decode_mat(mut c)?
+            let dm = decode_mat(mut c, false)?
             pre.push(move dm.0)
         }
 
