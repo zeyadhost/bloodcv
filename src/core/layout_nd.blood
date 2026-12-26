@@ -1,0 +1,133 @@
+namespace cv
+
+// OpenCV 4.14.0, modules/core/src/matrix_transform.cpp:547 and :1139.
+// MatView retains the original axes for dense N-D storage. The 2-D paths
+// additionally support non-contiguous destinations when the C++ API allows it.
+
+/// Permute the axes of a continuous, single-channel matrix. Output axis i
+/// corresponds to input axis order[i].
+pub fn transpose_nd(src: MatView, order: [i64], mut dst: Mat) fails { Error } {
+    let n = src.dims().to_u64()
+    cv_assert(n > 0 && src.is_continuous(), "transposeND requires continuous input")?
+    if src.channels() != 1 || order.len() != n {
+        fail_code(ERR_STS_ERROR, "transposeND requires one channel and one entry per axis")?
+    }
+    if n == 2 && order[0] == 1 && order[1] == 0 {
+        transpose(src, mut dst)?
+        return
+    }
+
+    let shape = [0i64; 32]
+    let seen = [false; 32]
+    let outer = 0u64
+    for i in 0..n {
+        let j = order[i].to_u64()
+        if j >= n || seen[j] {
+            fail_code(ERR_STS_ERROR, "transposeND requires an axis permutation")?
+        }
+        seen[j] = true
+        shape[i] = src.nd_size(j)?
+        if i != j { outer = i + 1u64 }
+    }
+    dst.create_nd(shape[0u64..n], src.typ())?
+    cv_assert(dst.is_continuous(), "transposeND requires continuous output")?
+    let input = src.bytes_view()
+    let output = dst.buf_mut()
+    if outer == 0 {
+        let _ = std.slice.copy_bytes(mut output, input)
+        return
+    }
+    // The upstream general permutation asserts that the two data pointers
+    // differ, including the case of two null pointers on empty N-D input.
+    cv_assert(!input.is_empty(), "transposeND requires distinct data pointers")?
+
+    // Keep every unchanged trailing axis together in a single block. Advance
+    // a mixed-radix counter in output order, updating the byte offset in the
+    // original array without division or modulo inside the copy loop.
+    let stride = [0u64; 32]
+    let bytes = src.elem_size()
+    let axis = n
+    while axis > 0 {
+        axis -= 1u64
+        stride[axis] = bytes
+        bytes *= src.nd_size(axis)?.to_u64()
+    }
+    let block = stride[outer - 1u64]
+    let coord = [0u64; 32]
+    let read = 0u64
+    let write = 0u64
+    while write < output.len() {
+        let _ = std.slice.copy_bytes(mut output[write..write + block], input[read..read + block])
+        write += block
+        let i = outer
+        while i > 0 {
+            i -= 1u64
+            let step = stride[order[i].to_u64()]
+            if coord[i] + 1u64 < shape[i].to_u64() {
+                coord[i] += 1u64
+                read += step
+                break
+            }
+            read -= coord[i] * step
+            coord[i] = 0u64
+        }
+    }
+}
+
+/// Reverse a single axis. Accepted axes run from -src.dims() through
+/// src.dims() - 1. Each pixel keeps its channel order and exact bit pattern.
+pub fn flip_nd(src: MatView, mut dst: Mat, axis: i32) fails { Error } {
+    let n = src.dims()
+    if axis < -n || axis >= n {
+        fail_code(ERR_STS_ERROR, "flipND: given axis is out of range")?
+    }
+    let d = (if axis < 0 { axis + n } else { axis }).to_u64()
+    if n == 2 {
+        // Preserve padding on a reused destination. In particular, never
+        // address any bytes after the last logical source or destination row.
+        if src.is_empty() {
+            copy_to(src, mut dst)?
+        } else {
+            flip(src, mut dst, d.to_i32())?
+        }
+        return
+    }
+
+    let shape = [0i64; 32]
+    for i in 0..n.to_u64() {
+        shape[i] = src.nd_size(i)?
+    }
+    if src.is_empty() {
+        // Mat::copyTo releases an empty input and creates a 2-D result from
+        // size(). Reject cases where this would expose uninitialized pixels.
+        cv_assert(shape[0] == 0 || shape[1] == 0, "flipND: empty trailing axis")?
+        dst.release()
+        dst.create(shape[0].to_i32(), shape[1].to_i32(), src.typ())?
+        return
+    }
+    dst.create_nd(shape[0u64..n.to_u64()], src.typ())?
+    let input = src.bytes_view()
+    let output = dst.buf_mut()
+    let extent = shape[d].to_u64()
+    if extent == 1 {
+        let _ = std.slice.copy_bytes(mut output, input)
+        return
+    }
+    // Copy directly into reversed positions, avoiding an initial full copy
+    // followed by in-place swaps. An entire inner plane moves at once.
+    let block = src.elem_size()
+    for i in (d + 1u64)..n.to_u64() {
+        block *= shape[i].to_u64()
+    }
+    let group = block * extent
+    let base = 0u64
+    while base < output.len() {
+        let read = base + group
+        for i in 0..extent {
+            read -= block
+            let write = base + i * block
+            let _ = std.slice.copy_bytes(mut output[write..write + block], input[read..read + block])
+        }
+        base += group
+    }
+}
