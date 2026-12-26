@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITES = (
     "core_batch1", "core_batch2_rng_polar", "core_arithm_stat_dft", "core_matmul",
     "core_lapack", "imgproc_batch1", "imgproc_hist_nd",
-    "core_broadcast", "core_layout_nd", "core_matrix", "core_mix", "core_named_inputs",
+    "core_broadcast", "core_flip", "core_layout_nd", "core_matrix", "core_mix", "core_named_inputs",
     "core_reduce_arg", "core_svb", "core_svd", "core_transpose", "imgproc_integral",
     "imgproc_point_methods", "imgproc_threshold_simd", "imgproc_transform_regression", "imgproc_transforms",
     "simd_arithmetic", "simd_conversion",

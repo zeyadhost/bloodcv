@@ -133,3 +133,31 @@ test "flipND preserves row padding in a reused strided destination" {
     let horizontal = [3u8, 2, 1, 42, 6, 5, 4]
     for i in 0..7u64 { assert dst.buf_view()[i] == horizontal[i] }
 }
+
+test "flip reverses whole pixels and preserves row padding at shuffle boundaries" {
+    for cn in 1i32..19i32 {
+        for width in 1i32..36i32 {
+            let row = width.to_u64() * cn.to_u64()
+            let src = Mat.wrap_strided(3, width, make_type(CV_8U, cn), row + 7)?
+            let dst = Mat.wrap_strided(3, width, src.typ(), row + 5)?
+            let bytes = src.buf_mut()
+            for i in 0..bytes.len() { bytes[i] = (13 * i + 5).to_u8() }
+            let d = dst.buf_mut()
+            for i in 0..d.len() { d[i] = 171 }
+            for mode in [-1i32, 0, 1] {
+                flip(src.view_of(), mut dst, mode)?
+                for r in 0u64..3u64 {
+                    let y = if mode > 0 { r } else { 2u64 - r }
+                    for i in 0..row {
+                        let size = cn.to_u64()
+                        let x = if mode == 0 { i } else { row - (1 + i / size) * size + i % size }
+                        assert dst.buf_view()[r * dst.step() + i] == src.buf_view()[y * src.step() + x]
+                    }
+                    if r < 2 {
+                        for i in row..dst.step() { assert dst.buf_view()[r * dst.step() + i] == 171 }
+                    }
+                }
+            }
+        }
+    }
+}

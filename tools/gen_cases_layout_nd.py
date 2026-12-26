@@ -36,6 +36,20 @@ _BASIC = {op: list(_upstream(op == "core.transposeND")) for op in ("core.transpo
 
 
 def gen_case(op, spec, rng, idx):
+    if op == "core.flip" and idx >= 500:
+        # Force both sides of the vector boundary, including pixel widths
+        # that do not divide the 16-byte window and widths larger than it.
+        widths = (1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 15, 16, 17, 24, 32)
+        typ = make_type(CV_8U, widths[idx % len(widths)])
+        if idx % 4 == 0:
+            typ = rng.choice((CV_32F, make_type(5, 3), make_type(6, 3), make_type(2, 3)))
+        rows = rng.choice((1, 2, 3, 9, 15))
+        cols = rng.choice((1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 31, 32, 33, 257))
+        if idx in (888, 889):
+            rows, cols, typ = 511, 1025, make_type(CV_8U, 3)
+        src = _dense((rows, cols), typ, rng, pad=rng.choice((0, 8, 24)), roi=idx % 2)
+        dst = _dense((rows, cols), typ, rng, pad=rng.choice((0, 16, 32)), roi=idx % 3 == 0)
+        return [("i64", rng.choice((-2, -1, 0, 1, 3)))], [src], [dst]
     if op == "core.transpose" and idx >= 500:
         # Keep the original general cases, then probe every dispatch-table
         # width, all partial tiles, arbitrary float bits and preallocated strides.

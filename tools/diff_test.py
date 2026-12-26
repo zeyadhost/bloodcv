@@ -539,7 +539,7 @@ def compare_resp(oracle_r: dict, blood_r: dict, op: str, rule_ctx: dict):
         if kind != "metric":
             rule = {"type": "abs_rel", "atol": 1e-5, "rtol": 1e-5}
         if op.startswith(("core.hconcat", "core.vconcat", "core.mixChannels")) or op in {
-            "core.transpose", "core.transposeND", "core.flipND", "core.broadcast", "core.completeSymm",
+            "core.transpose", "core.transposeND", "core.flip", "core.flipND", "core.broadcast", "core.completeSymm",
             "core.LUT", "core.sort", "core.adjustROI", "core.copyMakeBorder", "core.bitwise_not",
             "imgproc.calcHist", "imgproc.calcHistND", "imgproc.calcBackProject", "imgproc.calcBackProjectND",
         }:

@@ -120,34 +120,37 @@ pub fn flip(src: MatView, mut dst: Mat, flip_mode: i32) fails { Error } {
     let esz = src.elem_size()
     let rows = src.rows.to_u64()
     let cols = src.cols.to_u64()
+    // Reverse complete pixels within each 16-byte window, preserving the
+    // byte order inside each pixel. For a 3-byte pixel the window advances
+    // by 15. The next store or scalar tail replaces the spare byte in bounds.
+    let advance = (16u64 / esz) * esz
+    let lanes = [0u8; 16]
+    if fm != 0 && cols * esz >= 16 {
+        for i in 0..advance {
+            lanes[i] = (16u64 - (i / esz + 1) * esz + i % esz).to_u8()
+        }
+    }
+    let shuffle = std.simd.u8x16.from_array(lanes)
     let dm = dst.mut_view()
     for r in 0..rows {
+        let srow = src.row(if fm > 0 { r } else { rows - 1 - r })
         let drow = dm.row_mut(r)
-        if fm > 0 {
-            let srow = src.row(r)
-            for c in 0..cols {
-                let so = (cols - 1u64 - c) * esz
-                let doff = c * esz
-                for b in 0..esz {
-                    drow[doff + b] = srow[so + b]
-                }
-            }
-        } else if fm == 0 {
-            let sr = rows - 1u64 - r
-            let srow = src.row(sr)
-            for i in 0..(cols * esz) {
-                drow[i] = srow[i]
-            }
-        } else {
-            let sr = rows - 1u64 - r
-            let srow = src.row(sr)
-            for c in 0..cols {
-                let so = (cols - 1u64 - c) * esz
-                let doff = c * esz
-                for b in 0..esz {
-                    drow[doff + b] = srow[so + b]
-                }
-            }
+        if fm == 0 {
+            for i in 0..srow.len() { drow[i] = srow[i] }
+            continue
+        }
+        let remaining = srow.len()
+        let out = 0u64
+        while advance != 0 && remaining >= 16 {
+            let block = std.simd.u8x16.load(srow, remaining - 16)
+            std.simd.u8x16.store(std.simd.u8x16.swizzle(block, shuffle), mut drow, out)
+            remaining -= advance
+            out += advance
+        }
+        while remaining > 0 {
+            remaining -= esz
+            for b in 0..esz { drow[out + b] = srow[remaining + b] }
+            out += esz
         }
     }
 }

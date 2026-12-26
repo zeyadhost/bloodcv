@@ -1,0 +1,34 @@
+{
+  "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+  "seed": 1616,
+  "cases_per_op": 2000,
+  "ops_in_order": [
+    "core.flip"
+  ],
+  "totals": {
+    "pass": 2000,
+    "fail": 0,
+    "unimplemented_blood": 0,
+    "unsupported_oracle": 0
+  },
+  "implemented_ops_count": 1,
+  "verified_ops_count": 1,
+  "verified_ops": [
+    "core.flip"
+  ],
+  "failing_ops": [],
+  "by_op": {
+    "core.flip": {
+      "pass": 2000,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 2000
+    }
+  },
+  "failure_samples": [],
+  "timing_s": {
+    "oracle": 0.19304299354553223,
+    "blood": 0.07976579666137695
+  }
+}
