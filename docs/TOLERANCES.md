@@ -75,7 +75,7 @@ Top-level structure:
 | `default` | tolerance object | Fallback for **float** outputs when no op/module entry matches: `{"type": "abs_rel", "atol": 1e-6, "rtol": 1e-6, ...}`. |
 | `int_default` | tolerance object | Fallback for **integer** matrix outputs: `{"type": "exact"}` (OpenCV integer pixel ops are integer-deterministic). |
 | `modules` | map `<module>` -> module object | Module fallbacks: each has `type`/`atol`/`rtol` (or `min_db`/`comparison` for `psnr_db` modules like `photo`) plus `by_dtype` and `justification`. Modules present: `core`, `imgproc`, `imgcodecs`, `calib3d`, `features2d`, `flann`, `ml`, `photo`, `video`, `videoio`, `objdetect`, `stitching`. |
-| `ops` | map `<module>.<OpenCVName>` -> op entry | Canonical op entries (216 ops plus aliases covering all 185 operations currently in `oracle/op_specs.json` plus SVD/PCA/kmeans/solvers/codecs/photo/features/objdetect/stitching extras). Key style matches wire `op_name` convention in `docs/TEST_PROTOCOL.md` (`core.add`, `imgproc.GaussianBlur`, `imgproc.cvtColor`, `imgproc.Sobel`). |
+| `ops` | map `<module>.<OpenCVName>` -> op entry | Canonical op entries (216 ops plus aliases covering all 188 operations currently in `oracle/op_specs.json` plus SVD/PCA/kmeans/solvers/codecs/photo/features/objdetect/stitching extras). Key style matches wire `op_name` convention in `docs/TEST_PROTOCOL.md` (`core.add`, `imgproc.GaussianBlur`, `imgproc.cvtColor`, `imgproc.Sobel`). |
 | `aliases` | map string -> canonical op key | Lookup aliases: snake_case names (`imgproc.gaussian_blur`, `core.add_weighted`, `core.cvt_color`) and alternate C++ module prefixes (`video.calcOpticalFlowFarneback` -> `imgproc.calcOpticalFlowFarneback`, since Farneback and PyrLK live in OpenCV module `video` but oracle registered them under `imgproc.*`). |
 
 The SVD and back-substitution tests compare every factor, solution and pseudoinverse entry.
@@ -366,6 +366,14 @@ Upstream legacy `CV_ResizeTest` tolerances (against its own reference formula, *
 - `tolerances.json` sets `8u` `exact` on `remap`/`warpAffine` (with exact `BilinearTab_i` port), `max_diff` 2 fallback on `warpPerspective` (float projective denominator), and float `abs_rel` `1e-4` (32F) / `1e-8` (64F).
 
 ### 4.5 Filters, thresholds, morphology, warps, drawing in `imgproc`
+
+The runner tightens the general float rules for the uniform histogram suites.
+`calcHist` accumulates int32 counts and converts once to float32. `calcBackProject` uses a
+single float32 multiplication followed by the destination cast. Both operations and their
+`ND` wire variants require identical bytes for the generated inputs, including float outputs.
+`compareHist` and `compareHistND` use the scalar absolute and relative tolerances of 1e-5
+for reduction order and square-root sensitivity near a zero Bhattacharyya distance.
+
 
 | Op category | OpenCV integer-exactness | Upstream test tolerance (`path:line`) | `tolerances.json` choice |
 | --- | --- | --- | --- |

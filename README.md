@@ -7,16 +7,19 @@ A native Blood port of OpenCV, targeting full functional parity with pinned upst
 (source tag `v0.0.23`, commit `f3fc22cb0beab5bef698feaf274a7d472deb61af`).
 
 BloodCV implements OpenCV algorithms natively in idiomatic Blood (zero-RC buffers, slice-based
-views, `simd<T, N>` kernels and `std.tasks` parallelism). It does **not** link OpenCV or wrap
-OpenCV C++ at runtime. The pinned native C++ OpenCV build is used strictly as a differential test
-oracle and performance baseline.
+views and `simd<T, N>` kernels). The current kernels run serially. BloodCV has no runtime
+dependency on OpenCV. The pinned native C++ build supplies the differential test oracle and
+performance baseline.
 
 ## Current status
 
-Full 1:1 parity is **not** yet claimed. See:
+The port is incomplete. Of 15,966 inventoried entries, 584 have evidence for the documented
+scope, including 478 constants, 90 core overloads and 16 imgproc overloads. Another 40 have
+implementations awaiting full verification. The remaining entries include 15,277 pending items
+and 65 marked inapplicable. See the per-overload notes for supported formats and exceptions.
 
-- [`PORTING.md`](PORTING.md) — machine-generated exhaustive parity matrix (every upstream API
-  mapped to its Blood symbol, implementation files, tests and verification status).
+- [`PORTING.md`](PORTING.md) — generated parity matrix with status, symbol mappings,
+  implementation files and test evidence for the inventoried declarations.
 - [`TESTING.md`](TESTING.md) — test strategy, differential wire protocol and reproduction commands.
 - [`BENCHMARKS.md`](BENCHMARKS.md) — native C++ vs native Blood methodology and raw measured results.
 - [`CHANGELOG.md`](CHANGELOG.md) — release/change history following Keep a Changelog 1.1.0.

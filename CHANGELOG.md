@@ -18,8 +18,8 @@ is tracked live in `PORTING.md` and `inventory/features.json`.
   sentinel `-9991` for unimplemented ops.
 - Differential test harness `tools/diff_test.py` with automatic crash/trap bisection, byte-exact vs
   tolerance comparisons, strict anti-false-pass guards (`-9991` and oracle `unknown op`), and JSON reports.
-- Native C++17 OpenCV reference oracle (`oracle/build/bcv_oracle`) with 165 registered ops (80 `core`,
-  85 `imgproc`), self-registration, and `smoke_test.py` (178 frames, 0 failures). Uses native C++ OpenCV
+- Native C++17 OpenCV reference oracle (`oracle/build/bcv_oracle`) with 188 registered operations (97 `core`,
+  91 `imgproc`), self-registration, and `smoke_test.py` (204 frames, 0 failures). Uses native C++ OpenCV
   shared libraries only, never Python bindings.
 - Native C++ microbenchmark runner (`benchmarks/cpp/cv_bench`) with 67 workloads, `malloc_count` verified
   `LD_PRELOAD` allocation counter, and `bench_runner.py`.
@@ -27,39 +27,43 @@ is tracked live in `PORTING.md` and `inventory/features.json`.
   upstream test cases, 256 upstream perf cases, module dependency graph) and `PORTING.md` generator
   with per-overload status overrides (`inventory/status_*.json`).
 
-### Verified (differential parity against native OpenCV C++ `4.14.0`)
+- Core support for parent-aware ROI adjustment, borders, lookup tables, concatenation, sorting,
+  range checks, masked NOT, array min/max and channel routing across multiple destinations.
+- Dense N-D transpose, axis flip, broadcasting, symmetric matrix completion and first/last index
+  reductions. Added upstream permutation, flip and broadcast fixtures.
+- Jacobi SVD, back substitution, affine and perspective transform solvers, integral images with
+  squared and tilted outputs, and dense uniform histograms over arrays of images.
+- Premultiplied RGBA and 51 subsampled YUV conversion codes. Added `cvt_color_two_plane`
+  and `cvt_color_two_plane_with` for separate NV12/NV21 planes with independent row strides.
+- Paired native measurements for 17 workloads, a WASI benchmark with native checksum checks,
+  and results from selected OpenCV performance tests. See [BENCHMARKS.md](BENCHMARKS.md).
+- Ordered differential replay with per-operation successful output counts. The 27 suites
+  cover 99,774 calls, including 22,061 expected errors. All 269 Blood release tests passed.
+  The inventory associates 106 overloads with evidence and records 478 matching constants.
 
-- 13 core layout/copy/convert overloads verified at 500 cases each (`6,500/6,500` cases in
-  `test_results/diff_core_batch1.json`): `transpose#0`, `flip#0`, `rotate#0`, `repeat#1`, `copyTo#1`
-  (`Mat::copyTo` masked overload), `setTo#0` (`Mat::setTo`, non-UB mask domain documented in `TESTING.md`),
-  `setIdentity#0`, `convertTo#0` (`Mat::convertTo`), `convertScaleAbs#0`, `split#0`, `merge#0`,
-  `extractChannel#0`, `insertChannel#0`. (`mixChannels` remains `implemented_unverified` for the
-  `ndsts = 1` slice scope.)
-- 384 numeric constants verified byte-exact against pinned OpenCV 4.14.0 header values via
-  `tools/verify_constants.py` (`0` mismatches): 114 `core` constants and all 270 `cv::COLOR_*`
-  `imgproc` conversion constants from `src/imgproc/color_consts.blood`.
-- 35 distinct `core` arithmetic, statistic, norm, min/max, reduce, and DFT C++ overload IDs
-  from 44 differential op suites (`22,000/22,000` cases at 500 per op, 0 failures) in
-  `test_results/diff_core_arithm_stat_dft.json`: `abs#0`, `absdiff#0`, `add#0`, `addWeighted#0`, `bitwise_and#0`, `bitwise_or#0`, `bitwise_xor#0`, `compare#0`, `countNonZero#0`, `dft#0`, `divide#0`, `exp#4`, `findNonZero#0`, `getOptimalDFTSize#0`, `idft#0`, `inRange#0`, `log#5`, `max#9`, `mean#0`, `meanStdDev#0`, `min#9`, `minMaxIdx#0`, `minMaxLoc#0`, `mulSpectrums#0`, `multiply#0`, `norm#2`, `norm#3`, `normalize#2`, `patchNaNs#0`, `pow#0`, `reduce#0`, `scaleAdd#0`, `sqrt#3`, `subtract#0`, `sum#0` (several overload IDs cover
-  both array and `Scalar` forms verified together; exact per-ID mapping and `blood_symbol` in
-  `inventory/status_core.json` and `PORTING.md`).
-- `core.gemm#0` and `core.mulTransposed#0` in pure safe Blood (`src/core/matmul.blood`) verified
-  500/500 cases each (`1,000/1,000`) in `test_results/diff_core_matmul.json`, with 26 unit tests.
-- 5 `core` linear algebra overloads verified at 500 cases each (`2,500/2,500` in
-  `test_results/diff_core_lapack.json`, 25 unit tests): `trace#0`, `determinant#0`, `invert#0`,
-  `solve#0`, `eigen#0` (`src/core/lapack.blood`, `cv.trace`, `cv.determinant`, `cv.invert`, `cv.solve`,
-  `cv.eigen` with upstream Jacobi eigenvalue/vector ordering and signs). Upstream OOB UB exclusions for
-  wide SVD `invert` and non-square non-normal `solve(DECOMP_EIG)` documented in `TESTING.md`.
-- 6 `imgproc` overloads verified at 500 cases each (`3,500/3,500` in `test_results/diff_imgproc_batch1.json`
-  plus `240/240` 3D/4D cases in `test_results/diff_imgproc_hist_nd.json`): `threshold#0`,
-  `adaptiveThreshold#0`, `equalizeHist#0`, `calcHist#0`, `calcBackProject#0`, `compareHist#0`.
-  `imgproc` batch 1 unit tests pass 18/18 in isolation.
-- Re-verified all 7 RNG/polar overloads (`3,500/3,500` cases in
-  `test_results/diff_core_batch2_rng_polar.json`): `randu#1`, `randn#0`, `randShuffle#0` byte-exact;
-  `magnitude#0`, `phase#0`, `cartToPolar#0`, `polarToCart#0` within float tolerances.
-- Pinned native C++ OpenCV test baseline with `opencv_extra` test data: `opencv_test_core`
-  5,539/5,539 and `opencv_test_imgproc` 1,829/1,829 pass (`TESTING.md`).
-- Core native unit tests pass 138/138 in isolation (including 26 `matmul` unit tests).
+### Changed
+
+- Separated the library, oracle client and benchmark into workspace members sharing the
+  Blood 0.0.23 toolchain pin. The benchmark and test client remain independent of OpenCV.
+- Vectorized unmasked byte and float arithmetic, weighted sums, conversion, byte thresholding
+  and horizontal flips. Tiled transpose and reused four independent counters for 8-bit histograms.
+- Status regeneration restores the header metadata before applying the current mappings.
+  Evidence now checks the pinned revision and requires successful calls.
+
+### Fixed
+
+- Corrected the public name for -220 to `ERR_OPENCL_API_CALL_ERROR`. The former
+  `ERR_OPENCL_NOT_SUPPORTED` name has no corresponding OpenCV error code. Added the
+  remaining GPU, OpenGL and OpenCL error constants and all three algorithm hints.
+- Restored N-D histogram accumulation with ties-to-even rounding. Backprojection visits
+  every selected channel and comparison respects 2D padding and higher-dimensional shapes.
+  Replaced the old 240-case report with 3,000 reproducible comparisons.
+- Corrected weighted-sum rounding at vector tails, SVD back substitution order, N-D allocation
+  reuse and transpose dispatch for unsupported pixel sizes.
+- Added `Mat.pack_nd` for non-overlapping byte strides. The runner now reads padded
+  histogram inputs correctly and checks nonempty output strides during differential replay.
+- Fixed the zero-dimensional noArray smoke fixture and made differential failures,
+  unimplemented operations and missing oracle operations fail the test command.
 
 ### Documentation
 

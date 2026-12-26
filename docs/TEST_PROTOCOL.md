@@ -42,7 +42,14 @@ Body fields in order:
 - `sizes: i32[ndims]` — for `ndims == 2`: `[rows, cols]`; for `ndims == 0`: empty.
 - `steps: u64[ndims]` — byte strides per dimension (`steps[ndims-1] == elemSize`, `steps[0]` = row stride). Ignored for `ndims == 0`.
 - `data_len: u64`, `data[data_len]` — raw bytes starting at `m.data` (element `(0,...)`) spanning the full strided matrix extent: for `ndims <= 1` or empty `0`, else `sum_{i=0}^{ndims-1} (sizes[i]-1)*steps[i] + elemSize_of_last_dim_row` — for 2D this is `(rows-1)*step[0] + cols*elemSize` when `rows > 0 && cols > 0`, else `0`.
-- `roi_parent: u8` — `0`: wrap external `data` directly via `cv::Mat(ndims, sizes, typ, data_ptr, steps_ptr)` (set `datastart = data`); `1`: allocate an owning parent `cv::Mat` with `2` extra padded rows (or one extra row when `ndims>=2`) and `32` extra bytes per row, place `data` copy at `(1, 4*elemSize)` offset inside it with `steps[0]` stride, and construct ROI header with `roi_parent` view (using `cv::Mat` submatrix or `ptr` offset + manual `Mat` header fields `data`, `datastart`, `datalimit`, `flags |= SUBMATRIX_FLAG`) so `isSubmatrix()` and `datastart != data` match a real ROI. On BloodCV side `roi_parent` is accepted and ignored (BloodCV views always track offset/step; `SUBMATRIX_FLAG` bit is reported when sub-rectangle of larger step).
+- `roi_parent: u8` selects direct external storage (0) or a 2D parent with a genuine submatrix header (1).
+  The oracle keeps the supplied step and places the ROI two rows into a parent filled with 0xCD.
+  Its horizontal byte offset is half the spare row capacity rounded down to an element boundary.
+- For rank three and above, zero steps derive from the next axis's effective stride and length.
+  `Mat.pack_nd` accepts fully supplied padded single-channel histograms for comparison and
+  backprojection. Other non-contiguous N-D inputs, non-contiguous N-D destinations and
+  higher-dimensional parent ROIs return -9991 in the Blood runner. The harness always
+  classifies that status as unsupported, including when an error is expected.
 
 ## Response frame
 
@@ -61,11 +68,11 @@ Body fields:
 5. `n_scalars: u32`, `scalars` (`n_scalars` `f64` values) — for scalar/double returns (`mean` uses 4-elem `out` or scalars per op spec; `norm`, `determinant`, `trace`, etc.)
 6. `n_ints: u32`, `ints` (`n_ints` `i64` values) — for integer returns (`countNonZero`, `minMaxLoc` indices via `i64` or `i64` vector).
 
-## Comparison rules (in `tools/diff_test.py` and `inventory/tolerances.json`)
+## Comparison rules (in `tools/diff_test.py` and `docs/tolerances.json`)
 
-- Both `status == 0`: check `n_outs`, `n_scalars`, `n_ints` counts; then per matrix compare `ndims`, `typ`, `sizes` exactly. Compare pixel bytes with `inventory/tolerances.json` mode for that op:
+- Both `status == 0`: check `n_outs`, `n_scalars`, `n_ints` counts; then per matrix compare `ndims`, `typ` and `sizes` exactly. Compare `steps` for nonempty outputs. Compare pixel bytes with `docs/tolerances.json` mode for that op:
   - `exact`: byte-identical (integer ops, bitwise, thresholds on 8U, masks, `copyTo` with integer types, exact layout ops like transpose/flip/split/merge on integer types).
   - `float`: per-element abs tolerance `atol` and rel tolerance `rtol` (`|a-b| <= atol + rtol*max(|a|,|b|)`), NaN matches NaN, +0/-0 equivalent unless `exact_bits` specified. Tolerances justified per `docs/TOLERANCES.md` and upstream `modules/ts` rules — never loosened to hide failures.
 - Both `status != 0`: require **equal non-zero status code** (OpenCV exception code parity). Record mismatched codes as failures.
-- One side errors / one side crashes / timeout: **failure** (recorded in `results/diff/*.json` with reproducing seed and case index).
+- One side errors / one side crashes / timeout: **failure** (recorded in `test_results/diff_*.json` with reproducing seed and case index).
 - No skipped failures. Cases that hit a documented toolchain blocker are marked `blocked` in the parity matrix with explicit issue/blocker description, never counted as verified.

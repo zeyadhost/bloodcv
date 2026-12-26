@@ -47,12 +47,14 @@ communicate over the binary wire protocol in [`docs/TEST_PROTOCOL.md`](docs/TEST
 - **No false passes from missing implementations:** a response with Blood sentinel `-9991` is counted
   as `unimplemented_blood` (never a pass); an oracle `-212` `"unknown op"` response is counted as
   `unsupported_oracle` (never a pass). Neither ever promotes an inventory feature to `verified`.
+- **Output layout checks** include rank, dimensions, type and actual byte steps for every
+  nonempty matrix. An empty header may retain an old step after release.
 - **Crash and trap localization:** `tools/diff_test.py` runs frames in batches via `subprocess.run` and
   **recursively bisects** any batch whose process exits non-zero, times out, or returns malformed/fewer
   response frames, until the exact failing frame is isolated. A native Blood trap (exit `101`), signal,
   or timeout is recorded as a **failure** (`crash: ...`), never skipped or treated as matching an oracle
   exception.
-- **Edge-case input matrix:** every op's generator exercises random shapes (`0x0`, `0x5`, `5x0` empty
+- **Edge-case input matrix:** across the suites, generators exercise random shapes (`0x0`, `0x5`, `5x0` empty
   mats, `1x1`, `1x7`, `7x1` single row/col, non-square odd sizes, powers of two, non-multiples of SIMD
   widths), depths `CV_8U`/`CV_8S`/`CV_16U`/`CV_16S`/`CV_32S`/`CV_32F`/`CV_64F`/`CV_16F`, channel counts
   `1..5` (and up to `64` for `transpose` stride/element-size limits), non-contiguous custom strides
@@ -305,29 +307,71 @@ compiler UB) is modeled explicitly in BloodCV and verified byte/value-exact agai
   groups in `u32` and reinterprets as `i32` (`reduce_c_generic.hpp:192-198`). Modeled in
   `reduce_col_sum2_i16` and verified.
 
-## Verified differential coverage summary (local sync)
+## Replayed differential evidence
 
-All differential numbers below come from committed JSON reports produced by
-`tools/diff_test.py` comparing `oracle/build/bcv_oracle` (native C++ OpenCV `4.14.0` at `0654a42e...`,
-built with `-O3`, `WITH_IPP=OFF`, `WITH_TBB=OFF`, pthreads) against the native Blood runner
-`build/bloodcv_runner`. `verified` statuses in `PORTING.md` are generated only from these reports plus
-header-verified constants (`tools/verify_constants.py`), and only for overload IDs actually invoked by
-the C++ oracle handlers.
+The release runner completed all 27 ordered suites against the pinned native C++ oracle.
+Of 99,774 comparisons, 77,713 returned successful results and 22,061 matched the expected
+OpenCV error code. No failures, missing implementations or unknown oracle operations occurred
+in these suites. The 269 Blood release tests passed without refusals or skips. These totals
+describe the workloads below. Only the specific overloads mapped in `PORTING.md` have evidence.
 
-| Report (`test_results/`) | Ops | Cases/op | Result |
-| --- | --- | --- | --- |
-| `diff_core_batch1.json` | 13 layout/copy/convert/channel ops (`transpose`, `flip`, `rotate`, `repeat`, `copyTo`, `setTo`, `setIdentity`, `convertTo`, `convertScaleAbs`, `split`, `merge`, `extractChannel`, `insertChannel`) | 500 | **6,500 / 6,500 pass, 0 fail** (`setTo` non-UB mask domain; `mixChannels` kept `implemented_unverified`) |
-| `diff_core_batch2_rng_polar.json` | 7 (`randu`, `randn`, `randShuffle`, `magnitude`, `phase`, `cartToPolar`, `polarToCart`) | 500 | **3,500 / 3,500 pass, 0 fail** (`randu`/`randn`/`randShuffle` byte-exact; polar ops use exact AVX2 `fastAtan` FMA/FNMADD and `fastAtan64f` 128-element block model) |
-| `diff_core_arithm_stat_dft.json` | 44 arithm/stat/math/DFT ops | 500 | **22,000 / 22,000 pass, 0 fail** (see list below) |
-| `diff_core_matmul.json` | 2 (`core.gemm`, `core.mulTransposed`) | 500 | **1,000 / 1,000 pass, 0 fail** (`gemm#0` and `mulTransposed#0` verified, including `32F`/`64F` and complex `2ch` types) |
-| `diff_core_lapack.json` | 5 (`core.trace`, `core.determinant`, `core.invert`, `core.solve`, `core.eigen`) | 500 | **2,500 / 2,500 pass, 0 fail** (`trace#0`, `determinant#0`, `invert#0`, `solve#0`, `eigen#0` overloads verified) |
-| `diff_imgproc_batch1.json` | 7 `imgproc` batch 1 ops | 500 | **3,500 / 3,500 pass, 0 fail** (`threshold`, `adaptiveThreshold`, `equalizeHist`, `calcHist`, `calcBackProject`, `compareHist` overloads verified; `cvtColor` partial — see below) |
-| `diff_imgproc_hist_nd.json` | 2 (`calcHist`, `calcBackProject`, 3D and 4D) | 120 | **240 / 240 pass, 0 fail** (supplemental N-D evidence for the two overloads above) |
+Each row links to the actual operation order, seed, per-operation counts and results. Retain the
+order when reproducing a seed because multiple operations can consume the same random stream.
+`tools/replay_differentials.py` writes into a temporary directory and checks each regenerated
+report against the committed counts. A change from a successful return to a matching error
+fails this check. The arithmetic span suites also require every call to return an output.
+
+| Report | Seed | Cases per op | Calls | Successful | Matching errors |
+|---|---:|---:|---:|---:|---:|
+| [core_batch1](test_results/diff_core_batch1.json) | 20261226 | 500 | 6,500 | 5,224 | 1,276 |
+| [core_batch2_rng_polar](test_results/diff_core_batch2_rng_polar.json) | 20261226 | 500 | 3,500 | 2,894 | 606 |
+| [core_arithm_stat_dft](test_results/diff_core_arithm_stat_dft.json) | 20261226 | 500 | 22,000 | 16,672 | 5,328 |
+| [core_matmul](test_results/diff_core_matmul.json) | 20261226 | 500 | 1,000 | 692 | 308 |
+| [core_lapack](test_results/diff_core_lapack.json) | 20261226 | 500 | 2,500 | 1,979 | 521 |
+| [imgproc_batch1](test_results/diff_imgproc_batch1.json) | 20261226 | 500 | 3,500 | 2,500 | 1,000 |
+| [imgproc_hist_nd](test_results/diff_imgproc_hist_nd.json) | 4242 | 1,000 | 3,000 | 2,462 | 538 |
+| [imgproc_hist_strides](test_results/diff_imgproc_hist_strides.json) | 2484 | 1,500 | 3,000 | 2,561 | 439 |
+| [imgproc_alpha](test_results/diff_imgproc_alpha.json) | 125126 | 1,500 | 1,500 | 999 | 501 |
+| [imgproc_yuv](test_results/diff_imgproc_yuv.json) | 420422 | 3,387 | 6,774 | 5,223 | 1,551 |
+| [core_broadcast](test_results/diff_core_broadcast.json) | 20261226 | 1,000 | 2,000 | 1,521 | 479 |
+| [core_flip](test_results/diff_core_flip.json) | 1616 | 2,000 | 2,000 | 2,000 | 0 |
+| [core_layout_nd](test_results/diff_core_layout_nd.json) | 20261226 | 1,000 | 2,000 | 1,549 | 451 |
+| [core_matrix](test_results/diff_core_matrix.json) | 20261226 | 500 | 6,500 | 4,319 | 2,181 |
+| [core_mix](test_results/diff_core_mix.json) | 20261226 | 1,000 | 3,000 | 1,797 | 1,203 |
+| [core_named_inputs](test_results/diff_core_named_inputs.json) | 20261226 | 1,000 | 5,000 | 4,469 | 531 |
+| [core_reduce_arg](test_results/diff_core_reduce_arg.json) | 20261226 | 1,000 | 2,000 | 1,630 | 370 |
+| [core_svb](test_results/diff_core_svb.json) | 20261226 | 1,500 | 1,500 | 1,124 | 376 |
+| [core_svd](test_results/diff_core_svd.json) | 20261226 | 1,000 | 1,000 | 937 | 63 |
+| [core_transpose](test_results/diff_core_transpose.json) | 20261226 | 1,500 | 1,500 | 1,332 | 168 |
+| [imgproc_integral](test_results/diff_imgproc_integral.json) | 20261226 | 500 | 1,500 | 1,309 | 191 |
+| [imgproc_point_methods](test_results/diff_imgproc_point_methods.json) | 474 | 2,500 | 2,500 | 2,216 | 284 |
+| [imgproc_threshold_simd](test_results/diff_imgproc_threshold_simd.json) | 20261226 | 1,500 | 3,000 | 1,444 | 1,556 |
+| [imgproc_transform_regression](test_results/diff_imgproc_transform_regression.json) | 712 | 1,500 | 3,000 | 1,896 | 1,104 |
+| [imgproc_transforms](test_results/diff_imgproc_transforms.json) | 20261226 | 1,000 | 6,000 | 4,964 | 1,036 |
+| [simd_arithmetic](test_results/diff_simd_arithmetic.json) | 20261226 | 500 | 2,000 | 2,000 | 0 |
+| [simd_conversion](test_results/diff_simd_conversion.json) | 20261226 | 1,000 | 2,000 | 2,000 | 0 |
+
+The 3,000-case histogram suite supersedes an older 240-case report that lacked a matching
+generator. It covers masked and unmasked images, global and repeated channel numbers, implicit
+single-channel planes, fractional accumulators, all six comparison methods, padded 2D matrices
+and packed 3D through 5D bins. The runner requires byte-identical counts and projections.
+The stride suite adds 500 padded input cases per operation after the first 1,000 cases.
+`Mat.pack_nd` makes an owned contiguous copy of a non-overlapping N-D byte layout.
+The runner uses it for read-only single-channel histograms in backprojection and comparison.
+Padded N-D output storage, N-D parent ROIs and padding in layout-sensitive operations
+return the unsupported sentinel. These cases cannot count as matching errors.
+
+The new layout suites compare raw bytes including float NaN payloads and signed zeros. They
+exercise all three `mixChannels` forms with preallocated outputs. The named-input cases cover
+the InputArray overloads of `min` and `max`. The bitwise NOT generator exercises masks.
+Selected native upstream tests passed in [axis_tests.log](test_results/upstream/axis_tests.log)
+and [hist_tests.log](test_results/upstream/hist_tests.log). The histogram regression checks
+the expected 1,000 bins at both upstream upper bounds. Blood has no runtime optimization toggle.
 
 The 44 ops in `diff_core_arithm_stat_dft.json`:
 `add`, `addScalar`, `subtract`, `subtractScalar`, `subtractScalarFrom`, `multiply`, `multiplyScalar`,
 `divide`, `divideScalar`, `scaleAdd`, `addWeighted`, `absdiff`, `absdiffScalar`, `bitwise_and`,
-`bitwise_or`, `bitwise_xor`, `bitwise_not` (unmasked), `min`, `max`, `minScalar`, `maxScalar`, `compare`,
+`bitwise_or`, `bitwise_xor`, `bitwise_not`, `min`, `max`, `minScalar`, `maxScalar`, `compare`,
 `inRange`, `sqrt`, `pow`, `exp`, `log`, `absMat`, `patchNaNs`, `sum`, `mean`, `meanStdDev`, `countNonZero`,
 `findNonZero`, `norm`, `normDiff`, `normalize`, `minMaxLoc`, `minMaxIdx`, `reduce`, `dft`, `idft`,
 `mulSpectrums`, `getOptimalDFTSize`.
@@ -349,20 +393,36 @@ Notable exact kernel models behind these passes (upstream 4.14.0 AVX2 dispatch o
   `DFT_ROWS` `rowDft` `dst_full_len` `memset` + `complementComplex` behavior (leaving preallocated `dst`
   tails untouched exactly like upstream), and exact `nonzeroRows` handling per `rowDft` stage order.
 
-### Partial-domain overloads intentionally NOT marked `verified`
+### Color conversion scope and header checks
 
-BloodCV never marks a C++ overload `verified` when only part of its parameter domain is verified:
+- `imgproc:cv:cvtColor#0` remains partial. The 113 numeric codes include 60 original conversions,
+  two alpha conversions and 51 subsampled YUV conversions. In each extended `cvtColor` suite
+  the first 500 cases exercise the original families. Cases 500–1499 cover premultiplied alpha,
+  including all 65,536 byte and alpha pairs in both directions. Cases 1500–3386 in the YUV
+  run cover I420, YV12, NV12, NV21, UYVY, YUY2 and YVYU. Remaining Bayer and Lab/Luv codes
+  return -206 (`StsBadFlag`). The general entry point uses the default algorithm hint.
+- The separate `cvtColorTwoPlane` overload uses all eight NV12/NV21 conversion codes, with
+  all three hints, independent row strides, padded destinations and malformed dimensions.
+  The pinned implementation can overread a single-channel byte UV plane. Blood rejects a
+  chroma row with insufficient storage using -215. That unsafe input has a Blood-only test.
+- `tools/verify_constants.py` checks 478 exported integer values by qualified name and compiles
+  one static assertion per value against the pinned core and imgproc headers. This covers all
+  55 error codes, including OpenCL API call error (-220), and three algorithm hints.
 
-- `imgproc:cv:cvtColor#0` is `implemented_unverified` even though `cv.imgproc.cvt_color` / `cvt_color_cn`
-  pass 500/500 cases on the **60 implemented conversion codes**: Bayer, Lab/Luv, multi-plane/4:2:0/UYVY/
-  YUY2 YUV, and `mRGBA` (`125`/`126`) codes remain `pending` and return `-206` (`StsNotImplemented`).
-  They are never marked `not_applicable` for C++ APIs.
-- `core:cv:bitwise_not#0` is `implemented_unverified` because the oracle handler calls unmasked
-  `cv::bitwise_not(src, dst)` (500/500 verified) and did not exercise `mask`.
-- `core:cv:min#8` and `core:cv:max#8` (`InputArray` overloads) are `implemented_unverified` at signature
-  level (Mat-Mat exercised on `#9` 500/500; `Scalar` forms exercised via `minScalar`/`maxScalar` 500/500).
-- `core:cv:mixChannels#2` stays `implemented_unverified` (`ndsts = 1` slices verified; general `ndsts > 1`
-  vector overload not claimed).
+### Safety boundaries in the new kernels
+
+The following are deliberate safe results in cases where upstream can read invalid storage,
+divide by zero or hang. They are excluded from matching-error totals for those unsafe inputs.
+
+- `checkRange` on CV_16F returns -210. The pinned fallback in `mathfuncs.cpp` interprets the
+  samples as 64-bit values. Sort and channel mixing reject unsupported half precision with -215.
+- SVD with one empty axis and requested vectors returns -215. The pinned Jacobi implementation
+  can crash on a 0 by 5 CV_64F matrix with FULL_UV. NO_UV is a separate path.
+- Empty tilted integrals and nonconstant border expansion of an empty image return -215.
+  The upstream tilted kernel reads its first row and column. Reflecting an empty axis may loop.
+- Axis reductions reject empty reduction axes. Nonidentity broadcasts across zero axes and
+  unsafe empty trailing axes in N-D flips return -215. Address span overflow returns -211.
+  Strided flip tests compare logical bytes without writing beyond the last logical row.
 
 ### Upstream test baseline with `opencv_extra` (native C++ reference health)
 
@@ -384,39 +444,31 @@ safety (a safe superset of C++ indeterminate initial bytes).
 
 ## Reproducing verification locally
 
+Run from the repository root with the pinned native reference libraries available.
+
 ```sh
-# 1. Build the native C++ OpenCV oracle (links pinned opencv-install libs; never runs ninja there)
+export BLOOD_TOOLCHAIN_AUTO=0 BLOOD_JOBS=3
 python3 oracle/build.py
 python3 oracle/smoke_test.py
-
-# 2. Build the native BloodCV differential runner (isolated file set from src/runner + integrated core)
-python3 tools/build_runner_isolated.py
-
-# 3. Run differential tests against the oracle
-python3 tools/diff_test.py --ops core.add,core.exp,core.dft,core.gemm --cases 500 --batch-size 50 \
-  --out test_results/my_diff_report.json
-
-# 4. Run native Blood unit tests in isolation (safe while parallel module files are in flight)
-#    or directly via `blood test` on an explicit test target when building the whole package.
-python3 tools/run_tests_isolated.py --dir /tmp/bcv_ut_core \
-  --files src/core/consts.blood src/core/error.blood src/core/sat.blood src/core/types.blood \
-    src/core/mat.blood src/core/setto.blood src/core/copy.blood src/core/convert.blood \
-    src/core/layout.blood src/core/rng.blood src/core/polar.blood src/core/explog_tab.blood \
-    src/core/arithm.blood src/core/stat.blood src/core/dft_tab.blood src/core/dft.blood src/core/matmul.blood \
-  --tests src/core/arithm_stat_tests.blood src/core/core_basics_tests.blood \
-    src/core/matrix_ops_tests.blood src/core/rng_polar_tests.blood src/core/matmul_tests.blood --release
-
-# 5. Verify header constants and regenerate inventory statuses + PORTING.md
+blood check src
+blood lint src
+blood test src --release
+mkdir -p build
+blood build cv_runner.main --release --opt 3 -o build/bloodcv_runner
+python3 tools/check_runner.py -v
+python3 tools/replay_differentials.py
 python3 tools/verify_constants.py
 python3 tools/sync_porting_status.py
+python3 tools/gen_inventory.py
 ```
 
-Note: `blood build` / `blood test` at workspace load scope read all `.blood` files in the package; while
-parallel module workers have unfinished files in `src/`, use the isolated tools above (they symlink the
-Blood `.blood` store and copy only the explicitly listed sources into a clean temporary package).
-Once all integrated modules compile together, full-package `blood check src/ --all-errors` and
-`blood test` are also run and recorded.
+For an individual regression, copy `ops_in_order`, `seed` and `cases_per_op` from its report.
+Pass `--arithmetic-spans` when recorded. For example, the dense histogram replay is
 
-Raw differential JSON reports live in `test_results/` and are committed locally as evidence (nothing is
-pushed to GitHub). Status fragments live in `inventory/status_<module>.json` and merge via
-`python3 tools/gen_inventory.py --update-status`.
+```sh
+python3 tools/diff_test.py --ops imgproc.calcHistND,imgproc.calcBackProjectND,imgproc.compareHistND \
+  --cases 1000 --seed 4242 --out /tmp/bloodcv_histogram.json
+```
+
+The library, runner and benchmark are separate workspace members. The workspace pins Blood
+0.0.23. `ldd build/bloodcv_runner` on the test host lists only libc, the loader and the vDSO.

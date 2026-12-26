@@ -18,46 +18,22 @@ python3 oracle/smoke_test.py
 
 Other modes:
 - `oracle/build/bcv_oracle --selftest` (exit 0 on sanity pass)
-- `oracle/build/bcv_oracle --list-ops` (165 names, one per line)
+- `oracle/build/bcv_oracle --list-ops` (188 names, one per line)
 - `oracle/build/bcv_oracle --dump-specs` (prints exact `op_specs.json` content)
 - `oracle/build/bcv_oracle` (default): persistent stdin/stdout BCV1/RCV1 server until EOF, flushes after every response.
 
 `CMakeLists.txt` is also provided for standalone CMake builds into a separate build dir (do not point CMake at `opencv-build`).
 
-## Registered ops: 165 total (`80 core.*`, `85 imgproc.*`)
+## Registered operations
 
-`core` (`core.` prefix):
-`add`, `addScalar`, `subtract`, `subtractScalar`, `subtractScalarFrom`, `multiply`, `multiplyScalar`,
-`divide`, `divideScalar`, `scaleAdd`, `addWeighted`, `absdiff`, `absdiffScalar`, `bitwise_and`,
-`bitwise_or`, `bitwise_xor`, `bitwise_not`, `min`, `max`, `minScalar`, `maxScalar`, `compare`, `inRange`,
-`convertScaleAbs`, `convertTo`, `sqrt`, `pow`, `exp`, `log`, `absMat`, `patchNaNs`, `sum`, `mean`,
-`meanStdDev`, `countNonZero`, `norm`, `normDiff`, `normalize`, `minMaxLoc`, `minMaxIdx`, `reduce`,
-`transpose`, `flip`, `rotate`, `repeat`, `copyTo`, `setTo`, `setIdentity`, `LUT`, `merge`, `split`,
-`mixChannels`, `extractChannel`, `insertChannel`, `gemm`, `mulTransposed`, `determinant`, `trace`,
-`invert`, `solve`, `eigen`, `cartToPolar`, `polarToCart`, `magnitude`, `phase`, `dft`, `idft`,
-`mulSpectrums`, `getOptimalDFTSize`, `hconcat`, `vconcat`, `sort`, `sortIdx`, `randu`, `randn`,
-`randShuffle`, `borderInterpolate`, `copyMakeBorder`, `checkRange`, `findNonZero`.
-
-`imgproc` (`imgproc.` prefix):
-`cvtColor`, `cvtColorTwoPlane`, `threshold`, `adaptiveThreshold`, `blur`, `boxFilter`, `sqrBoxFilter`,
-`GaussianBlur`, `medianBlur`, `bilateralFilter`, `filter2D`, `sepFilter2D`, `Sobel`, `Scharr`, `Laplacian`,
-`erode`, `dilate`, `morphologyEx`, `getStructuringElement`, `resize`, `remap`, `warpAffine`,
-`warpPerspective`, `getRotationMatrix2D`, `getAffineTransform`, `getPerspectiveTransform`,
-`invertAffineTransform`, `integral`, `integralSqSum`, `calcHist`, `calcBackProject`, `compareHist`,
-`equalizeHist`, `matchTemplate`, `Canny`, `cornerHarris`, `cornerMinEigenVal`, `cornerSubPix`,
-`goodFeaturesToTrack`, `HoughLines`, `HoughLinesP`, `HoughCircles`, `findContours`, `drawContours`,
-`contourArea`, `arcLength`, `boundingRect`, `minEnclosingCircle`, `minAreaRect`, `convexHull`,
-`convexityDefects`, `approxPolyDP`, `pointPolygonTest`, `moments`, `matchShapes`, `isContourConvex`,
-`fitEllipse`, `fitLine`, `fillPoly`, `fillConvexPoly`, `polylines`, `line`, `arrowedLine`, `rectangle`,
-`circle`, `ellipse`, `putText`, `getTextSize`, `clipLine`, `distanceTransform`,
-`distanceTransformWithLabels`, `floodFill`, `connectedComponents`, `connectedComponentsWithStats`,
-`pyrDown`, `pyrUp`, `buildPyramid`, `accumulate`, `accumulateSquare`, `accumulateProduct`,
-`accumulateWeighted`, `createHanningWindow`, `phaseCorrelate`, `calcOpticalFlowPyrLK`,
-`calcOpticalFlowFarneback`.
+The registry exposes 97 core and 91 imgproc operation names. The generated
+[`op_specs.json`](op_specs.json) lists all 188 names, ordered parameters and output slots.
+Run `oracle/build/bcv_oracle --list-ops` to inspect the binary. Multiple names may exercise
+distinct overloads of the same C++ function. Registration alone makes no claim about Blood coverage.
 
 ## `op_specs.json` schema & conventions (for Blood runner)
 
-Top-level shape: `{"ops": {"<op_name>": { ... }}}` — keys are exactly the 165 strings in `--list-ops`.
+Top-level shape: `{"ops": {"<op_name>": { ... }}}` — keys are exactly the 188 strings in `--list-ops`.
 Each entry:
 - `params`: ordered list `{"name": str, "kind": "i64"|"f64"|"str"|"scalar"|"i64vec"|"f64vec", "default": <JSON literal or null>}`.
   - Pass params positionally by `pkind` matching `kind`: `i64`→pkind 1, `f64`→pkind 0, `str`→pkind 2, `scalar`→pkind 3, `i64vec`→pkind 4, `f64vec`→pkind 5.
@@ -86,12 +62,14 @@ Each entry:
 - `core.integral` (`imgproc.integral`): `outs = [sum]`; `imgproc.integralSqSum`: `outs = [sum, sqsum]`.
 - `imgproc.threshold`: `outs = [thresholded]`, `scalars = [threshold_return]`.
 - `core.merge`: `outs = [merged]` from all `ins` (`n` single-channel mats). `core.split`: `outs` = all channels (`vector_outs = true`).
-- `core.mixChannels`: `ins` = source mats, param `fromTo` i64vec; `outs[0]` is dst — caller should pass preallocated `n_pre=1` (or it is created as `rows x cols` with `pairs` channels when empty).
+- `core.mixChannels`, `core.mixChannelsArray` and `core.mixChannelsVector` accept the source matrices in `ins` and channel pairs in `fromTo`. Preallocate every destination via `n_pre`. Unmapped channels retain their initial bytes.
+- `imgproc.cvtColorTwoPlane` accepts planes `[Y, UV]` with independent steps and integer parameters `code` and `hint`. Wire defaults are 91 (NV12 to BGR) and 0 (default algorithm).
+- `imgproc.calcHistND` accepts `[mask, *images]` with `kind=1` for an absent mask. Use one preallocated histogram to test accumulation. `imgproc.calcBackProjectND` accepts `[hist, *images]`. Channel numbers span the input images in order. `imgproc.compareHistND` accepts two histograms and a method. These names use the same parameters as their single-image counterparts. Differential coverage uses dense storage above rank two and allows padded 2D planes.
 - `core.insertChannel`: `ins = [src_channel, dst_template]`; clones `ins[1]` into `outs[0]` when `outs[0]` is empty and runs `cv::insertChannel`.
 - `core.copyTo` / `core.setTo` / `core.setIdentity`: pass mask (optional) in `ins[1]` (`kind=1` for `noArray()`). `setTo`/`setIdentity` clone `ins[0]` into `outs[0]` only if `outs[0]` is empty, so **pass `n_pre=1` to test masked write into preallocated/ROI dst**.
 - Optional masks passed in `ins` slots (`kind=1` → `cv::noArray()`; `kind=0` empty Mat also treated as empty mask by OpenCV):
   - `core.add`, `core.subtract`, `core.multiply` (no mask for mul — multiply uses scale/dtype): mask for add/subtract is `ins[2]`; `core.addScalar`/`subtractScalar` mask `ins[1]`.
-  - Bitwise and/or/xor mask `ins[2]`; `core.mean` mask `ins[1]`; `core.meanStdDev` mask `ins[1]`; `core.norm` mask `ins[1]`; `core.normDiff` mask `ins[2]`; `core.normalize` mask `ins[1]`; `core.minMaxLoc` mask `ins[1]`.
+  - Bitwise NOT mask `ins[1]`, and/or/xor mask `ins[2]`; `core.mean` mask `ins[1]`; `core.meanStdDev` mask `ins[1]`; `core.norm` mask `ins[1]`; `core.normDiff` mask `ins[2]`; `core.normalize` mask `ins[1]`; `core.minMaxLoc` mask `ins[1]`.
   - `core.gemm`: `ins = [A, B, C_optional]` (`kind=1` or omitted → no C); `core.mulTransposed`: `ins = [src, delta_optional]` (`kind=1` → no delta).
   - `imgproc.remap`: `ins = [src, map1, map2_optional]`; `imgproc.matchTemplate`: `ins = [image, templ, mask_optional]`.
   - `imgproc.goodFeaturesToTrack`: `ins = [image, mask_optional]`, `outs = [Nx1 CV_32FC2 corners]` (empty Mat when 0 corners).
@@ -135,7 +113,7 @@ Each entry:
 
 ## Smoke evidence
 
-`python3 oracle/smoke_test.py` runs **178 frames over one persistent subprocess**:
-- `strict_verified_passed = 58`, `strict_failures = 0`
-- `distinct_ops = 165` (every registered op executed over the wire), all sweep calls returned `status = 0`
+`python3 oracle/smoke_test.py` runs **204 frames over one persistent subprocess**:
+- `strict_verified_passed = 63`, `strict_failures = 0`
+- `distinct_ops = 188` (every registered op executed over the wire), all sweep calls returned `status = 0`
 - Covers non-contiguous `steps[0]` (`rows=5, cols=7, CV_8UC3` with `step0=32`), `roi_parent=1` input & preallocated ROI output (`n_pre=1`, `step=32`), `kind=1` `noArray()` masks, all 6 param kinds (`f64`, `i64`, `str`, `scalar`, `i64vec`, `f64vec`), and 3 exact exception codes (`-215` on `countNonZero` CV_8UC3, `-215` on non-square `determinant`, `-209` on size-mismatched `add`).
