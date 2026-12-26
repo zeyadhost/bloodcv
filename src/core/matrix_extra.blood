@@ -412,6 +412,28 @@ priv fn mx_toggle_f64_bits(bits: u64) -> i64 {
     if b < 0 { b ^ 0x7fffffffffffffff } else { b }
 }
 
+/// checkRange with a null position pointer. Contiguous N-D arrays can be
+/// scanned in zero-copy chunks without projecting a bad pixel onto two axes.
+pub fn check_range_no_pos(a: MatView, quiet: bool, min_val: f64, max_val: f64) -> bool fails { Error } {
+    if a.dims() <= 2 {
+        let (valid, _, _) = check_range(a, quiet, min_val, max_val)?
+        return valid
+    }
+    let bytes = a.bytes_view()
+    let size = a.elem_size()
+    let offset = 0u64
+    while offset < bytes.len() {
+        let left = (bytes.len() - offset) / size
+        let count = if left > 2147483647u64 { 2147483647u64 } else { left }
+        let step = count * size
+        let plane = MatView.from_slice(bytes[offset..offset + step], 1, count.to_i32(), a.typ(), step)?
+        let (valid, _, _) = check_range(plane, quiet, min_val, max_val)?
+        if !valid { return false }
+        offset += step
+    }
+    true
+}
+
 /// Returns (valid, first bad column, first bad row). Like the C++ oracle, the
 /// position starts at (0, 0) and is overwritten only when an invalid pixel is found.
 pub fn check_range(a: MatView, quiet: bool, min_val: f64, max_val: f64) -> (bool, i32, i32) fails { Error } {

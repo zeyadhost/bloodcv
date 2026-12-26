@@ -38,6 +38,20 @@ test "checkRange with reported position requires at most two dimensions" {
     assert code == ERR_STS_ASSERT
 }
 
+test "checkRange without a position scans all channels on all N-D planes" {
+    let nd = Mat.empty()
+    nd.create_nd([2, 3, 4], CV_8UC2)?
+    assert check_range_no_pos(nd.view_of(), true, 0.0, 10.0)?
+    let buf = nd.buf_mut()
+    buf[47] = 10u8
+    assert !check_range_no_pos(nd.view_of(), true, 0.0, 10.0)?
+    let code = try {
+        let _ = check_range_no_pos(nd.view_of(), false, 0.0, 10.0)?
+        0i32
+    } catch { e => e.code }
+    assert code == ERR_STS_OUT_OF_RANGE
+}
+
 test "checkRange reversed integer interval on empty input matches native assertion" {
     let empty = Mat.new2(0, 3, CV_8UC1)?
     let code = try {
