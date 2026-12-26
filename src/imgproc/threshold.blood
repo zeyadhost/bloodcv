@@ -19,30 +19,60 @@ namespace cv.imgproc
 
 priv const OTSU_FLT_EPS: f64 = 0.00000011920928955078125
 
-// Exact port of `getThreshVal_Otsu<T, ...>` in `modules/imgproc/src/thresh.cpp`.
-priv fn otsu_threshold(src: cv.MatView) -> f64 {
-    let d = src.depth()
-    let n_bins: u64 = if d == cv.CV_16U { 65536u64 } else { 256u64 }
-    let h: Vec<i32> = Vec.filled(n_bins, 0i32)
-    let esz1 = src.elem_size1()
-    let sstep = src.step()
-    let sbytes = src.bytes_view()
-    let w = src.cols.to_u64()
-    let hgt = src.rows.to_u64()
-    for r in 0u64..hgt {
-        let base = r * sstep
-        for c in 0u64..w {
-            let off = base + c * esz1
-            let v: u64 = if d == cv.CV_8U {
-                sbytes[off].to_u64()
-            } else {
-                std.bytes.load_u16_le(sbytes, off).to_u64()
-            }
-            h[v] = h[v] + 1
+// OpenCV's unrolled histogram uses four independent accumulators to avoid
+// serializing stores when successive pixels have the same value. Both Otsu
+// and Triangle need exactly these 256 counts for a single-channel byte image.
+priv fn threshold_hist_8u(src: cv.MatView) -> [i32; 256] {
+    let h = [0i32; 256]
+    if src.is_empty() {
+        return h
+    }
+    let h1 = [0i32; 256]
+    let h2 = [0i32; 256]
+    let h3 = [0i32; 256]
+    let packed = src.is_continuous()
+    let rows = if packed { 1u64 } else { src.rows.to_u64() }
+    for r in 0u64..rows {
+        let row = if packed { src.bytes_view() } else { src.row(r) }
+        let i = 0u64
+        while i + 4u64 <= row.len() {
+            h[row[i].to_u64()] += 1
+            h1[row[i + 1].to_u64()] += 1
+            h2[row[i + 2].to_u64()] += 1
+            h3[row[i + 3].to_u64()] += 1
+            i += 4u64
+        }
+        while i < row.len() {
+            h[row[i].to_u64()] += 1
+            i += 1u64
         }
     }
+    for i in 0u64..256u64 {
+        h[i] += h1[i] + h2[i] + h3[i]
+    }
+    h
+}
 
-    let total_px = w * hgt
+// Exact port of `getThreshVal_Otsu<T, ...>` in `modules/imgproc/src/thresh.cpp`.
+priv fn otsu_threshold(src: cv.MatView) -> f64 {
+    if src.depth() == cv.CV_8U {
+        let h = threshold_hist_8u(src)
+        return otsu_from_hist(h, src.total())
+    }
+    let h: Vec<i32> = Vec.filled(65536u64, 0i32)
+    let sbytes = src.bytes_view()
+    for r in 0u64..src.rows.to_u64() {
+        let base = r * src.step()
+        for c in 0u64..src.cols.to_u64() {
+            let v = std.bytes.load_u16_le(sbytes, base + c * 2u64).to_u64()
+            h[v] += 1
+        }
+    }
+    otsu_from_hist(h.view_of(), src.total())
+}
+
+priv fn otsu_from_hist(h: [i32], total_px: u64) -> f64 {
+    let n_bins = h.len()
     let scale: f64 = if total_px == 0u64 { 0.0 } else { 1.0 / total_px.to_f64() }
     let mu_init: f64 = 0.0
     for i in 0u64..n_bins {
@@ -78,19 +108,7 @@ priv fn otsu_threshold(src: cv.MatView) -> f64 {
 
 // Exact port of `getThreshVal_Triangle_8u<false>` in `modules/imgproc/src/thresh.cpp`.
 priv fn triangle_threshold(src: cv.MatView) -> f64 {
-    let h: Vec<i32> = Vec.filled(256u64, 0i32)
-    let sstep = src.step()
-    let sbytes = src.bytes_view()
-    let w = src.cols.to_u64()
-    let hgt = src.rows.to_u64()
-    for r in 0u64..hgt {
-        let base = r * sstep
-        for c in 0u64..w {
-            let v = sbytes[base + c].to_u64()
-            h[v] = h[v] + 1
-        }
-    }
-
+    let h = threshold_hist_8u(src)
     let left_bound: i32 = 0
     for i in 0u64..256u64 {
         if h[i] > 0 {
@@ -163,6 +181,47 @@ priv fn fill_dst_const(mut dst: cv.Mat, val: i64) fails { cv.Error } {
     dst.set_to(cv.scalar_all(val.to_f64()), cv.MatView.empty())?
 }
 
+// cv::thresh_8u, after saturating the maximum and flooring the threshold.
+// The caller supplies a whole packed image or one logical row without padding.
+priv fn threshold_span_8u(src: [u8], mut dst: [u8], threshold: u8, maximum: u8, mode: i32) {
+    let t = std.simd.u8x32.splat(threshold)
+    let i = 0u64
+    if mode == cv.THRESH_BINARY || mode == cv.THRESH_BINARY_INV {
+        let hi = std.simd.u8x32.splat(if mode == cv.THRESH_BINARY { maximum } else { 0u8 })
+        let lo = std.simd.u8x32.splat(if mode == cv.THRESH_BINARY { 0u8 } else { maximum })
+        while i + 32u64 <= src.len() {
+            let x = std.simd.u8x32.load(src, i)
+            std.simd.u8x32.store(std.simd.u8x32.select(x > t, hi, lo), mut dst, i)
+            i += 32u64
+        }
+    } else {
+        let zero = std.simd.u8x32.splat(0u8)
+        while i + 32u64 <= src.len() {
+            let x = std.simd.u8x32.load(src, i)
+            let y = if mode == cv.THRESH_TRUNC {
+                std.simd.u8x32.min(x, t)
+            } else if mode == cv.THRESH_TOZERO {
+                std.simd.u8x32.select(x > t, x, zero)
+            } else {
+                std.simd.u8x32.select(x > t, zero, x)
+            }
+            std.simd.u8x32.store(y, mut dst, i)
+            i += 32u64
+        }
+    }
+    while i < src.len() {
+        let x = src[i]
+        dst[i] = match mode {
+            0 => if x > threshold { maximum } else { 0u8 },
+            1 => if x <= threshold { maximum } else { 0u8 },
+            2 => if x < threshold { x } else { threshold },
+            3 => if x > threshold { x } else { 0u8 },
+            _ => if x <= threshold { x } else { 0u8 },
+        }
+        i += 1u64
+    }
+}
+
 // Integer-depth threshold body for 8U/16U/16S after OpenCV's early-out checks have passed.
 // `ithresh` is already within range for this depth; `imaxval` is already saturated to the depth.
 priv fn thresh_int_body(src: cv.MatView, mut dst: cv.Mat, ithresh: i32, imaxval: i32, mode: i32) fails { cv.Error } {
@@ -180,6 +239,20 @@ priv fn thresh_int_body(src: cv.MatView, mut dst: cv.Mat, ithresh: i32, imaxval:
         fill_dst_const(mut dst, 0)?
         return
     }
+    if d == cv.CV_8U {
+        let t = ithresh.to_u8()
+        let maximum = imaxval.to_u8()
+        if src.is_continuous() && dst.is_continuous() {
+            let out = dst.buf_mut()
+            threshold_span_8u(src.bytes_view(), mut out, t, maximum, mode)
+        } else {
+            for r in 0u64..src.rows.to_u64() {
+                let out = dst.row_mut(r)
+                threshold_span_8u(src.row(r), mut out, t, maximum, mode)
+            }
+        }
+        return
+    }
     let esz1 = src.elem_size1()
     let row_elems = src.cols.to_u64() * src.channels().to_u64()
     let sbytes = src.bytes_view()
@@ -191,17 +264,7 @@ priv fn thresh_int_body(src: cv.MatView, mut dst: cv.Mat, ithresh: i32, imaxval:
         let drow = dm.span_mut(r)
         for k in 0u64..row_elems {
             let off = k * esz1
-            if d == cv.CV_8U {
-                let v = srow[off].to_i32()
-                let res = match mode {
-                    0 => if v > ithresh { imaxval } else { 0 },
-                    1 => if v <= ithresh { imaxval } else { 0 },
-                    2 => if v < ithresh { v } else { ithresh },
-                    3 => if v > ithresh { v } else { 0 },
-                    _ => if v <= ithresh { v } else { 0 },
-                }
-                drow[off] = cv.sat_u8_i32(res)
-            } else if d == cv.CV_16U {
+            if d == cv.CV_16U {
                 let v = std.bytes.load_u16_le(srow, off).to_i32()
                 let res = match mode {
                     0 => if v > ithresh { imaxval } else { 0 },

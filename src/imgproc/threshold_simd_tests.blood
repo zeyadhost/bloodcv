@@ -1,0 +1,98 @@
+namespace cv.imgproc
+
+// Outputs in ThresholdTypes order: BINARY, BINARY_INV, TRUNC, TOZERO, TOZERO_INV.
+priv fn expected_threshold_byte(x: u8, t: u8, maximum: u8, mode: i32) -> u8 {
+    let values = if x <= t { [0u8, maximum, x, 0u8, x] } else { [maximum, 0u8, t, x, 0u8] }
+    values[mode.to_u64()]
+}
+
+test "threshold 8U covers all byte values and cutoffs across vector lanes" {
+    let m = cv.Mat.zeros(1, 257, cv.CV_8UC1)?
+    {
+        let row = m.row_mut(0)
+        for i in 0u64..256u64 {
+            row[i] = i.to_u8()
+        }
+        row[256] = 128u8
+    }
+    let dst = cv.Mat.empty()
+    for t in 0i32..255i32 {
+        for mode in 0i32..5i32 {
+            let actual = threshold(m.view_of(), mut dst, t.to_f64() + 0.75, 169.5, mode)?
+            assert actual == t.to_f64()
+            let out = dst.buf_view()
+            for i in 0u64..257u64 {
+                let v = if i == 256u64 { 128u8 } else { i.to_u8() }
+                assert out[i] == expected_threshold_byte(v, t.to_u8(), 170u8, mode)
+            }
+        }
+    }
+}
+
+test "threshold 8U preserves padding for unaligned multichannel ROI and all tail lengths" {
+    let parent = cv.Mat.zeros(5, 69, cv.CV_8UC3)?
+    for r in 0u64..5u64 {
+        let row = parent.row_mut(r)
+        for i in 0u64..row.len() {
+            row[i] = ((i * 101u64 + r * 67u64) % 256u64).to_u8()
+        }
+    }
+    // 3 * width hits each residue modulo 32, including rows shorter than a vector.
+    for width in 1i32..66i32 {
+        let roi = parent.roi(cv.rect(1, 1, width, 3))?
+        let n = 3u64 * width.to_u64()
+        let step = n + 13u64
+        let dst = cv.Mat.wrap_strided(3, width, cv.CV_8UC3, step)?
+        {
+            let bytes = dst.buf_mut()
+            for i in 0u64..bytes.len() {
+                bytes[i] = 91u8
+            }
+        }
+        for mode in 0i32..5i32 {
+            let effective = threshold(roi, mut dst, 127.0, 300.0, mode)?
+            assert effective == 127.0 && dst.step() == step
+            let out = dst.buf_view()
+            for r in 0u64..3u64 {
+                let row = roi.row(r)
+                for i in 0u64..n {
+                    assert out[r * step + i] == expected_threshold_byte(row[i], 127u8, 255u8, mode)
+                }
+                if r < 2u64 {
+                    for i in n..step {
+                        assert out[r * step + i] == 91u8
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "automatic thresholds count logical rows including histogram and SIMD tails" {
+    let parent = cv.Mat.full(6, 79, cv.CV_8UC1, cv.scalar(255.0))?
+    for y in 1u64..5u64 {
+        let row = parent.row_mut(y)
+        for x in 1u64..36u64 {
+            row[x] = if y == 4u64 { 200u8 } else { 10u8 }
+        }
+    }
+    let roi = parent.roi(cv.rect(1, 1, 35, 4))?
+    let dst = cv.Mat.empty()
+    for flag in [cv.THRESH_OTSU, cv.THRESH_TRIANGLE] {
+        let t = threshold(roi, mut dst, 0.0, 230.0, flag | cv.THRESH_BINARY)?
+        assert t == (if flag == cv.THRESH_OTSU { 10.0 } else { 12.0 })
+        let out = dst.buf_view()
+        for i in 0u64..140u64 {
+            assert out[i] == (if i < 105u64 { 0u8 } else { 230u8 })
+        }
+    }
+
+    let values = cv.Mat.wrap_strided(2, 33, cv.CV_16UC1, 82)?
+    for x in 0u64..33u64 {
+        values.set_val(0, x, 0, 1234.0)
+        values.set_val(1, x, 0, 50000.0)
+    }
+    assert threshold(values.view_of(), mut dst, 0.0, 65535.0, cv.THRESH_OTSU)? == 1234.0
+    assert dst.view_of().at(0, 0, 0) == 0.0
+    assert dst.view_of().at(1, 32, 0) == 65535.0
+}
