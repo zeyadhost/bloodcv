@@ -1,0 +1,186 @@
+namespace cv
+
+// Matrix multiplication (cv::gemm) and transposed product (cv::mulTransposed).
+
+priv fn mm_max_i32(a: i32, b: i32) -> i32 {
+    if a > b { a } else { b }
+}
+
+priv fn mm_gemm_elem(a: MatView, a_t: bool, r: u64, k: u64, ch: u64) -> f64 {
+    if a_t { a.at(k, r, ch) } else { a.at(r, k, ch) }
+}
+
+priv fn mm_gemm_elem_b(b: MatView, b_t: bool, k: u64, c: u64, ch: u64) -> f64 {
+    if b_t { b.at(c, k, ch) } else { b.at(k, c, ch) }
+}
+
+pub fn gemm(src1: MatView, src2: MatView, alpha: f64, src3: MatView, beta: f64, mut dst: Mat, flags: i32) fails { Error } {
+    let typ = src1.type()
+    cv_assert(typ == src2.type(), "gemm: src1 and src2 must have the same type")?
+    let is_32 = typ == CV_32FC1 || typ == CV_32FC2
+    let is_64 = typ == CV_64FC1 || typ == CV_64FC2
+    cv_assert(is_32 || is_64, "gemm: unsupported type (expected 32FC1, 64FC1, 32FC2, or 64FC2)")?
+
+    let a_rows = src1.rows
+    let a_cols = src1.cols
+    let b_rows = src2.rows
+    let b_cols = src2.cols
+    let d_rows: i32 = 0
+    let d_cols: i32 = 0
+    let inner: i32 = 0
+    let f12 = flags & (GEMM_1_T | GEMM_2_T)
+    if f12 == 0 {
+        d_rows = a_rows
+        d_cols = b_cols
+        inner = b_rows
+        cv_assert(a_cols == inner, "gemm: inner dimensions mismatch")?
+    } else if f12 == GEMM_1_T {
+        d_rows = a_cols
+        d_cols = b_cols
+        inner = b_rows
+        cv_assert(a_rows == inner, "gemm: inner dimensions mismatch")?
+    } else if f12 == GEMM_2_T {
+        d_rows = a_rows
+        d_cols = b_rows
+        inner = b_cols
+        cv_assert(a_cols == inner, "gemm: inner dimensions mismatch")?
+    } else {
+        d_rows = a_cols
+        d_cols = b_rows
+        inner = b_cols
+        cv_assert(a_rows == inner, "gemm: inner dimensions mismatch")?
+    }
+
+    // Upstream: Mat C = beta != 0.0 ? matC.getMat() : Mat();
+    let has_c = beta != 0.0 && !src3.is_empty()
+    if beta != 0.0 && !src3.is_empty() {
+        cv_assert(src3.type() == typ, "gemm: src3 type must match src1/src2")?
+        if (flags & GEMM_3_T) == 0 {
+            cv_assert(src3.rows == d_rows && src3.cols == d_cols, "gemm: src3 size mismatch")?
+        } else {
+            cv_assert(src3.rows == d_cols && src3.cols == d_rows, "gemm: src3 size mismatch for GEMM_3_T")?
+        }
+    }
+
+    let cn = src1.channels().to_u64()
+    let inner_u = inner.to_u64()
+    let a_t = (flags & GEMM_1_T) != 0
+    let b_t = (flags & GEMM_2_T) != 0
+    let c_t = (flags & GEMM_3_T) != 0
+    let alpha_v = if is_32 { alpha.to_f32().to_f64() } else { alpha }
+    let beta_v = if is_32 { beta.to_f32().to_f64() } else { beta }
+    dst.create(d_rows, d_cols, typ)?
+
+    let nr = d_rows.to_u64()
+    let nc = d_cols.to_u64()
+    for r in 0..nr {
+        for c in 0..nc {
+            if cn == 1u64 {
+                let sum: f64 = 0.0
+                for k in 0..inner_u {
+                    let av = mm_gemm_elem(src1, a_t, r, k, 0u64)
+                    let bv = mm_gemm_elem_b(src2, b_t, k, c, 0u64)
+                    sum = sum + av * bv
+                }
+                let out = alpha_v * sum
+                if has_c {
+                    let cv_val = if c_t { src3.at(c, r, 0u64) } else { src3.at(r, c, 0u64) }
+                    out = out + beta_v * cv_val
+                }
+                dst.set_val(r, c, 0u64, out)
+            } else {
+                let sum_re: f64 = 0.0
+                let sum_im: f64 = 0.0
+                for k in 0..inner_u {
+                    let ar = mm_gemm_elem(src1, a_t, r, k, 0u64)
+                    let ai = mm_gemm_elem(src1, a_t, r, k, 1u64)
+                    let br = mm_gemm_elem_b(src2, b_t, k, c, 0u64)
+                    let bi = mm_gemm_elem_b(src2, b_t, k, c, 1u64)
+                    sum_re = sum_re + (ar * br - ai * bi)
+                    sum_im = sum_im + (ar * bi + ai * br)
+                }
+                let out_re = alpha_v * sum_re
+                let out_im = alpha_v * sum_im
+                if has_c {
+                    let cr = if c_t { src3.at(c, r, 0u64) } else { src3.at(r, c, 0u64) }
+                    let ci = if c_t { src3.at(c, r, 1u64) } else { src3.at(r, c, 1u64) }
+                    out_re = out_re + beta_v * cr
+                    out_im = out_im + beta_v * ci
+                }
+                dst.set_val(r, c, 0u64, out_re)
+                dst.set_val(r, c, 1u64, out_im)
+            }
+        }
+    }
+}
+
+pub fn mul_transposed(src: MatView, mut dst: Mat, a_ta: bool, delta: MatView, scale: f64, dtype: i32) fails { Error } {
+    let sdepth = src.depth()
+    let req_depth = if dtype >= 0 { dtype & 7 } else { sdepth }
+    let ddepth = if delta.is_empty() { 0i32 } else { delta.depth() }
+    let dt = mm_max_i32(mm_max_i32(req_depth, ddepth), CV_32F)
+
+    cv_assert(src.channels() == 1, "mulTransposed: src must have 1 channel")?
+    if !delta.is_empty() {
+        cv_assert(delta.channels() == 1, "mulTransposed: delta must have 1 channel")?
+        cv_assert(delta.rows == src.rows || delta.rows == 1, "mulTransposed: delta rows mismatch")?
+        cv_assert(delta.cols == src.cols || delta.cols == 1, "mulTransposed: delta cols mismatch")?
+    }
+
+    let dsize = if a_ta { src.cols } else { src.rows }
+    dst.create(dsize, dsize, dt)?
+
+    // Supported (stype, dt) pairs in getMulTransposedFunc (all unsupported pairs assert -215).
+    let pair_ok = (sdepth == CV_8U && (dt == CV_32F || dt == CV_64F)) ||
+        (sdepth == CV_16U && (dt == CV_32F || dt == CV_64F)) ||
+        (sdepth == CV_16S && (dt == CV_32F || dt == CV_64F)) ||
+        (sdepth == CV_32F && (dt == CV_32F || dt == CV_64F)) ||
+        (sdepth == CV_64F && dt == CV_64F)
+    cv_assert(pair_ok, "mulTransposed: Not supported")?
+
+    // Upstream converts delta to dtype first; MulTransposed kernels store centered values as dT (float or double).
+    let has_delta = !delta.is_empty()
+    let delta_rows = delta.rows
+    let delta_cols = delta.cols
+    let nr = dsize.to_u64()
+    let sr = src.rows.to_u64()
+    let sc = src.cols.to_u64()
+    let row_buf: Vec<f64> = Vec.new<f64>()
+    for r in 0..sr {
+        for c in 0..sc {
+            let sv = src.at(r, c, 0u64)
+            if has_delta {
+                let dr = if delta_rows == 1 { 0u64 } else { r }
+                let dc = if delta_cols == 1 { 0u64 } else { c }
+                let dv0 = delta.at(dr, dc, 0u64)
+                let dv = if dt == CV_32F { dv0.to_f32().to_f64() } else { dv0 }
+                let centered = sv - dv
+                row_buf.push(if dt == CV_32F { centered.to_f32().to_f64() } else { centered })
+            } else {
+                row_buf.push(sv)
+            }
+        }
+    }
+
+    for i in 0..nr {
+        for j in i..nr {
+            let acc: f64 = 0.0
+            if a_ta {
+                // (S^T S)[i,j] = sum_k S[k,i] * S[k,j]
+                for k in 0..sr {
+                    acc = acc + row_buf[k * sc + i] * row_buf[k * sc + j]
+                }
+            } else {
+                // (S S^T)[i,j] = sum_k S[i,k] * S[j,k]
+                for k in 0..sc {
+                    acc = acc + row_buf[i * sc + k] * row_buf[j * sc + k]
+                }
+            }
+            let val = acc * scale
+            dst.set_val(i, j, 0u64, val)
+            if i != j {
+                dst.set_val(j, i, 0u64, val)
+            }
+        }
+    }
+}

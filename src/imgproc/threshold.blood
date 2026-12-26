@@ -1,0 +1,669 @@
+namespace cv
+
+// `cv::ThresholdTypes` (`modules/imgproc/include/opencv2/imgproc.hpp`).
+pub const THRESH_BINARY: i32 = 0
+pub const THRESH_BINARY_INV: i32 = 1
+pub const THRESH_TRUNC: i32 = 2
+pub const THRESH_TOZERO: i32 = 3
+pub const THRESH_TOZERO_INV: i32 = 4
+pub const THRESH_MASK: i32 = 7
+pub const THRESH_OTSU: i32 = 8
+pub const THRESH_TRIANGLE: i32 = 16
+pub const THRESH_DRYRUN: i32 = 128
+
+// `cv::AdaptiveThresholdTypes`.
+pub const ADAPTIVE_THRESH_MEAN_C: i32 = 0
+pub const ADAPTIVE_THRESH_GAUSSIAN_C: i32 = 1
+
+namespace cv.imgproc
+
+priv const OTSU_FLT_EPS: f64 = 0.00000011920928955078125
+
+// Exact port of `getThreshVal_Otsu<T, ...>` in `modules/imgproc/src/thresh.cpp`.
+priv fn otsu_threshold(src: cv.MatView) -> f64 {
+    let d = src.depth()
+    let n_bins: u64 = if d == cv.CV_16U { 65536u64 } else { 256u64 }
+    let h: Vec<i32> = Vec.filled(n_bins, 0i32)
+    let esz1 = src.elem_size1()
+    let sstep = src.step()
+    let sbytes = src.bytes_view()
+    let w = src.cols.to_u64()
+    let hgt = src.rows.to_u64()
+    for r in 0u64..hgt {
+        let base = r * sstep
+        for c in 0u64..w {
+            let off = base + c * esz1
+            let v: u64 = if d == cv.CV_8U {
+                sbytes[off].to_u64()
+            } else {
+                std.bytes.load_u16_le(sbytes, off).to_u64()
+            }
+            h[v] = h[v] + 1
+        }
+    }
+
+    let total_px = w * hgt
+    let scale: f64 = if total_px == 0u64 { 0.0 } else { 1.0 / total_px.to_f64() }
+    let mu_init: f64 = 0.0
+    for i in 0u64..n_bins {
+        mu_init += i.to_f64() * h[i].to_f64()
+    }
+    let mu = mu_init * scale
+
+    let mu1: f64 = 0.0
+    let q1: f64 = 0.0
+    let max_sigma: f64 = 0.0
+    let max_val: f64 = 0.0
+    for i in 0u64..n_bins {
+        let p_i = h[i].to_f64() * scale
+        mu1 = mu1 * q1
+        q1 += p_i
+        let q2 = 1.0 - q1
+        let qmin = if q1 < q2 { q1 } else { q2 }
+        let qmax = if q1 > q2 { q1 } else { q2 }
+        if qmin < OTSU_FLT_EPS || qmax > 1.0 - OTSU_FLT_EPS {
+            continue
+        }
+        mu1 = (mu1 + i.to_f64() * p_i) / q1
+        let mu2 = (mu - q1 * mu1) / q2
+        let dm = mu1 - mu2
+        let sigma = q1 * q2 * dm * dm
+        if sigma > max_sigma {
+            max_sigma = sigma
+            max_val = i.to_f64()
+        }
+    }
+    max_val
+}
+
+// Exact port of `getThreshVal_Triangle_8u<false>` in `modules/imgproc/src/thresh.cpp`.
+priv fn triangle_threshold(src: cv.MatView) -> f64 {
+    let h: Vec<i32> = Vec.filled(256u64, 0i32)
+    let sstep = src.step()
+    let sbytes = src.bytes_view()
+    let w = src.cols.to_u64()
+    let hgt = src.rows.to_u64()
+    for r in 0u64..hgt {
+        let base = r * sstep
+        for c in 0u64..w {
+            let v = sbytes[base + c].to_u64()
+            h[v] = h[v] + 1
+        }
+    }
+
+    let left_bound: i32 = 0
+    for i in 0u64..256u64 {
+        if h[i] > 0 {
+            left_bound = i.to_i32()
+            break
+        }
+    }
+    if left_bound > 0 {
+        left_bound -= 1
+    }
+
+    let right_bound: i32 = 0
+    loop (i: i32 = 255) {
+        if i <= 0 {
+            break
+        }
+        if h[i.to_u64()] > 0 {
+            right_bound = i
+            break
+        }
+        continue(i - 1)
+    }
+    if right_bound < 255 {
+        right_bound += 1
+    }
+
+    let max_ind: i32 = 0
+    let max_val: i32 = 0
+    for i in 0u64..256u64 {
+        if h[i] > max_val {
+            max_val = h[i]
+            max_ind = i.to_i32()
+        }
+    }
+
+    let isflipped = max_ind - left_bound < right_bound - max_ind
+    if isflipped {
+        let i: i32 = 0
+        let j: i32 = 255
+        while i < j {
+            let tmp = h[i.to_u64()]
+            h[i.to_u64()] = h[j.to_u64()]
+            h[j.to_u64()] = tmp
+            i += 1
+            j -= 1
+        }
+        left_bound = 255 - right_bound
+        max_ind = 255 - max_ind
+    }
+
+    let thresh: f64 = left_bound.to_f64()
+    let a = max_val.to_f64()
+    let b = (left_bound - max_ind).to_f64()
+    let dist: f64 = 0.0
+    for i in (left_bound + 1)..=max_ind {
+        let tempdist = a * i.to_f64() + b * h[i.to_u64()].to_f64()
+        if tempdist > dist {
+            dist = tempdist
+            thresh = i.to_f64()
+        }
+    }
+    thresh = thresh - 1.0
+    if isflipped {
+        thresh = 255.0 - thresh
+    }
+    thresh
+}
+
+priv fn fill_dst_const(mut dst: cv.Mat, val: i64) fails { cv.Error } {
+    dst.set_to(cv.scalar_all(val.to_f64()), cv.MatView.empty())?
+}
+
+// Integer-depth threshold body for 8U/16U/16S after OpenCV's early-out checks have passed.
+// `ithresh` is already within range for this depth; `imaxval` is already saturated to the depth.
+priv fn thresh_int_body(src: cv.MatView, mut dst: cv.Mat, ithresh: i32, imaxval: i32, mode: i32) fails { cv.Error } {
+    let d = src.depth()
+    dst.create(src.rows, src.cols, src.type())?
+    if mode > 4 {
+        if d == cv.CV_16U {
+            // Upstream `thresh_16u` SIMD switch has no default: dst left untouched.
+            return
+        }
+        if d != cv.CV_8U {
+            cv.fail_code(cv.ERR_STS_BAD_ARG, "Unknown threshold type")?
+        }
+        // 8U scalar `tab` initialized to 0 with no default: fills dst with zeros.
+        fill_dst_const(mut dst, 0)?
+        return
+    }
+    let esz1 = src.elem_size1()
+    let row_elems = src.cols.to_u64() * src.channels().to_u64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    let drows = src.rows.to_u64()
+    for r in 0u64..drows {
+        let srow = sbytes[r * sstep .. r * sstep + row_elems * esz1]
+        let drow = dm.span_mut(r)
+        for k in 0u64..row_elems {
+            let off = k * esz1
+            if d == cv.CV_8U {
+                let v = srow[off].to_i32()
+                let res = match mode {
+                    0 => if v > ithresh { imaxval } else { 0 },
+                    1 => if v <= ithresh { imaxval } else { 0 },
+                    2 => if v < ithresh { v } else { ithresh },
+                    3 => if v > ithresh { v } else { 0 },
+                    _ => if v <= ithresh { v } else { 0 },
+                }
+                drow[off] = cv.sat_u8_i32(res)
+            } else if d == cv.CV_16U {
+                let v = std.bytes.load_u16_le(srow, off).to_i32()
+                let res = match mode {
+                    0 => if v > ithresh { imaxval } else { 0 },
+                    1 => if v <= ithresh { imaxval } else { 0 },
+                    2 => if v < ithresh { v } else { ithresh },
+                    3 => if v > ithresh { v } else { 0 },
+                    _ => if v <= ithresh { v } else { 0 },
+                }
+                std.bytes.store_u16_le_slice(mut drow, off, cv.sat_u16_i32(res))
+            } else {
+                let v = std.bytes.load_u16_le(srow, off).to_i16().to_i32()
+                let res = match mode {
+                    0 => if v > ithresh { imaxval } else { 0 },
+                    1 => if v <= ithresh { imaxval } else { 0 },
+                    2 => if v < ithresh { v } else { ithresh },
+                    3 => if v > ithresh { v } else { 0 },
+                    _ => if v <= ithresh { v } else { 0 },
+                }
+                std.bytes.store_u16_le_slice(mut drow, off, cv.sat_i16_i32(res).to_u16())
+            }
+        }
+    }
+}
+
+priv fn thresh_float_body(src: cv.MatView, mut dst: cv.Mat, th: f64, mv: f64, mode: i32) fails { cv.Error } {
+    if mode < 0 || mode > 4 {
+        cv.fail_code(cv.ERR_STS_BAD_ARG, "Unknown threshold type")?
+    }
+    dst.create(src.rows, src.cols, src.type())?
+    let is32 = src.depth() == cv.CV_32F
+    let esz1 = src.elem_size1()
+    let row_elems = src.cols.to_u64() * src.channels().to_u64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    let th32 = th.to_f32()
+    let mv32 = mv.to_f32()
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + row_elems * esz1]
+        let drow = dm.span_mut(r)
+        for k in 0u64..row_elems {
+            let off = k * esz1
+            if is32 {
+                let v = std.f32.from_bits(std.bytes.load_u32_le(srow, off))
+                let res: f32 = match mode {
+                    0 => if v > th32 { mv32 } else { 0.0f32 },
+                    1 => if v <= th32 { mv32 } else { 0.0f32 },
+                    2 => if v < th32 { v } else { th32 },
+                    3 => if v > th32 { v } else { 0.0f32 },
+                    _ => if v <= th32 { v } else { 0.0f32 },
+                }
+                std.bytes.store_u32_le_slice(mut drow, off, res.to_bits())
+            } else {
+                let v = std.f64.from_bits(std.bytes.load_u64_le(srow, off))
+                let res: f64 = match mode {
+                    0 => if v > th { mv } else { 0.0 },
+                    1 => if v <= th { mv } else { 0.0 },
+                    2 => if v < th { v } else { th },
+                    3 => if v > th { v } else { 0.0 },
+                    _ => if v <= th { v } else { 0.0 },
+                }
+                std.bytes.store_u64_le_slice(mut drow, off, res.to_bits())
+            }
+        }
+    }
+}
+
+/// `cv::threshold(src, dst, thresh, maxval, type)` (`modules/imgproc/src/thresh.cpp:1474`).
+/// Returns the effective threshold used (Otsu/Triangle value or floored integer threshold for
+/// integer depths); supports `THRESH_OTSU`, `THRESH_TRIANGLE` and `THRESH_DRYRUN` flag combinations.
+pub fn threshold(src: cv.MatView, mut dst: cv.Mat, thresh: f64, max_val: f64, typ: i32) -> f64 fails { cv.Error } {
+    let is_disabled = (typ & cv.THRESH_DRYRUN) != 0
+    let mut_t = typ & ~cv.THRESH_DRYRUN
+
+    let eff_thresh: f64 = 0.0
+    let mode: i32 = mut_t & cv.THRESH_MASK
+    let automatic_thresh = mut_t & ~cv.THRESH_MASK
+    cv.cv_assert(automatic_thresh != (cv.THRESH_OTSU | cv.THRESH_TRIANGLE), "THRESH_OTSU and THRESH_TRIANGLE are mutually exclusive")?
+    if automatic_thresh == cv.THRESH_OTSU {
+        if src.type() != cv.CV_8UC1 && src.type() != cv.CV_16UC1 {
+            cv.fail_code(cv.ERR_STS_ERROR, "THRESH_OTSU mode requires CV_8UC1 or CV_16UC1 source")?
+        }
+        eff_thresh = otsu_threshold(src)
+    } else if automatic_thresh == cv.THRESH_TRIANGLE {
+        cv.cv_assert(src.type() == cv.CV_8UC1, "THRESH_TRIANGLE mode requires CV_8UC1 source")?
+        eff_thresh = triangle_threshold(src)
+    } else {
+        eff_thresh = thresh
+    }
+
+    let d = src.depth()
+    if d == cv.CV_8U {
+        let ithresh = cv.cv_floor_f64(eff_thresh)
+        let out_thresh = ithresh.to_f64()
+        if is_disabled || src.is_empty() {
+            if !is_disabled {
+                dst.create(src.rows, src.cols, src.type())?
+            }
+            return out_thresh
+        }
+        let mut_imax = cv.cv_round_f64(max_val)
+        if mode == cv.THRESH_TRUNC {
+            mut_imax = ithresh
+        }
+        let imaxval = cv.sat_u8_i32(mut_imax).to_i32()
+        if ithresh < 0 || ithresh >= 255 {
+            let special = mode == cv.THRESH_BINARY || mode == cv.THRESH_BINARY_INV || ((mode == cv.THRESH_TRUNC || mode == cv.THRESH_TOZERO_INV) && ithresh < 0) || (mode == cv.THRESH_TOZERO && ithresh >= 255)
+            if special {
+                let v: i32 = if mode == cv.THRESH_BINARY {
+                    if ithresh >= 255 { 0 } else { imaxval }
+                } else if mode == cv.THRESH_BINARY_INV {
+                    if ithresh >= 255 { imaxval } else { 0 }
+                } else {
+                    0
+                }
+                dst.create(src.rows, src.cols, src.type())?
+                fill_dst_const(mut dst, v.to_i64())?
+            } else {
+                dst.create(src.rows, src.cols, src.type())?
+                cv.copy_to(src, mut dst)?
+            }
+            return out_thresh
+        }
+        thresh_int_body(src, mut dst, ithresh, imaxval, mode)?
+        return out_thresh
+    } else if d == cv.CV_16S {
+        let ithresh = cv.cv_floor_f64(eff_thresh)
+        let out_thresh = ithresh.to_f64()
+        if is_disabled || src.is_empty() {
+            if !is_disabled {
+                dst.create(src.rows, src.cols, src.type())?
+            }
+            return out_thresh
+        }
+        let mut_imax = cv.cv_round_f64(max_val)
+        if mode == cv.THRESH_TRUNC {
+            mut_imax = ithresh
+        }
+        let imaxval = cv.sat_i16_i32(mut_imax).to_i32()
+        if ithresh < -32768 || ithresh >= 32767 {
+            let special = mode == cv.THRESH_BINARY || mode == cv.THRESH_BINARY_INV || ((mode == cv.THRESH_TRUNC || mode == cv.THRESH_TOZERO_INV) && ithresh < -32768) || (mode == cv.THRESH_TOZERO && ithresh >= 32767)
+            if special {
+                let v: i32 = if mode == cv.THRESH_BINARY {
+                    if ithresh >= 32767 { 0 } else { imaxval }
+                } else if mode == cv.THRESH_BINARY_INV {
+                    if ithresh >= 32767 { imaxval } else { 0 }
+                } else {
+                    0
+                }
+                dst.create(src.rows, src.cols, src.type())?
+                fill_dst_const(mut dst, v.to_i64())?
+            } else {
+                dst.create(src.rows, src.cols, src.type())?
+                cv.copy_to(src, mut dst)?
+            }
+            return out_thresh
+        }
+        thresh_int_body(src, mut dst, ithresh, imaxval, mode)?
+        return out_thresh
+    } else if d == cv.CV_16U {
+        let ithresh = cv.cv_floor_f64(eff_thresh)
+        let out_thresh = ithresh.to_f64()
+        if is_disabled || src.is_empty() {
+            if !is_disabled {
+                dst.create(src.rows, src.cols, src.type())?
+            }
+            return out_thresh
+        }
+        let mut_imax = cv.cv_round_f64(max_val)
+        if mode == cv.THRESH_TRUNC {
+            mut_imax = ithresh
+        }
+        let imaxval = cv.sat_u16_i32(mut_imax).to_i32()
+        if ithresh < 0 || ithresh >= 65535 {
+            let special = mode == cv.THRESH_BINARY || mode == cv.THRESH_BINARY_INV || ((mode == cv.THRESH_TRUNC || mode == cv.THRESH_TOZERO_INV) && ithresh < 0) || (mode == cv.THRESH_TOZERO && ithresh >= 65535)
+            if special {
+                let v: i32 = if mode == cv.THRESH_BINARY {
+                    if ithresh >= 65535 { 0 } else { imaxval }
+                } else if mode == cv.THRESH_BINARY_INV {
+                    if ithresh >= 65535 { imaxval } else { 0 }
+                } else {
+                    0
+                }
+                dst.create(src.rows, src.cols, src.type())?
+                fill_dst_const(mut dst, v.to_i64())?
+            } else {
+                dst.create(src.rows, src.cols, src.type())?
+                cv.copy_to(src, mut dst)?
+            }
+            return out_thresh
+        }
+        thresh_int_body(src, mut dst, ithresh, imaxval, mode)?
+        return out_thresh
+    } else if d == cv.CV_32F || d == cv.CV_64F {
+        if is_disabled {
+            return eff_thresh
+        }
+        if src.is_empty() {
+            dst.create(src.rows, src.cols, src.type())?
+            return eff_thresh
+        }
+        thresh_float_body(src, mut dst, eff_thresh, max_val, mode)?
+        return eff_thresh
+    }
+    cv.fail_code(cv.ERR_STS_UNSUPPORTED_FORMAT, "Unsupported source depth in threshold")?
+    0.0
+}
+
+// Integer 2D box mean (`boxFilter` on CV_8UC1 with `BORDER_REPLICATE|BORDER_ISOLATED`, normalize=true).
+// Returns `rows * cols` mean bytes matching OpenCV `ColumnSum<int, uchar>` rounding (16-wide AVX2
+// float-rounded blocks plus scalar double-rounded tail columns).
+priv fn box_mean_8u(src: cv.MatView, k: i32) -> Vec<u8> {
+    let w = src.cols
+    let h = src.rows
+    let wu = w.to_u64()
+    let hu = h.to_u64()
+    let r: i64 = (k / 2).to_i64()
+    let ki = k.to_i64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+
+    // Horizontal window sums for each row (`hsum[y*w + x]`).
+    let hsum: Vec<i64> = Vec.filled(wu * hu, 0i64)
+    for y in 0u64..hu {
+        let base = y * sstep
+        let mut_sum: i64 = 0
+        for dx in -r..=r {
+            let xx = dx
+            if xx < 0 {
+                xx = 0
+            } else if xx >= w.to_i64() {
+                xx = w.to_i64() - 1
+            }
+            mut_sum += sbytes[base + xx.to_u64()].to_i64()
+        }
+        for x in 0..w.to_i64() {
+            hsum[y * wu + x.to_u64()] = mut_sum
+            // Slide window one step right: [x+1-r, x+1+r].
+            let out_x = x - r
+            if out_x < 0 {
+                out_x = 0
+            } else if out_x >= w.to_i64() {
+                out_x = w.to_i64() - 1
+            }
+            let in_x = x + 1 + r
+            if in_x < 0 {
+                in_x = 0
+            } else if in_x >= w.to_i64() {
+                in_x = w.to_i64() - 1
+            }
+            mut_sum = mut_sum - sbytes[base + out_x.to_u64()].to_i64() + sbytes[base + in_x.to_u64()].to_i64()
+        }
+    }
+
+    // Sliding vertical accumulator over `hsum` rows with replicated top/bottom rows.
+    let out: Vec<u8> = Vec.filled(wu * hu, 0u8)
+    let scale_f64 = 1.0 / (ki * ki).to_f64()
+    let scale_f32 = scale_f64.to_f32()
+    let simd_cols: u64 = ((w / 16) * 16).to_u64()
+    let acc: Vec<i64> = Vec.filled(wu, 0i64)
+    for dy in -r..=r {
+        let yy = dy
+        if yy < 0 {
+            yy = 0
+        } else if yy >= h.to_i64() {
+            yy = h.to_i64() - 1
+        }
+        for x in 0u64..wu {
+            acc[x] = acc[x] + hsum[yy.to_u64() * wu + x]
+        }
+    }
+    for y in 0..h.to_i64() {
+        if y > 0 {
+            let out_y = y - 1 - r
+            if out_y < 0 {
+                out_y = 0
+            } else if out_y >= h.to_i64() {
+                out_y = h.to_i64() - 1
+            }
+            let in_y = y + r
+            if in_y < 0 {
+                in_y = 0
+            } else if in_y >= h.to_i64() {
+                in_y = h.to_i64() - 1
+            }
+            for x in 0u64..wu {
+                acc[x] = acc[x] - hsum[out_y.to_u64() * wu + x] + hsum[in_y.to_u64() * wu + x]
+            }
+        }
+        for x in 0u64..wu {
+            let s = acc[x]
+            if x < simd_cols {
+                out[y.to_u64() * wu + x] = cv.sat_u8_f32(s.to_f32() * scale_f32)
+            } else {
+                out[y.to_u64() * wu + x] = cv.sat_u8_f64(s.to_f64() * scale_f64)
+            }
+        }
+    }
+    out
+}
+
+// Separable Gaussian kernel for `sigma = 0` from `getGaussianKernelBitExact` (`smooth.dispatch.cpp:81`).
+priv fn gauss_kernel_8u_blur(n: i32) -> Vec<f32> {
+    let nu = n.to_u64()
+    let out: Vec<f32> = Vec.filled(nu, 0.0f32)
+    if n == 1 {
+        out[0u64] = 1.0f32
+        return out
+    }
+    if n == 3 {
+        out[0u64] = 0.25f32
+        out[1u64] = 0.5f32
+        out[2u64] = 0.25f32
+        return out
+    }
+    if n == 5 {
+        let vals: [f32] = [0.0625f32, 0.25f32, 0.375f32, 0.25f32, 0.0625f32]
+        for i in 0u64..5u64 {
+            out[i] = vals[i]
+        }
+        return out
+    }
+    if n == 7 {
+        let vals: [f32] = [0.03125f32, 0.109375f32, 0.21875f32, 0.28125f32, 0.21875f32, 0.109375f32, 0.03125f32]
+        for i in 0u64..7u64 {
+            out[i] = vals[i]
+        }
+        return out
+    }
+    if n == 9 {
+        let vals: [f32] = [4.0f32 / 256.0f32, 13.0f32 / 256.0f32, 30.0f32 / 256.0f32, 51.0f32 / 256.0f32, 60.0f32 / 256.0f32, 51.0f32 / 256.0f32, 30.0f32 / 256.0f32, 13.0f32 / 256.0f32, 4.0f32 / 256.0f32]
+        for i in 0u64..9u64 {
+            out[i] = vals[i]
+        }
+        return out
+    }
+
+    let sigma_x = std.f64.fma(n.to_f64(), 0.15, 0.35)
+    let scale2_x = -0.125 / (sigma_x * sigma_x)
+    let n2 = (n - 1) / 2
+    let vals: Vec<f64> = Vec.filled(nu, 0.0)
+    let sum: f64 = 0.0
+    for i in 0..n2 {
+        let x = (1 - n + 2 * i).to_f64()
+        let t = (x * x * scale2_x).exp()
+        vals[i.to_u64()] = t
+        sum += t
+    }
+    sum *= 2.0
+    sum += 1.0
+    let mul1 = 1.0 / sum
+    let sum2: f64 = 0.0
+    for i in 0..n2 {
+        let t = vals[i.to_u64()] * mul1
+        vals[i.to_u64()] = t
+        vals[(n - 1 - i).to_u64()] = t
+        sum2 += t
+    }
+    sum2 *= 2.0
+    vals[n2.to_u64()] = 1.0 * mul1
+    for i in 0u64..nu {
+        out[i] = vals[i].to_f32()
+    }
+    out
+}
+
+// Float32 separable Gaussian blur with BORDER_REPLICATE, output converted to 8U.
+priv fn gauss_mean_8u(src: cv.MatView, k: i32) -> Vec<u8> {
+    let w = src.cols.to_u64()
+    let h = src.rows.to_u64()
+    let kernel = gauss_kernel_8u_blur(k)
+    let r: i64 = (k / 2).to_i64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+
+    // Source converted to CV_32F and horizontal convolution.
+    let tmp: Vec<f32> = Vec.filled(w * h, 0.0f32)
+    for y in 0u64..h {
+        let base = y * sstep
+        for x in 0..w.to_i64() {
+            let acc: f32 = 0.0f32
+            for j in 0u64..kernel.len() {
+                let xx = x + j.to_i64() - r
+                if xx < 0 {
+                    xx = 0
+                } else if xx >= w.to_i64() {
+                    xx = w.to_i64() - 1
+                }
+                let v = sbytes[base + xx.to_u64()].to_f32()
+                acc += v * kernel[j]
+            }
+            tmp[y * w + x.to_u64()] = acc
+        }
+    }
+
+    let out: Vec<u8> = Vec.filled(w * h, 0u8)
+    for y in 0..h.to_i64() {
+        for x in 0u64..w {
+            let acc: f32 = 0.0f32
+            for j in 0u64..kernel.len() {
+                let yy = y + j.to_i64() - r
+                if yy < 0 {
+                    yy = 0
+                } else if yy >= h.to_i64() {
+                    yy = h.to_i64() - 1
+                }
+                acc += tmp[yy.to_u64() * w + x] * kernel[j]
+            }
+            out[y.to_u64() * w + x] = cv.sat_u8_f32(acc)
+        }
+    }
+    out
+}
+
+/// `cv::adaptiveThreshold(src, dst, maxValue, adaptiveMethod, thresholdType, blockSize, C)`
+/// (`modules/imgproc/src/thresh.cpp:1766`). `src` must be `CV_8UC1` and `blockSize` odd `> 1`.
+pub fn adaptive_threshold(src: cv.MatView, mut dst: cv.Mat, max_value: f64, adaptive_method: i32, threshold_type: i32, block_size: i32, c: f64) fails { cv.Error } {
+    cv.cv_assert(src.type() == cv.CV_8UC1, "adaptiveThreshold requires CV_8UC1 source")?
+    cv.cv_assert(block_size % 2 == 1 && block_size > 1, "adaptiveThreshold requires odd blockSize > 1")?
+    dst.create(src.rows, src.cols, cv.CV_8UC1)?
+
+    if max_value < 0.0 {
+        dst.set_to(cv.scalar(0.0), cv.MatView.empty())?
+        return
+    }
+
+    let mean: Vec<u8> = if adaptive_method == cv.ADAPTIVE_THRESH_MEAN_C {
+        cv.cv_assert(!src.is_empty(), "adaptiveThreshold source must not be empty")?
+        box_mean_8u(src, block_size)
+    } else if adaptive_method == cv.ADAPTIVE_THRESH_GAUSSIAN_C {
+        cv.cv_assert(!src.is_empty(), "adaptiveThreshold source must not be empty")?
+        gauss_mean_8u(src, block_size)
+    } else {
+        fail cv.Error { code: cv.ERR_STS_BAD_FLAG, msg: "Unknown/unsupported adaptive threshold method" }
+    }
+
+    let imaxval = cv.sat_u8_f64(max_value)
+    let idelta: i64 = if threshold_type == cv.THRESH_BINARY {
+        cv.cv_ceil_f64(c).to_i64()
+    } else {
+        cv.cv_floor_f64(c).to_i64()
+    }
+    if threshold_type != cv.THRESH_BINARY && threshold_type != cv.THRESH_BINARY_INV {
+        cv.fail_code(cv.ERR_STS_BAD_FLAG, "Unknown/unsupported threshold type")?
+    }
+
+    let w = src.cols.to_u64()
+    let h = src.rows.to_u64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    let neg_idelta = -idelta
+    for r in 0u64..h {
+        let drow = dm.span_mut(r)
+        let base = r * sstep
+        for x in 0u64..w {
+            let diff = sbytes[base + x].to_i64() - mean[r * w + x].to_i64()
+            if threshold_type == cv.THRESH_BINARY {
+                drow[x] = if diff > neg_idelta { imaxval } else { 0u8 }
+            } else {
+                drow[x] = if diff <= neg_idelta { imaxval } else { 0u8 }
+            }
+        }
+    }
+}

@@ -14,6 +14,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+IMGPROC_FILES = [
+    "color_consts.blood",
+    "color.blood",
+    "threshold.blood",
+    "histograms.blood",
+]
+
 CORE_FILES = [
     "consts.blood",
     "error.blood",
@@ -26,6 +33,12 @@ CORE_FILES = [
     "layout.blood",
     "rng.blood",
     "polar.blood",
+    "explog_tab.blood",
+    "arithm.blood",
+    "stat.blood",
+    "dft.blood",
+    "dft_tab.blood",
+    "matmul.blood",
 ]
 
 
@@ -48,6 +61,7 @@ def main():
             else:
                 child.unlink()
     (bdir / "src" / "core").mkdir(parents=True)
+    (bdir / "src" / "imgproc").mkdir(parents=True)
     (bdir / "src" / "runner").mkdir(parents=True)
 
     shutil.copy2(ROOT / "package.blood", bdir / "package.blood")
@@ -63,6 +77,11 @@ def main():
         if not src.exists():
             raise FileNotFoundError(src)
         shutil.copy2(src, bdir / "src" / "core" / name)
+
+    for name in IMGPROC_FILES:
+        src = ROOT / "src" / "imgproc" / name
+        if src.exists():
+            shutil.copy2(src, bdir / "src" / "imgproc" / name)
 
     for f in (ROOT / "src" / "runner").glob("*.blood"):
         if f.name.endswith("_tests.blood"):

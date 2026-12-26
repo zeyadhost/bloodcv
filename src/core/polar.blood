@@ -52,14 +52,18 @@ pub fn atan_deg_f32(y: f32, x: f32) -> f32 {
     let eps: f32 = 2.220446049250313e-16f32
     let ax = x.abs()
     let ay = y.abs()
+    // GCC `-O3` default `-ffp-contract=fast` fuses the Horner mul-adds and `90 - poly*c` into FMA/FNMADD
+    // in upstream scalar `atan_f32` (compiled in opt_AVX2 TU).
     let raw_a: f32 = if ax >= ay {
         let c = ay / (ax + eps)
         let c2 = c * c
-        (((p7 * c2 + p5) * c2 + p3) * c2 + p1) * c
+        let poly = std.f32.fma(std.f32.fma(std.f32.fma(c2, p7, p5), c2, p3), c2, p1)
+        poly * c
     } else {
         let c = ax / (ay + eps)
         let c2 = c * c
-        90.0f32 - (((p7 * c2 + p5) * c2 + p3) * c2 + p1) * c
+        let poly = std.f32.fma(std.f32.fma(std.f32.fma(c2, p7, p5), c2, p3), c2, p1)
+        std.f32.fma(-poly, c, 90.0f32)
     }
     let a1 = if x < 0.0f32 { 180.0f32 - raw_a } else { raw_a }
     if y < 0.0f32 { 360.0f32 - a1 } else { a1 }
@@ -264,7 +268,10 @@ pub fn phase(src1: cv.MatView, src2: cv.MatView, mut dst: cv.Mat, angle_in_degre
     let nplanes: u64 = if multi { rows } else { 1u64 }
     let plane_px: u64 = if multi { cols } else { rows * cols }
     let len = plane_px * cn
-    let use_simd = len >= 16u64
+    // 32F: `fastAtan32f_` SIMD iff plane len >= 16. 64F: `fastAtan64f` processes `BLKSZ=128` blocks
+    // via `fastAtan32f_(blksz)` (`mathfuncs_core.simd.hpp:388-406`), so SIMD vs scalar is decided
+    // per 128-scalar block (`blksz >= 16`), not for the whole plane.
+    let f32_simd = depth != cv.CV_64F && len >= 16u64
     let rs1: u64 = if c1 { cols * esz } else { src1.step() }
     let rs2: u64 = if c2 { cols * esz } else { src2.step() }
     let rsd: u64 = if dc { cols * esz } else { dst.step() }
@@ -284,7 +291,14 @@ pub fn phase(src1: cv.MatView, src2: cv.MatView, mut dst: cv.Mat, angle_in_degre
             } else {
                 (std.f64.from_bits(std.bytes.load_u64_le(b1, so1)).to_f32(), std.f64.from_bits(std.bytes.load_u64_le(b2, so2)).to_f32())
             }
-            let a = (if use_simd { atan_v_f32_lane(y, x) } else { atan_deg_f32(y, x) }) * scale
+            let elem_simd: bool = if depth == cv.CV_32F {
+                f32_simd
+            } else {
+                let blk_rem = len - (k / 128u64) * 128u64
+                let blksz = if blk_rem < 128u64 { blk_rem } else { 128u64 }
+                blksz >= 16u64
+            }
+            let a = (if elem_simd { atan_v_f32_lane(y, x) } else { atan_deg_f32(y, x) }) * scale
             if depth == cv.CV_32F {
                 std.bytes.store_u32_le_slice(mut dbytes, doff, a.to_bits())
             } else {
@@ -339,7 +353,10 @@ pub fn cart_to_polar(src1: cv.MatView, src2: cv.MatView, mut mag_dst: cv.Mat, mu
             }
             let rem = total_ch - j_start
             let len = if rem < block_ch { rem } else { block_ch }
-            let use_simd = len >= 16u64
+            // 32F: `fastAtan32f_` SIMD iff plane len >= 16. 64F: `fastAtan64f` processes `BLKSZ=128` blocks
+    // via `fastAtan32f_(blksz)` (`mathfuncs_core.simd.hpp:388-406`), so SIMD vs scalar is decided
+    // per 128-scalar block (`blksz >= 16`), not for the whole plane.
+    let use_simd = len >= 16u64
             for i in 0..len {
                 let k = j_start + i
                 let so1 = sample_byte_off(pl, k, cn, rs1, esz, esz1, multi)
@@ -413,7 +430,10 @@ pub fn polar_to_cart(mag_src: cv.MatView, angle_src: cv.MatView, mut x_dst: cv.M
             }
             let rem = total_ch - j_start
             let len = if rem < block_ch { rem } else { block_ch }
-            let use_simd = len >= 16u64
+            // 32F: `fastAtan32f_` SIMD iff plane len >= 16. 64F: `fastAtan64f` processes `BLKSZ=128` blocks
+    // via `fastAtan32f_(blksz)` (`mathfuncs_core.simd.hpp:388-406`), so SIMD vs scalar is decided
+    // per 128-scalar block (`blksz >= 16`), not for the whole plane.
+    let use_simd = len >= 16u64
             for i in 0..len {
                 let k = j_start + i
                 let ao = sample_byte_off(pl, k, cn, rsa, esz, esz1, multi)

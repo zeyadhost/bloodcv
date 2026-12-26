@@ -73,6 +73,192 @@
       "upstream": []
     }
   },
+  "core:cv:abs#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.abs_mat",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.absMat: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:absdiff#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.absdiff",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.absdiff: 500/500 pass, core.absdiffScalar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:add#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.add",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.add: 500/500 pass, core.addScalar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:addWeighted#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.add_weighted",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.addWeighted: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:bitwise_and#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.bitwise_and",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.bitwise_and: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:bitwise_not#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.bitwise_not",
+    "notes": "Unmasked cv::bitwise_not(src, dst) verified 500/500 in differential harness (report test_results/diff_core_arithm_stat_dft.json); oracle handler does not pass mask, so masked bitwise_not is not claimed verified.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact"
+  },
+  "core:cv:bitwise_or#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.bitwise_or",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.bitwise_or: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:bitwise_xor#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.bitwise_xor",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.bitwise_xor: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
   "core:cv:cartToPolar#0": {
     "blood_files": [
       "src/core/polar.blood"
@@ -83,6 +269,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -94,7 +281,31 @@
       "upstream": []
     },
     "tolerance_mode": "float",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.cartToPolar, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.cartToPolar --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.cartToPolar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch2_rng_polar.json."
+  },
+  "core:cv:compare#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.compare",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.compare: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
   "core:cv:convertScaleAbs#0": {
     "blood_files": [
@@ -106,6 +317,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -117,7 +329,7 @@
       "upstream": []
     },
     "tolerance_mode": "float",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.convertScaleAbs, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.convertScaleAbs --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.convertScaleAbs: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
   },
   "core:cv:copyTo#1": {
     "blood_files": [
@@ -134,6 +346,30 @@
       "differential": [],
       "upstream": []
     }
+  },
+  "core:cv:countNonZero#0": {
+    "blood_files": [
+      "src/core/stat.blood"
+    ],
+    "blood_symbol": "cv.count_non_zero",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.countNonZero: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
   "core:cv:cv::Mat::channels#0": {
     "blood_files": [
@@ -235,6 +471,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -246,7 +483,7 @@
       "upstream": []
     },
     "tolerance_mode": "float",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.convertTo, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.convertTo --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.convertTo: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
   },
   "core:cv:cv::Mat::copyTo#0": {
     "blood_files": [
@@ -276,6 +513,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -287,7 +525,7 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.copyTo, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.copyTo --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.copyTo: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
   },
   "core:cv:cv::Mat::create#0": {
     "blood_files": [
@@ -641,6 +879,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -652,7 +891,7 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.setTo, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.setTo --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.setTo: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
   },
   "core:cv:cv::Mat::total#0": {
     "blood_files": [
@@ -762,6 +1001,78 @@
       "upstream": []
     }
   },
+  "core:cv:dft#0": {
+    "blood_files": [
+      "src/core/dft.blood"
+    ],
+    "blood_symbol": "cv.dft",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.dft: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:divide#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.divide",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.divide: 500/500 pass, core.divideScalar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:exp#4": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.exp",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.exp: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
   "core:cv:extractChannel#0": {
     "blood_files": [
       "src/core/layout.blood"
@@ -772,6 +1083,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -783,7 +1095,31 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.extractChannel, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.extractChannel --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.extractChannel: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
+  },
+  "core:cv:findNonZero#0": {
+    "blood_files": [
+      "src/core/stat.blood"
+    ],
+    "blood_symbol": "cv.find_non_zero",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.findNonZero: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
   "core:cv:flip#0": {
     "blood_files": [
@@ -795,6 +1131,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -806,7 +1143,103 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.flip, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.flip --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.flip: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
+  },
+  "core:cv:gemm#0": {
+    "blood_files": [
+      "src/core/matmul.blood"
+    ],
+    "blood_symbol": "cv.gemm",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_matmul.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.gemm: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_matmul.json."
+  },
+  "core:cv:getOptimalDFTSize#0": {
+    "blood_files": [
+      "src/core/dft.blood"
+    ],
+    "blood_symbol": "cv.get_optimal_dft_size",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.getOptimalDFTSize: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:idft#0": {
+    "blood_files": [
+      "src/core/dft.blood"
+    ],
+    "blood_symbol": "cv.idft",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.idft: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:inRange#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.in_range",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.inRange: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
   "core:cv:insertChannel#0": {
     "blood_files": [
@@ -818,6 +1251,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -829,7 +1263,31 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.insertChannel, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.insertChannel --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.insertChannel: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
+  },
+  "core:cv:log#5": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.log",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.log: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
   "core:cv:magnitude#0": {
     "blood_files": [
@@ -841,6 +1299,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -852,7 +1311,97 @@
       "upstream": []
     },
     "tolerance_mode": "float",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.magnitude, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.magnitude --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.magnitude: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch2_rng_polar.json."
+  },
+  "core:cv:max#8": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.max",
+    "notes": "void max(InputArray, InputArray, OutputArray) overload: Scalar-operand form exercised via core.maxScalar (500/500 pass); Mat-Mat form exercised on overload #9 (500/500). Full #8 signature-level run not separately executed.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact"
+  },
+  "core:cv:max#9": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.max",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.max: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:mean#0": {
+    "blood_files": [
+      "src/core/stat.blood"
+    ],
+    "blood_symbol": "cv.mean",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.mean: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:meanStdDev#0": {
+    "blood_files": [
+      "src/core/stat.blood"
+    ],
+    "blood_symbol": "cv.mean_std_dev",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.meanStdDev: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
   "core:cv:merge#0": {
     "blood_files": [
@@ -864,6 +1413,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -875,7 +1425,97 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.merge, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.merge --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.merge: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
+  },
+  "core:cv:min#8": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.min",
+    "notes": "void min(InputArray, InputArray, OutputArray) overload: Scalar-operand form exercised via core.minScalar (500/500 pass); Mat-Mat form exercised on overload #9 (500/500). Full #8 signature-level run not separately executed.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact"
+  },
+  "core:cv:min#9": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.min",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.min: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:minMaxIdx#0": {
+    "blood_files": [
+      "src/core/stat.blood"
+    ],
+    "blood_symbol": "cv.min_max_idx",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.minMaxIdx: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:minMaxLoc#0": {
+    "blood_files": [
+      "src/core/stat.blood"
+    ],
+    "blood_symbol": "cv.min_max_loc",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.minMaxLoc: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
   "core:cv:mixChannels#2": {
     "blood_files": [
@@ -897,6 +1537,174 @@
     },
     "tolerance_mode": "exact"
   },
+  "core:cv:mulSpectrums#0": {
+    "blood_files": [
+      "src/core/dft.blood"
+    ],
+    "blood_symbol": "cv.mul_spectrums",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.mulSpectrums: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:mulTransposed#0": {
+    "blood_files": [
+      "src/core/matmul.blood"
+    ],
+    "blood_symbol": "cv.mul_transposed",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_matmul.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.mulTransposed: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_matmul.json."
+  },
+  "core:cv:multiply#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.multiply",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.multiply: 500/500 pass, core.multiplyScalar: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:norm#2": {
+    "blood_files": [
+      "src/core/stat.blood"
+    ],
+    "blood_symbol": "cv.norm_diff",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.normDiff: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:norm#3": {
+    "blood_files": [
+      "src/core/stat.blood"
+    ],
+    "blood_symbol": "cv.norm",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.norm: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:normalize#2": {
+    "blood_files": [
+      "src/core/stat.blood"
+    ],
+    "blood_symbol": "cv.normalize",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.normalize: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:patchNaNs#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.patch_nans",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.patchNaNs: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
   "core:cv:phase#0": {
     "blood_files": [
       "src/core/polar.blood"
@@ -907,6 +1715,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -918,7 +1727,7 @@
       "upstream": []
     },
     "tolerance_mode": "float",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.phase, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.phase --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.phase: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch2_rng_polar.json."
   },
   "core:cv:polarToCart#0": {
     "blood_files": [
@@ -930,6 +1739,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -941,7 +1751,31 @@
       "upstream": []
     },
     "tolerance_mode": "float",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.polarToCart, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.polarToCart --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.polarToCart: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch2_rng_polar.json."
+  },
+  "core:cv:pow#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.pow",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.pow: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
   "core:cv:randShuffle#0": {
     "blood_files": [
@@ -953,6 +1787,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -964,7 +1799,7 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.randShuffle, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.randShuffle --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.randShuffle: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch2_rng_polar.json."
   },
   "core:cv:randn#0": {
     "blood_files": [
@@ -976,6 +1811,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -987,7 +1823,7 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.randn, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.randn --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.randn: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch2_rng_polar.json."
   },
   "core:cv:randu#1": {
     "blood_files": [
@@ -999,6 +1835,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -1010,7 +1847,31 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.randu, cases_per_op=500, seed=20261226); report test_results/diff_core_batch2_rng_polar.json; command: python3 tools/diff_test.py --ops core.randu --cases 500 --seed 20261226 --out test_results/diff_core_batch2_rng_polar.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.randu: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch2_rng_polar.json."
+  },
+  "core:cv:reduce#0": {
+    "blood_files": [
+      "src/core/stat.blood"
+    ],
+    "blood_symbol": "cv.reduce",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.reduce: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
   "core:cv:repeat#0": {
     "blood_files": [
@@ -1038,6 +1899,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -1049,7 +1911,7 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.repeat, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.repeat --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.repeat: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
   },
   "core:cv:rotate#0": {
     "blood_files": [
@@ -1061,6 +1923,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -1072,7 +1935,31 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.rotate, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.rotate --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.rotate: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
+  },
+  "core:cv:scaleAdd#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.scale_add",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.scaleAdd: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
   },
   "core:cv:setIdentity#0": {
     "blood_files": [
@@ -1084,6 +1971,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -1095,7 +1983,7 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.setIdentity, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.setIdentity --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.setIdentity: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
   },
   "core:cv:split#0": {
     "blood_files": [
@@ -1107,6 +1995,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -1118,7 +2007,7 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.split, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.split --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.split: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
   },
   "core:cv:split#1": {
     "blood_files": [
@@ -1136,6 +2025,78 @@
       "upstream": []
     }
   },
+  "core:cv:sqrt#3": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.sqrt",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.sqrt: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:subtract#0": {
+    "blood_files": [
+      "src/core/arithm.blood"
+    ],
+    "blood_symbol": "cv.subtract",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.subtract: 500/500 pass, core.subtractScalar: 500/500 pass, core.subtractScalarFrom: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
+  "core:cv:sum#0": {
+    "blood_files": [
+      "src/core/stat.blood"
+    ],
+    "blood_symbol": "cv.sum",
+    "notes": "Includes strided inputs, ROI-parent submatrices, masks, preallocated dst, and malformed-input error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/core/arithm_stat_tests.blood",
+        "src/core/core_basics_tests.blood",
+        "src/core/matrix_ops_tests.blood",
+        "src/core/rng_polar_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_core_arithm_stat_dft.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.sum: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_arithm_stat_dft.json."
+  },
   "core:cv:transpose#0": {
     "blood_files": [
       "src/core/layout.blood"
@@ -1146,6 +2107,7 @@
     "status": "verified",
     "tests": {
       "blood": [
+        "src/core/arithm_stat_tests.blood",
         "src/core/core_basics_tests.blood",
         "src/core/matrix_ops_tests.blood",
         "src/core/rng_polar_tests.blood"
@@ -1157,6 +2119,6 @@
       "upstream": []
     },
     "tolerance_mode": "exact",
-    "verified_evidence": "500/500 differential cases passed against pinned OpenCV 4.14.0 native C++ oracle (core.transpose, cases_per_op=500, seed=20261226); report test_results/diff_core_batch1.json; command: python3 tools/diff_test.py --ops core.transpose --cases 500 --seed 20261226 --out test_results/diff_core_batch1.json"
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (core.transpose: 500/500 pass; cases_per_op=500, seed=20261226); report(s) test_results/diff_core_batch1.json."
   }
 }

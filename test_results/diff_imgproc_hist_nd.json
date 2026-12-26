@@ -1,0 +1,32 @@
+{
+  "ops": [
+    "imgproc.calcHist",
+    "imgproc.calcBackProject"
+  ],
+  "cases_per_op": 120,
+  "seed": 4242,
+  "totals": {
+    "pass": 240,
+    "fail": 0
+  },
+  "by_op": {
+    "imgproc.calcHist": {
+      "pass": 120,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "imgproc.calcBackProject": {
+      "pass": 120,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    }
+  },
+  "verified_ops": [
+    "imgproc.calcHist",
+    "imgproc.calcBackProject"
+  ],
+  "failing_ops": [],
+  "failure_samples": []
+}

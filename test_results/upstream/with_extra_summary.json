@@ -1,0 +1,18 @@
+{
+  "core": {
+    "ran": 5539,
+    "passed": 5539,
+    "failed": 0,
+    "opencv_extra_tag": "4.14.0",
+    "opencv_extra_commit": "ab0ee6a147621b65b9dda4596770cb0038b82d40",
+    "log_file": "test_results/upstream/opencv_test_core_extra.log"
+  },
+  "imgproc": {
+    "ran": 1829,
+    "passed": 1829,
+    "failed": 0,
+    "opencv_extra_tag": "4.14.0",
+    "opencv_extra_commit": "ab0ee6a147621b65b9dda4596770cb0038b82d40",
+    "log_file": "test_results/upstream/opencv_test_imgproc_extra.log"
+  }
+}

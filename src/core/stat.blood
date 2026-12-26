@@ -1,0 +1,1068 @@
+namespace cv
+
+// Statistics, norms, extrema, and reductions (`modules/core/src/sum.dispatch.cpp`, `sum.simd.hpp`,
+// `mean.dispatch.cpp`, `mean.simd.hpp`, `count_non_zero.dispatch.cpp`, `norm.dispatch.cpp`,
+// `norm.simd.hpp`, `minmax.dispatch.cpp`, `minmax.simd.hpp`, `matrix_operations.cpp`).
+
+priv const S_DBL_EPS: f64 = 2.220446049250313e-16
+priv const S_CV_C: i32 = 1
+
+priv fn is_int_depth(d: i32) -> bool {
+    d <= CV_32S
+}
+
+/// `cv::sum(src)` — sums channels independently into up to 4 `f64` accumulators.
+/// Requires `channels <= 4` (`-2`, `CV_CheckLE`) and `depth != CV_16F` (`-215`).
+pub fn sum(src: MatView) -> Scalar fails { Error } {
+    let cn = src.channels()
+    if cn > 4 {
+        fail_code(ERR_STS_ERROR, "cv::sum does not support more than 4 channels")?
+    }
+    cv_assert(src.depth() != CV_16F, "sum does not support CV_16F")?
+    let d = src.depth()
+    let cn_u = cn.to_u64()
+    let esz1 = src.elem_size1()
+    let cols_u = src.cols.to_u64()
+    let rows_u = src.rows.to_u64()
+
+    if d == CV_32S {
+        let r32 = mean_i32_sum32s(src, MatView.empty())
+        return scalar4(r32.0[0], r32.0[1], r32.0[2], r32.0[3])
+    }
+    if is_int_depth(d) {
+        let si: Vec<i64> = [0i64, 0i64, 0i64, 0i64]
+        for r in 0..rows_u {
+            let srow = src.row(r)
+            for c in 0..cols_u {
+                for ch in 0..cn_u {
+                    let v = load_num_at(srow, (c * cn_u + ch) * esz1, d).to_i64()
+                    si[ch] = si[ch] + v
+                }
+            }
+        }
+        return scalar4(si[0u64].to_f64(), si[1u64].to_f64(), si[2u64].to_f64(), si[3u64].to_f64())
+    }
+    let sf: Vec<f64> = [0.0, 0.0, 0.0, 0.0]
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        for c in 0..cols_u {
+            for ch in 0..cn_u {
+                sf[ch] = sf[ch] + load_num_at(srow, (c * cn_u + ch) * esz1, d)
+            }
+        }
+    }
+    scalar4(sf[0u64], sf[1u64], sf[2u64], sf[3u64])
+}
+
+priv fn validate_mean_mask(src: MatView, mask: MatView, check_nonempty: bool) fails { Error } {
+    if check_nonempty {
+        cv_assert(!src.is_empty(), "meanStdDev requires non-empty src")?
+        cv_assert(mask.is_empty() || mask.typ() == CV_8UC1, "meanStdDev mask must be CV_8UC1")?
+    } else {
+        cv_assert(mask.is_empty() || mask.typ() == CV_8U, "mean mask must be CV_8UC1")?
+    }
+    if !mask.is_empty() {
+        cv_assert(mask.rows == src.rows && mask.cols == src.cols, "mean mask size must match src size")?
+    }
+}
+
+/// `cv::mean(src, mask)` — `mask` must be empty (`noArray()`) or `CV_8UC1` (`-215` otherwise).
+/// Returns `Scalar(0,0,0,0)` when no mask pixels are non-zero.
+@overflow(wrap)
+priv fn wrap4_i32(a: i32, b: i32, c: i32, d: i32) -> i32 {
+    a + b + c + d
+}
+
+/// `cv::mean(src, dst, mask)` for `CV_32S` reproduces upstream `sum32s` (`sum.simd.hpp:217-316`,
+/// `mean.dispatch.cpp:42-90`): unmasked pixels run `Sum_SIMD<int,double>` over the leading multiple
+/// of `2*v_int32_lanes` scalars (AVX2: 16 scalars -> `16/cn` pixels) accumulated in `double`, then
+/// for `cn % 4 == 1` (`cn=1`) the remaining tail accumulates 4-pixel groups whose sum is computed
+/// in wrapping `int32` (`s0 += src[0]+src[cn]+src[cn*2]+src[cn*3]`) and single-pixel `double` adds;
+/// for `cn=2,4` tail adds element-by-element in `double`. Masked pixels accumulate in `double`.
+priv fn mean_i32_sum32s(src: MatView, mask: MatView) -> (Vec<f64>, i64) {
+    let cn = src.channels()
+    let cn_u = cn.to_u64()
+    let esz1 = 4u64
+    let rows_u = src.rows.to_u64()
+    let cols_u = src.cols.to_u64()
+    let have_m = !mask.is_empty()
+    let s: Vec<f64> = [0.0, 0.0, 0.0, 0.0]
+    let nz_total: i64 = 0
+
+    // NAryMatIterator planes: 1 plane when all participating mats continuous, else 1 row per plane.
+    let cont_plane = src.is_continuous() && (!have_m || mask.is_continuous())
+    let nplanes = if cont_plane { 1u64 } else { rows_u }
+    let plane_px = if cont_plane { rows_u * cols_u } else { cols_u }
+
+    for p in 0..nplanes {
+        // Extract logical pixel values of this plane into flat scalar list (channel-interleaved).
+        let npx_in_plane = if cont_plane { plane_px } else { if cols_u == 0u64 { 0u64 } else { cols_u } }
+        let vals: Vec<i32> = Vec.with_capacity<i32>(npx_in_plane * cn_u)
+        for pp in 0..npx_in_plane {
+            let gidx = if cont_plane { p * plane_px + pp } else { p * cols_u + pp }
+            let r = if cols_u > 0u64 { gidx / cols_u } else { 0u64 }
+            let c = if cols_u > 0u64 { gidx % cols_u } else { 0u64 }
+            if have_m && mask.row(r)[c] == 0u8 {
+                continue
+            }
+            let srow = src.row(r)
+            for ch in 0..cn_u {
+                vals.push(load_num_at(srow, (c * cn_u + ch) * esz1, CV_32S).to_i64().to_i32())
+            }
+        }
+        let npix = if cn_u > 0u64 { vals.len() / cn_u } else { 0u64 }
+        if have_m {
+            for i in 0..vals.len() {
+                let ch = i % cn_u
+                s[ch] = s[ch] + vals[i].to_f64()
+            }
+            nz_total = nz_total + npix.to_i64()
+            continue
+        }
+        // Unmasked: Sum_SIMD processes leading multiple of 16 scalars for cn in {1, 2, 4}.
+        let total_scalars = npix * cn_u
+        let simd_scalars: u64 = if cn == 1 || cn == 2 || cn == 4 {
+            (total_scalars / 16u64) * 16u64
+        } else {
+            0u64
+        }
+        let simd_pixels = simd_scalars / cn_u
+        for i in 0..simd_scalars {
+            let ch = i % cn_u
+            s[ch] = s[ch] + vals[i].to_f64()
+        }
+        let ntail = npix - simd_pixels
+        if cn % 4 == 1 {
+            // 4-pixel groups with int32 sum wrap, then singles in double.
+            let tp_tail: u64 = 0
+            while tp_tail + 4u64 <= ntail {
+                let base_i = (simd_pixels + tp_tail) * cn_u
+                for ch in 0..cn_u {
+                    let g = wrap4_i32(vals[base_i + ch], vals[base_i + cn_u + ch], vals[base_i + 2u64 * cn_u + ch], vals[base_i + 3u64 * cn_u + ch])
+                    s[ch] = s[ch] + g.to_f64()
+                }
+                tp_tail = tp_tail + 4u64
+            }
+            while tp_tail < ntail {
+                let base_i = (simd_pixels + tp_tail) * cn_u
+                for ch in 0..cn_u {
+                    s[ch] = s[ch] + vals[base_i + ch].to_f64()
+                }
+                tp_tail = tp_tail + 1u64
+            }
+        } else {
+            for tp in 0..ntail {
+                let base_i = (simd_pixels + tp) * cn_u
+                for ch in 0..cn_u {
+                    s[ch] = s[ch] + vals[base_i + ch].to_f64()
+                }
+            }
+        }
+        nz_total = nz_total + npix.to_i64()
+    }
+    return (s, nz_total)
+}
+
+pub fn mean(src: MatView, mask: MatView) -> Scalar fails { Error } {
+    validate_mean_mask(src, mask, false)?
+    let cn = src.channels()
+    cv_assert(cn <= 4, "mean supports at most 4 channels")?
+    let d = src.depth()
+    if d == CV_32S {
+        let r32 = mean_i32_sum32s(src, mask)
+        let s32 = r32.0
+        let nzc = r32.1
+        let scale32 = if nzc != 0i64 { 1.0 / nzc.to_f64() } else { 0.0 }
+        return scalar4(s32[0] * scale32, s32[1] * scale32, s32[2] * scale32, s32[3] * scale32)
+    }
+    let cn_u = cn.to_u64()
+    let esz1 = src.elem_size1()
+    let cols_u = src.cols.to_u64()
+    let rows_u = src.rows.to_u64()
+    let have_m = !mask.is_empty()
+
+    let s: Vec<f64> = [0.0, 0.0, 0.0, 0.0]
+    let si: Vec<i64> = [0i64, 0i64, 0i64, 0i64]
+    let nz: i64 = 0
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        let mrow = mask.row(r)
+        for c in 0..cols_u {
+            if have_m && mrow[c] == 0u8 {
+                continue
+            }
+            nz = nz + 1i64
+            for ch in 0..cn_u {
+                let v = load_num_at(srow, (c * cn_u + ch) * esz1, d)
+                if is_int_depth(d) {
+                    si[ch] = si[ch] + v.to_i64()
+                } else {
+                    s[ch] = s[ch] + v
+                }
+            }
+        }
+    }
+    let scale = if nz != 0i64 { 1.0 / nz.to_f64() } else { 0.0 }
+    for ch in 0..cn_u {
+        s[ch] = if is_int_depth(d) { si[ch].to_f64() * scale } else { s[ch] * scale }
+    }
+    scalar4(s[0u64], s[1u64], s[2u64], s[3u64])
+}
+
+/// `cv::meanStdDev(src, mean, sd, mask)` — returns `(mean, stddev)` `cv.Scalar` pair.
+/// Uses upstream one-pass formula `sqrt(max(E[x^2] - (E[x])^2, 0))` (`mean.dispatch.cpp:349`).
+/// Asserts non-empty `src` (`-215`), `mask` `CV_8UC1` or empty (`-215`), matching mask size (`-215`),
+/// and `channels <= 4` (`-215` for `Scalar` fixed-size output).
+pub fn mean_std_dev(src: MatView, mask: MatView) -> (Scalar, Scalar) fails { Error } {
+    validate_mean_mask(src, mask, true)?
+    let cn = src.channels()
+    cv_assert(cn <= 4 && src.depth() != CV_16F, "meanStdDev unsupported channels or depth")?
+    let d = src.depth()
+    let cn_u = cn.to_u64()
+    let esz1 = src.elem_size1()
+    let cols_u = src.cols.to_u64()
+    let rows_u = src.rows.to_u64()
+    let have_m = !mask.is_empty()
+
+    let s: Vec<f64> = [0.0, 0.0, 0.0, 0.0]
+    let sq: Vec<f64> = [0.0, 0.0, 0.0, 0.0]
+    let nz: i64 = 0
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        let mrow = mask.row(r)
+        for c in 0..cols_u {
+            if have_m && mrow[c] == 0u8 {
+                continue
+            }
+            nz = nz + 1i64
+            for ch in 0..cn_u {
+                let v = load_num_at(srow, (c * cn_u + ch) * esz1, d)
+                s[ch] = s[ch] + v
+                sq[ch] = sq[ch] + v * v
+            }
+        }
+    }
+    let scale = if nz != 0i64 { 1.0 / nz.to_f64() } else { 0.0 }
+    let means: Vec<f64> = [0.0, 0.0, 0.0, 0.0]
+    let sds: Vec<f64> = [0.0, 0.0, 0.0, 0.0]
+    for ch in 0..cn_u {
+        let m = s[ch] * scale
+        let diff = sq[ch] * scale - m * m
+        means[ch] = m
+        sds[ch] = if diff > 0.0 { std.f64.sqrt(diff) } else { 0.0 }
+    }
+    (scalar4(means[0u64], means[1u64], means[2u64], means[3u64]),
+     scalar4(sds[0u64], sds[1u64], sds[2u64], sds[3u64]))
+}
+
+/// `cv::countNonZero(src)` — single channel only (`-215` on multi-channel or `CV_16F`).
+pub fn count_non_zero(src: MatView) -> i64 fails { Error } {
+    cv_assert(src.channels() == 1, "countNonZero requires 1 channel")?
+    cv_assert(src.depth() != CV_16F, "countNonZero does not support CV_16F")?
+    let d = src.depth()
+    let esz1 = src.elem_size1()
+    let cols_u = src.cols.to_u64()
+    let rows_u = src.rows.to_u64()
+    let cnt: i64 = 0
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        for c in 0..cols_u {
+            if load_num_at(srow, c * esz1, d) != 0.0 {
+                cnt = cnt + 1i64
+            }
+        }
+    }
+    cnt
+}
+
+/// `cv::findNonZero(src)` — 1-channel 2D input (`-215` otherwise); returns `N x 1` `CV_32SC2` matrix of
+/// `(x, y)` points in row-major scan order, or an empty released `Mat` when there are no non-zero pixels.
+pub fn find_non_zero(src: MatView) -> Mat fails { Error } {
+    cv_assert(src.channels() == 1 && src.dims() == 2, "findNonZero requires a 2D single-channel matrix")?
+    let d = src.depth()
+    let esz1 = src.elem_size1()
+    let cols_u = src.cols.to_u64()
+    let rows_u = src.rows.to_u64()
+    let pts: Vec<i32> = []
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        for c in 0..cols_u {
+            if load_num_at(srow, c * esz1, d) != 0.0 {
+                pts.push(c.to_i32())
+                pts.push(r.to_i32())
+            }
+        }
+    }
+    if pts.is_empty() {
+        return Mat.empty()
+    }
+    let n = pts.len().to_i32() / 2
+    let out = Mat.new2(n, 1, CV_32SC2)?
+    let dm = out.mut_view()
+    for i in 0..n.to_u64() {
+        let drow = dm.row_mut(i)
+        store_num_at(mut drow, 0u64, CV_32S, pts[i * 2u64].to_f64())
+        store_num_at(mut drow, 4u64, CV_32S, pts[i * 2u64 + 1u64].to_f64())
+    }
+    out
+}
+
+priv fn hamming2_count_byte(b: u8) -> i64 {
+    ((b | (b >> 1)) & 0x55u8).popcount().to_i64()
+}
+
+priv fn norm_hamming_core(src: MatView, mask: MatView, hamming2: bool, is_diff: bool, src2: MatView) -> f64 {
+    let cols_u = src.cols.to_u64()
+    let rows_u = src.rows.to_u64()
+    let have_m = !mask.is_empty()
+    let total: i64 = 0
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        let s2row = if is_diff { src2.row(r) } else { srow }
+        let mrow = mask.row(r)
+        for c in 0..cols_u {
+            let b1 = srow[c]
+            let b = if is_diff { b1 ^ s2row[c] } else { b1 }
+            if have_m {
+                b = b & mrow[c]
+            }
+            if hamming2 {
+                total = total + hamming2_count_byte(b)
+            } else {
+                total = total + b.popcount().to_i64()
+            }
+        }
+    }
+    total.to_f64()
+}
+
+priv fn norm_valid_base(nt: i32, src: MatView) -> bool {
+    if nt == NORM_INF || nt == NORM_L1 || nt == NORM_L2 || nt == NORM_L2SQR {
+        return true
+    }
+    (nt == NORM_HAMMING || nt == NORM_HAMMING2) && src.typ() == CV_8U
+}
+
+/// Computes `bitwise_and(a, b, tmp)` (`binary_op` with `bitwise = true`, `arithm.cpp:169-327`) on
+/// `CV_8UC1` matrices including `checkScalar` scalar-swap and broadcast (used by `norm` Hamming).
+fn hamming_bitwise_and_8uc1(a: MatView, b: MatView, mut tmp: Mat) fails { Error } {
+    let s1 = a
+    let s2 = b
+    let have_scalar = false
+    if s1.typ() != s2.typ() || s1.rows != s2.rows || s1.cols != s2.cols {
+        let is1s = check_scalar_mat(s1, s2.typ())
+        let is2s = check_scalar_mat(s2, s1.typ())
+        if is1s {
+            let tv = s1
+            s1 = s2
+            s2 = tv
+        } else if !is2s {
+            fail_code(ERR_STS_UNMATCHED_SIZES, "bitwise_and size mismatch")?
+        }
+        have_scalar = true
+    }
+    tmp.create(s1.rows, s1.cols, CV_8U)?
+    let sb: u8 = if have_scalar {
+        sat_u8_f64(saturate_depth_f64(CV_8U, view_scalar_at(s2, 0)))
+    } else { 0u8 }
+    let cols_u = s1.cols.to_u64()
+    let tm = tmp.mut_view()
+    for r in 0..s1.rows.to_u64() {
+        let r1 = s1.row(r)
+        let r2 = if have_scalar { r1 } else { s2.row(r) }
+        let drow = tm.row_mut(r)
+        for c in 0..cols_u {
+            drow[c] = if have_scalar { r1[c] & sb } else { r1[c] & r2[c] }
+        }
+    }
+}
+
+/// Exact unmasked/masked `CV_16S` L2 squared sum from upstream `NormL2_SIMD<short, double>` +
+/// `MaskedNormL2_SIMD` (`norm.simd.hpp:817-835, 1755-1765`, AVX2 `intrin_avx.hpp:1940`):
+/// unmasked SIMD blocks of 32 shorts use `pmaddwd` (`_mm256_madd_epi16`) adjacent-pair sums with
+/// `int32` wrap (`(-32768,-32768)` wraps `2^31` to `-2^31`), summed in `double`, and tail `< 32`
+/// scalars add `double(x)^2` individually. Masked path sums `double(x)^2` elementwise.
+priv fn norm_16s_l2sq(src: MatView, mask: MatView) -> f64 {
+    let cn_u = src.channels().to_u64()
+    let rows_u = src.rows.to_u64()
+    let cols_u = src.cols.to_u64()
+    let row_scalars = cols_u * cn_u
+    let have_m = !mask.is_empty()
+    if have_m {
+        let sm: f64 = 0.0
+        for r in 0..rows_u {
+            let srow = src.row(r)
+            let mrow = mask.row(r)
+            for c in 0..cols_u {
+                if mrow[c] == 0u8 {
+                    continue
+                }
+                for ch in 0..cn_u {
+                    let v = load_num_at(srow, (c * cn_u + ch) * 2u64, CV_16S)
+                    sm = sm + v * v
+                }
+            }
+        }
+        return sm
+    }
+    let cont = src.is_continuous()
+    let nplanes: u64 = if cont { 1u64 } else { rows_u }
+    let plane_px: u64 = if cont { rows_u * cols_u } else { cols_u }
+    let total_s: f64 = 0.0
+    for p in 0..nplanes {
+        let n = plane_px * cn_u
+        let vals: Vec<i32> = Vec.with_capacity<i32>(n)
+        for k in 0..n {
+            let gidx = p * plane_px * cn_u + k
+            let r = if row_scalars > 0u64 { gidx / row_scalars } else { 0u64 }
+            let rem = if row_scalars > 0u64 { gidx % row_scalars } else { 0u64 }
+            let c = if cn_u > 0u64 { rem / cn_u } else { 0u64 }
+            let ch = if cn_u > 0u64 { rem % cn_u } else { 0u64 }
+            let srow = src.row(r)
+            vals.push(load_num_at(srow, (c * cn_u + ch) * 2u64, CV_16S).to_i64().to_i32())
+        }
+        let nsimd: u64 = if n >= 32u64 { (n / 32u64) * 32u64 } else { 0u64 }
+        let s: f64 = 0.0
+        let i = 0u64
+        while i < nsimd {
+            let x0 = vals[i].to_i64()
+            let x1 = vals[i + 1u64].to_i64()
+            let sq = x0 * x0 + x1 * x1
+            let wv = if sq >= 2147483648i64 { sq - 4294967296i64 } else { sq }
+            s = s + wv.to_f64()
+            i = i + 2u64
+        }
+        while i < n {
+            let xv = vals[i].to_f64()
+            s = s + xv * xv
+            i = i + 1u64
+        }
+        total_s = total_s + s
+    }
+    total_s
+}
+
+/// `cv::norm(src, normType, mask)` — `normType` low 3 bits select `NORM_INF(1)`, `NORM_L1(2)`, `NORM_L2(4)`,
+/// `NORM_L2SQR(5)`, or `NORM_HAMMING(6)`/`NORM_HAMMING2(7)` (only for `CV_8UC1` type, else `-215`).
+/// `NORM_MINMAX` (32) fails with `-215`; `NORM_RELATIVE` (8) flag is masked off upstream.
+/// Mask must be empty or `CV_8UC1` (`-215`). Multi-channel norms combine all channels per pixel mask.
+pub fn norm(src: MatView, norm_type: i32, mask: MatView) -> f64 fails { Error } {
+    let nt = norm_type & NORM_TYPE_MASK
+    cv_assert(norm_valid_base(nt, src), "unsupported normType for src")?
+    if nt == NORM_HAMMING || nt == NORM_HAMMING2 {
+        // Upstream `norm.dispatch.cpp:376` checks mask.type() == CV_8UC1 (`CV_8U`) before Hamming branch.
+        cv_assert(mask.is_empty() || mask.typ() == CV_8U, "norm mask must be CV_8UC1")?
+        if !mask.is_empty() {
+            let tmp = Mat.new2(src.rows, src.cols, CV_8U)?
+            hamming_bitwise_and_8uc1(src, mask, mut tmp)?
+            return norm(tmp.view_of(), nt, MatView.empty())?
+        }
+        return norm_hamming_core(src, MatView.empty(), nt == NORM_HAMMING2, false, src)
+    }
+    if !mask.is_empty() {
+        cv_assert(mask.typ() == CV_8U, "norm mask must be CV_8UC1")?
+        cv_assert(mask.rows == src.rows && mask.cols == src.cols, "mask size mismatch")?
+    }
+    let d = src.depth()
+    if d == CV_16S && (nt == NORM_L2 || nt == NORM_L2SQR) {
+        let s16 = norm_16s_l2sq(src, mask)
+        if nt == NORM_L2SQR {
+            return s16
+        }
+        return if s16 < 0.0 { std.f64.from_bits(0x7ff8000000000000u64) } else { s16.sqrt() }
+    }
+    let cn_u = src.channels().to_u64()
+    let cols_u = src.cols.to_u64()
+    let rows_u = src.rows.to_u64()
+    let esz1 = src.elem_size1()
+    let have_m = !mask.is_empty()
+
+    let l1i: i64 = 0
+    let l1: f64 = 0.0
+    let l2sq: f64 = 0.0
+    let infm: f64 = 0.0
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        let mrow = mask.row(r)
+        for c in 0..cols_u {
+            if have_m && mrow[c] == 0u8 {
+                continue
+            }
+            for ch in 0..cn_u {
+                let v = load_num_at(srow, (c * cn_u + ch) * esz1, d)
+                if nt == NORM_INF {
+                    let av = v.abs()
+                    if av > infm {
+                        infm = av
+                    }
+                } else if nt == NORM_L1 {
+                    if is_int_depth(d) {
+                        l1i = l1i + v.abs().to_i64()
+                    } else {
+                        l1 = l1 + v.abs()
+                    }
+                } else {
+                    l2sq = l2sq + v * v
+                }
+            }
+        }
+    }
+    if nt == NORM_INF {
+        if d == CV_32F {
+            return infm.to_f32().to_f64()
+        }
+        return infm
+    }
+    if nt == NORM_L1 {
+        return if is_int_depth(d) { l1i.to_f64() } else { l1 }
+    }
+    if nt == NORM_L2 {
+        return l2sq.sqrt()
+    }
+    l2sq
+}
+
+/// `cv::norm(src1, src2, normType, mask)` — `src1` and `src2` must have identical full type
+/// (`-2` `StsError` via `CV_CheckTypeEQ`) and size (`-215`). Supports `NORM_RELATIVE` (`8`) flag:
+/// `norm_diff(src1, src2, t & ~8) / (norm(src2, t) + DBL_EPSILON)` exactly as upstream.
+pub fn norm_diff(src1: MatView, src2: MatView, norm_type: i32, mask: MatView) -> f64 fails { Error } {
+    if src1.typ() != src2.typ() {
+        fail_code(ERR_STS_ERROR, "normDiff input type mismatch")?
+    }
+    cv_assert(src1.rows == src2.rows && src1.cols == src2.cols, "normDiff src size mismatch")?
+    if (norm_type & NORM_RELATIVE) != 0 {
+        let num = norm_diff(src1, src2, norm_type - NORM_RELATIVE, mask)?
+        let den = norm(src2, norm_type, mask)?
+        return num / (den + S_DBL_EPS)
+    }
+    let nt = norm_type & 7
+    cv_assert(norm_valid_base(nt, src1), "unsupported normType for normDiff")?
+    if nt == NORM_HAMMING || nt == NORM_HAMMING2 {
+        // Upstream `norm.dispatch.cpp:618` requires mask.type() == CV_8U; Hamming+mask computes
+        // `bitwise_xor(src1, src2, t1); bitwise_and(t1, mask, t); return norm(t, normType)`.
+        cv_assert(mask.is_empty() || mask.typ() == CV_8U, "norm mask must be CV_8UC1")?
+        if !mask.is_empty() {
+            let t1m = Mat.new2(src1.rows, src1.cols, src1.typ())?
+            {
+                let m1 = t1m.mut_view()
+                for r in 0..src1.rows.to_u64() {
+                    let r1 = src1.row(r)
+                    let r2 = src2.row(r)
+                    let dr = m1.row_mut(r)
+                    let cb = src1.cols.to_u64()
+                    for c in 0..cb {
+                        dr[c] = r1[c] ^ r2[c]
+                    }
+                }
+            }
+            let t2m = Mat.new2(src1.rows, src1.cols, CV_8U)?
+            hamming_bitwise_and_8uc1(t1m.view_of(), mask, mut t2m)?
+            return norm(t2m.view_of(), nt, MatView.empty())?
+        }
+        return norm_hamming_core(src1, MatView.empty(), nt == NORM_HAMMING2, true, src2)
+    }
+    if !mask.is_empty() {
+        cv_assert(mask.typ() == CV_8U, "norm mask must be CV_8UC1")?
+        cv_assert(mask.rows == src1.rows && mask.cols == src1.cols, "mask size mismatch")?
+    }
+    let d = src1.depth()
+    let cn_u = src1.channels().to_u64()
+    let cols_u = src1.cols.to_u64()
+    let rows_u = src1.rows.to_u64()
+    let esz1 = src1.elem_size1()
+    let have_m = !mask.is_empty()
+
+    let l1i: i64 = 0
+    let l1: f64 = 0.0
+    let l2sq: f64 = 0.0
+    let infm: f64 = 0.0
+    for r in 0..rows_u {
+        let r1 = src1.row(r)
+        let r2 = src2.row(r)
+        let mrow = mask.row(r)
+        for c in 0..cols_u {
+            if have_m && mrow[c] == 0u8 {
+                continue
+            }
+            for ch in 0..cn_u {
+                let off = (c * cn_u + ch) * esz1
+                let dv = load_num_at(r1, off, d) - load_num_at(r2, off, d)
+                if nt == NORM_INF {
+                    let av = dv.abs()
+                    if av > infm {
+                        infm = av
+                    }
+                } else if nt == NORM_L1 {
+                    if is_int_depth(d) {
+                        l1i = l1i + dv.abs().to_i64()
+                    } else {
+                        l1 = l1 + dv.abs()
+                    }
+                } else {
+                    l2sq = l2sq + dv * dv
+                }
+            }
+        }
+    }
+    if nt == NORM_INF {
+        if d == CV_32F {
+            return infm.to_f32().to_f64()
+        }
+        return infm
+    }
+    if nt == NORM_L1 {
+        return if is_int_depth(d) { l1i.to_f64() } else { l1 }
+    }
+    if nt == NORM_L2 {
+        return l2sq.sqrt()
+    }
+    l2sq
+}
+
+@derive(Copy)
+priv struct ExtremaScan {
+    min_val: f64,
+    max_val: f64,
+    min_off: i64,
+    max_off: i64,
+}
+
+/// Scans row-major over all `cols*cn` samples per row, honoring an optional `CV_8UC1` pixel mask.
+/// Uses strict `<` / `>` comparisons so the first index wins ties (`minmax.simd.hpp`).
+priv fn scan_extrema(src: MatView, mask: MatView, cn_mult: i32) -> ExtremaScan {
+    let d = src.depth()
+    let esz1 = src.elem_size1()
+    let cols_u = src.cols.to_u64()
+    let rows_u = src.rows.to_u64()
+    let cn_u = cn_mult.to_u64()
+    let have_m = !mask.is_empty()
+
+    let init_min = if is_int_depth(d) { 2147483647.0 } else { std.f64.from_bits(0x7ff0000000000000u64) }
+    let init_max = if is_int_depth(d) { -2147483648.0 } else { std.f64.from_bits(0xfff0000000000000u64) }
+    let minv: f64 = init_min
+    let maxv: f64 = init_max
+    let min_off: i64 = -1
+    let max_off: i64 = -1
+
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        let mrow = mask.row(r)
+        for c in 0..cols_u {
+            if have_m && mrow[c] == 0u8 {
+                continue
+            }
+            let pixel_base = r.to_i64() * src.cols.to_i64() * cn_mult.to_i64() + c.to_i64() * cn_mult.to_i64()
+            for ch in 0..cn_u {
+                let v = load_num_at(srow, (c * cn_u + ch) * esz1, d)
+                if v < minv {
+                    minv = v
+                    min_off = pixel_base + ch.to_i64()
+                }
+                if v > maxv {
+                    maxv = v
+                    max_off = pixel_base + ch.to_i64()
+                }
+            }
+        }
+    }
+
+    // Match upstream fallback fix-up for unmasked non-empty matrices where `minidx` stayed 0.
+    if min_off < 0i64 && !have_m && !src.is_empty() {
+        min_off = 0i64
+    }
+    if max_off < 0i64 && !have_m && !src.is_empty() {
+        max_off = 0i64
+    }
+    if min_off < 0i64 || max_off < 0i64 {
+        return ExtremaScan { min_val: 0.0, max_val: 0.0, min_off: -1i64, max_off: -1i64 }
+    }
+    ExtremaScan { min_val: minv, max_val: maxv, min_off: min_off, max_off: max_off }
+}
+
+/// Result of `cv::minMaxLoc` (`min_x, min_y` and `max_x, max_y` point coordinates).
+@derive(Copy)
+pub struct MinMaxLocResult {
+    pub min_val: f64
+    pub max_val: f64
+    pub min_x: i32
+    pub min_y: i32
+    pub max_x: i32
+    pub max_y: i32
+}
+
+/// `cv::minMaxLoc(src, &minVal, &maxVal, &minLoc, &maxLoc, mask)` — requires `dims <= 2`
+/// (`-2` via `CV_CheckLE`), single-channel (`-215`), and empty or `CV_8UC1` mask (`-215`).
+/// Ties select the first pixel in row-major scan order. All-zero mask or empty `src` yields
+/// `min_val = max_val = 0` and negative positions per upstream `ofs2idx`.
+pub fn min_max_loc(src: MatView, mask: MatView) -> MinMaxLocResult fails { Error } {
+    if src.dims() > 2 {
+        fail_code(ERR_STS_ERROR, "minMaxLoc supports dims <= 2")?
+    }
+    cv_assert(src.channels() == 1, "minMaxLoc requires 1-channel src")?
+    if !mask.is_empty() {
+        cv_assert(mask.typ() == CV_8U, "minMaxLoc mask must be CV_8UC1")?
+        cv_assert(mask.rows == src.rows && mask.cols == src.cols, "minMaxLoc mask size mismatch")?
+    }
+    let sc = scan_extrema(src, mask, 1)
+    let cols64 = if src.cols > 0 { src.cols.to_i64() } else { 1i64 }
+    if src.dims() == 2 {
+        let mx_x = if sc.min_off >= 0i64 { (sc.min_off % cols64).to_i32() } else { -1i32 }
+        let mx_y = if sc.min_off >= 0i64 { (sc.min_off / cols64).to_i32() } else { -1i32 }
+        let xx = if sc.max_off >= 0i64 { (sc.max_off % cols64).to_i32() } else { -1i32 }
+        let xy = if sc.max_off >= 0i64 { (sc.max_off / cols64).to_i32() } else { -1i32 }
+        return MinMaxLocResult { min_val: sc.min_val, max_val: sc.max_val, min_x: mx_x, min_y: mx_y, max_x: xx, max_y: xy }
+    }
+    let x1 = if sc.min_off >= 0i64 { sc.min_off.to_i32() } else { -1i32 }
+    let x2 = if sc.max_off >= 0i64 { sc.max_off.to_i32() } else { -1i32 }
+    MinMaxLocResult { min_val: sc.min_val, max_val: sc.max_val, min_x: x1, min_y: 0, max_x: x2, max_y: 0 }
+}
+
+/// Result of `cv::minMaxIdx` — `min_idx` and `max_idx` are `dims`-element index vectors
+/// (`[row, col]` for 2D matrices, matching OpenCV `idx[0] = row`, `idx[1] = col`).
+pub struct MinMaxIdxResult {
+    pub min_val: f64
+    pub max_val: f64
+    pub min_idx: Vec<i32>
+    pub max_idx: Vec<i32>
+}
+
+priv fn idx_vec_for(off: i64, cols: i32) -> Vec<i32> {
+    let out: Vec<i32> = [0i32, 0i32]
+    if off < 0i64 || cols <= 0 {
+        out[0u64] = -1i32
+        out[1u64] = -1i32
+        return out
+    }
+    out[0u64] = (off / cols.to_i64()).to_i32()
+    out[1u64] = (off % cols.to_i64()).to_i32()
+    out
+}
+
+/// `cv::minMaxIdx(src, &minVal, &maxVal, minIdx, maxIdx, mask)` when `minIdx`/`maxIdx` are provided:
+/// requires `channels == 1` (`-215`) and empty or `CV_8UC1` mask (`-215`). For 2D inputs returns
+/// `min_idx = [row, col]` and `max_idx = [row, col]` (not `(x, y)` — `minMaxIdx` uses `idx[0]=row`).
+pub fn min_max_idx(src: MatView, mask: MatView) -> MinMaxIdxResult fails { Error } {
+    cv_assert(src.channels() == 1, "minMaxIdx with index outputs requires 1-channel src")?
+    if !mask.is_empty() {
+        cv_assert(mask.typ() == CV_8U, "minMaxIdx mask must be CV_8UC1")?
+        cv_assert(mask.rows == src.rows && mask.cols == src.cols, "minMaxIdx mask size mismatch")?
+    }
+    let sc = scan_extrema(src, mask, 1)
+    MinMaxIdxResult {
+        min_val: sc.min_val,
+        max_val: sc.max_val,
+        min_idx: idx_vec_for(sc.min_off, src.cols),
+        max_idx: idx_vec_for(sc.max_off, src.cols),
+    }
+}
+
+/// `cv::normalize(src, dst, alpha, beta, normType, dtype, mask)`.
+/// `normType` must be `NORM_MINMAX (32)`, `NORM_L2 (4)`, `NORM_L1 (2)`, or `NORM_INF / CV_C (1)` —
+/// other values fail with `-5` (`StsBadArg`). `dtype < 0` keeps `src` depth.
+/// With a mask, only masked pixels of preallocated `dst` are overwritten (unmasked pixels are `0` on
+/// fresh `dst`, untouched on reused `dst`, matching `temp.copyTo(dst, mask)`).
+pub fn normalize(src: MatView, mut dst: Mat, alpha: f64, beta: f64, norm_type: i32, dtype: i32, mask: MatView) fails { Error } {
+    let ddepth = if dtype < 0 { src.depth() } else { type_depth(dtype) }
+    let scale: f64 = 1.0
+    let shift: f64 = 0.0
+    if norm_type == NORM_MINMAX {
+        if !mask.is_empty() {
+            cv_assert(mask.typ() == CV_8U && src.channels() == 1, "masked minMax normalize requires CV_8UC1 mask and 1ch src")?
+            cv_assert(mask.rows == src.rows && mask.cols == src.cols, "normalize mask size mismatch")?
+        }
+        let dmin = if alpha < beta { alpha } else { beta }
+        let dmax = if alpha > beta { alpha } else { beta }
+        let sc = scan_extrema(src, mask, src.channels())
+        let smin = sc.min_val
+        let smax = sc.max_val
+        let s = (dmax - dmin) * (if smax - smin > S_DBL_EPS { 1.0 / (smax - smin) } else { 0.0 })
+        if ddepth == CV_32F {
+            let s32 = s.to_f32()
+            scale = s32.to_f64()
+            shift = (dmin.to_f32() - (smin * s32.to_f64()).to_f32()).to_f64()
+        } else {
+            scale = s
+            shift = dmin - smin * s
+        }
+    } else if norm_type == NORM_L2 || norm_type == NORM_L1 || norm_type == S_CV_C {
+        let n = norm(src, norm_type, mask)?
+        scale = if n > S_DBL_EPS { alpha / n } else { 0.0 }
+        shift = 0.0
+    } else {
+        fail_code(ERR_STS_BAD_ARG, "Unknown/unsupported norm type")?
+    }
+
+    if mask.is_empty() {
+        convert_to(src, mut dst, ddepth, scale, shift)?
+        return
+    }
+    if src.is_empty() {
+        dst.create(src.rows, src.cols, make_type(ddepth, src.channels()))?
+        return
+    }
+    let temp = Mat.empty()
+    convert_to(src, mut temp, ddepth, scale, shift)?
+    copy_to_mask(temp.view_of(), mut dst, mask)?
+}
+
+priv fn reduce_sum_pair_ok(sd: i32, dd: i32) -> bool {
+    if sd == CV_8U && (dd == CV_32S || dd == CV_32F || dd == CV_64F) {
+        return true
+    }
+    if (sd == CV_16U || sd == CV_16S) && (dd == CV_32F || dd == CV_64F) {
+        return true
+    }
+    if sd == CV_32F && (dd == CV_32F || dd == CV_64F) {
+        return true
+    }
+    sd == CV_64F && dd == CV_64F
+}
+
+/// `cv::reduce(src, dst, dim, rtype, dtype)` — `dim == 0` reduces over rows producing `1 x cols`;
+/// any other `dim` reduces over columns producing `rows x 1` (`matrix_operations.cpp:792`).
+/// `rtype` in `REDUCE_SUM (0)`, `REDUCE_AVG (1)`, `REDUCE_MAX (2)`, `REDUCE_MIN (3)`, `REDUCE_SUM2 (4)` (`-215`).
+/// Unsupported `(src_depth, dst_depth)` combinations fail with `StsUnsupportedFormat` (`-210`), matching
+/// OpenCV's `getReduce*Func` tables (`reduce(8U, dst, 0, REDUCE_SUM)` with `dtype = -1` fails `-210`).
+priv fn i32_from_u32_sq_sum(su: i64) -> i64 {
+    let um: i64 = su % 4294967296i64
+    if um >= 2147483648i64 { um - 4294967296i64 } else { um }
+}
+
+/// Column-wise (`dim != 0`) `REDUCE_SUM2` on `16U`/`16S` matching `getReduceCSum2Func` dispatch
+/// (`reduce.simd.hpp:1158-1178`, `reduce_c.simd.hpp:468-490` and `reduce_c_generic.hpp:160-200, 550-577`):
+/// - `cn == 1` runs AVX2 `sum2_16u64fC1` / `sum2_16u32fC1` (exact float/double squares, no int wrap).
+/// - `cn != 1` runs `ReduceC_Invoker` with `nlanes = 16` vector columns and `v_add(b0, b1)` u32 wrap
+///   reinterpreted as signed `int32` before widening to float/double lanes.
+priv fn reduce_col_sum2_i16(src: MatView, ddepth: i32, mut sums: Vec<f64>) {
+    let cn_u = src.channels().to_u64()
+    let cols_u = src.cols.to_u64()
+    let rows_u = src.rows.to_u64()
+    let v_end: u64 = (cols_u / 16u64) * 16u64
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        for ch in 0..cn_u {
+            if cn_u == 1u64 {
+                if ddepth == CV_64F {
+                    let acc: f64 = 0.0
+                    for w in 0..cols_u {
+                        let xv = load_num_at(srow, (w * cn_u + ch) * 2u64, src.depth())
+                        acc = acc + xv * xv
+                    }
+                    sums[r * cn_u + ch] = acc
+                } else {
+                    let acc32: f32 = 0.0f32
+                    for w in 0..cols_u {
+                        let xv = load_num_at(srow, (w * cn_u + ch) * 2u64, src.depth()).to_f32()
+                        acc32 = acc32 + (xv * xv)
+                    }
+                    sums[r * cn_u + ch] = acc32.to_f64()
+                }
+            } else if ddepth == CV_64F {
+                let a0: f64 = 0.0
+                let a1: f64 = 0.0
+                let a2: f64 = 0.0
+                let a3: f64 = 0.0
+                let w = 0u64
+                while w < v_end {
+                    let sb: Vec<i64> = []
+                    for k in 0..8u64 {
+                        let x0 = load_num_at(srow, ((w + k) * cn_u + ch) * 2u64, src.depth()).to_i64()
+                        let x1 = load_num_at(srow, ((w + k + 8u64) * cn_u + ch) * 2u64, src.depth()).to_i64()
+                        sb.push(i32_from_u32_sq_sum(x0 * x0 + x1 * x1))
+                    }
+                    a0 = a0 + (sb[0u64].to_f64() + sb[4u64].to_f64())
+                    a1 = a1 + (sb[1u64].to_f64() + sb[5u64].to_f64())
+                    a2 = a2 + (sb[2u64].to_f64() + sb[6u64].to_f64())
+                    a3 = a3 + (sb[3u64].to_f64() + sb[7u64].to_f64())
+                    w = w + 16u64
+                }
+                let acc: f64 = (a0 + a1) + (a2 + a3)
+                for wt in v_end..cols_u {
+                    let xv = load_num_at(srow, (wt * cn_u + ch) * 2u64, src.depth())
+                    acc = acc + xv * xv
+                }
+                sums[r * cn_u + ch] = acc
+            } else {
+                let fa: Vec<f32> = [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32]
+                let w = 0u64
+                while w < v_end {
+                    for k in 0..8u64 {
+                        let x0 = load_num_at(srow, ((w + k) * cn_u + ch) * 2u64, src.depth()).to_i64()
+                        let x1 = load_num_at(srow, ((w + k + 8u64) * cn_u + ch) * 2u64, src.depth()).to_i64()
+                        let sbv = i32_from_u32_sq_sum(x0 * x0 + x1 * x1)
+                        fa[k] = fa[k] + sbv.to_f32()
+                    }
+                    w = w + 16u64
+                }
+                let accf: f32 = fa[0u64] + fa[1u64] + fa[2u64] + fa[3u64] + fa[4u64] + fa[5u64] + fa[6u64] + fa[7u64]
+                let tail_acc: f32 = reduce_tail_f32(srow, cn_u, ch, v_end, cols_u, src.depth(), accf)
+                sums[r * cn_u + ch] = tail_acc.to_f64()
+            }
+        }
+    }
+}
+
+priv fn reduce_tail_f32(srow: [u8], cn_u: u64, ch: u64, v_end: u64, cols_u: u64, sdepth: i32, start: f32) -> f32 {
+    let acc: f32 = start
+    for wt in v_end..cols_u {
+        let xv = load_num_at(srow, (wt * cn_u + ch) * 2u64, sdepth).to_f32()
+        acc = acc + (xv * xv)
+    }
+    acc
+}
+
+pub fn reduce(src: MatView, mut dst: Mat, dim: i32, rtype: i32, dtype: i32) fails { Error } {
+    cv_assert(src.dims() <= 2, "reduce requires dims <= 2")?
+    cv_assert(rtype >= REDUCE_SUM && rtype <= REDUCE_SUM2, "invalid reduce rtype")?
+    let sdepth = src.depth()
+    let cn = src.channels()
+    let ddepth = if dtype < 0 { sdepth } else { type_depth(dtype) }
+
+    if rtype == REDUCE_SUM || rtype == REDUCE_SUM2 {
+        if !reduce_sum_pair_ok(sdepth, ddepth) {
+            fail_code(ERR_STS_UNSUPPORTED_FORMAT, "Unsupported combination of input and output array formats")?
+        }
+    } else if rtype == REDUCE_MAX || rtype == REDUCE_MIN {
+        let ok = sdepth == ddepth && (sdepth == CV_8U || sdepth == CV_16U || sdepth == CV_16S || sdepth == CV_32F || sdepth == CV_64F)
+        if !ok {
+            fail_code(ERR_STS_UNSUPPORTED_FORMAT, "Unsupported combination of input and output array formats")?
+        }
+    } else {
+        // REDUCE_AVG
+        if sdepth < CV_32S && ddepth < CV_32S {
+            if sdepth != CV_8U {
+                fail_code(ERR_STS_UNSUPPORTED_FORMAT, "Unsupported AVG combination of input and output formats")?
+            }
+        } else if !reduce_sum_pair_ok(sdepth, ddepth) {
+            fail_code(ERR_STS_UNSUPPORTED_FORMAT, "Unsupported combination of input and output array formats")?
+        }
+    }
+
+    let out_rows = if dim == 0 { 1 } else { src.rows }
+    let out_cols = if dim == 0 { src.cols } else { 1 }
+    let out_typ = make_type(ddepth, cn)
+    let cn_u = cn.to_u64()
+    let n_elem = out_rows.to_u64() * out_cols.to_u64() * cn_u
+    let sums: Vec<f64> = []
+    for _ in 0..n_elem {
+        sums.push(0.0)
+    }
+
+    if !src.is_empty() {
+        let esz1 = src.elem_size1()
+        let rows_u = src.rows.to_u64()
+        let cols_u = src.cols.to_u64()
+        if rtype == REDUCE_MAX || rtype == REDUCE_MIN {
+            let first = rtype == REDUCE_MAX
+            for r in 0..rows_u {
+                let srow = src.row(r)
+                if dim == 0 {
+                    for k in 0..(cols_u * cn_u) {
+                        let v = load_num_at(srow, k * esz1, sdepth)
+                        if r == 0u64 {
+                            sums[k] = v
+                        } else if first {
+                            if v > sums[k] {
+                                sums[k] = v
+                            }
+                        } else if v < sums[k] {
+                            sums[k] = v
+                        }
+                    }
+                } else {
+                    for ch in 0..cn_u {
+                        for c in 0..cols_u {
+                            let v = load_num_at(srow, (c * cn_u + ch) * esz1, sdepth)
+                            if c == 0u64 {
+                                sums[r * cn_u + ch] = v
+                            } else if first {
+                                if v > sums[r * cn_u + ch] {
+                                    sums[r * cn_u + ch] = v
+                                }
+                            } else if v < sums[r * cn_u + ch] {
+                                sums[r * cn_u + ch] = v
+                            }
+                        }
+                    }
+                }
+            }
+        } else if dim != 0 && rtype == REDUCE_SUM2 && (sdepth == CV_16U || sdepth == CV_16S) {
+            reduce_col_sum2_i16(src, ddepth, mut sums)
+        } else {
+            for r in 0..rows_u {
+                let srow = src.row(r)
+                if dim == 0 {
+                    for k in 0..(cols_u * cn_u) {
+                        let v = load_num_at(srow, k * esz1, sdepth)
+                        if rtype == REDUCE_SUM2 {
+                            sums[k] = sums[k] + v * v
+                        } else {
+                            sums[k] = sums[k] + v
+                        }
+                    }
+                } else {
+                    for c in 0..cols_u {
+                        for ch in 0..cn_u {
+                            let v = load_num_at(srow, (c * cn_u + ch) * esz1, sdepth)
+                            let oi = r * cn_u + ch
+                            if rtype == REDUCE_SUM2 {
+                                sums[oi] = sums[oi] + v * v
+                            } else {
+                                sums[oi] = sums[oi] + v
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if rtype == REDUCE_AVG {
+        let temp_ddepth = if sdepth < CV_32S && ddepth < CV_32S { CV_32S } else { ddepth }
+        let temp = Mat.new2(out_rows, out_cols, make_type(temp_ddepth, cn))?
+        let t_esz1 = elem_size1(temp_ddepth)
+        let tm = temp.mut_view()
+        let out_rows_u = out_rows.to_u64()
+        for r in 0..out_rows_u {
+            let trow = tm.row_mut(r)
+            for k in 0..(out_cols.to_u64() * cn_u) {
+                store_num_at(mut trow, k * t_esz1, temp_ddepth, sums[r * out_cols.to_u64() * cn_u + k])
+            }
+        }
+        let n_red = if dim == 0 { src.rows } else { src.cols }
+        let inv = if n_red != 0 { 1.0 / n_red.to_f64() } else { 0.0 }
+        convert_to(temp.view_of(), mut dst, ddepth, inv, 0.0)?
+        return
+    }
+
+    dst.create(out_rows, out_cols, out_typ)?
+    let d_esz1 = elem_size1(ddepth)
+    let dm = dst.mut_view()
+    let orow_u = out_rows.to_u64()
+    for r in 0..orow_u {
+        let drow = dm.row_mut(r)
+        for k in 0..(out_cols.to_u64() * cn_u) {
+            store_num_at(mut drow, k * d_esz1, ddepth, sums[r * out_cols.to_u64() * cn_u + k])
+        }
+    }
+}
+
+/// `m.sum_of()` method wrapper for `sum`.
+pub fn Mat.sum_of(m: Mat) -> Scalar fails { Error } {
+    sum(m.view_of())?
+}
+
+/// `m.mean_of(mask)` method wrapper for `mean`.
+pub fn Mat.mean_of(m: Mat, mask: MatView) -> Scalar fails { Error } {
+    mean(m.view_of(), mask)?
+}
+
+/// `m.norm_of(normType, mask)` method wrapper for `norm`.
+pub fn Mat.norm_of(m: Mat, norm_type: i32, mask: MatView) -> f64 fails { Error } {
+    norm(m.view_of(), norm_type, mask)?
+}
+
+/// `m.min_max_loc_of(mask)` method wrapper for `min_max_loc`.
+pub fn Mat.min_max_loc_of(m: Mat, mask: MatView) -> MinMaxLocResult fails { Error } {
+    min_max_loc(m.view_of(), mask)?
+}

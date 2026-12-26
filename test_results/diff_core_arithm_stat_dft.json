@@ -1,0 +1,331 @@
+{
+  "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+  "seed": 20261226,
+  "cases_per_op": 500,
+  "totals": {
+    "pass": 22000,
+    "fail": 0,
+    "unimplemented_blood": 0,
+    "unsupported_oracle": 0
+  },
+  "implemented_ops_count": 44,
+  "verified_ops_count": 44,
+  "verified_ops": [
+    "core.absMat",
+    "core.absdiff",
+    "core.absdiffScalar",
+    "core.add",
+    "core.addScalar",
+    "core.addWeighted",
+    "core.bitwise_and",
+    "core.bitwise_not",
+    "core.bitwise_or",
+    "core.bitwise_xor",
+    "core.compare",
+    "core.countNonZero",
+    "core.dft",
+    "core.divide",
+    "core.divideScalar",
+    "core.exp",
+    "core.findNonZero",
+    "core.getOptimalDFTSize",
+    "core.idft",
+    "core.inRange",
+    "core.log",
+    "core.max",
+    "core.maxScalar",
+    "core.mean",
+    "core.meanStdDev",
+    "core.min",
+    "core.minMaxIdx",
+    "core.minMaxLoc",
+    "core.minScalar",
+    "core.mulSpectrums",
+    "core.multiply",
+    "core.multiplyScalar",
+    "core.norm",
+    "core.normDiff",
+    "core.normalize",
+    "core.patchNaNs",
+    "core.pow",
+    "core.reduce",
+    "core.scaleAdd",
+    "core.sqrt",
+    "core.subtract",
+    "core.subtractScalar",
+    "core.subtractScalarFrom",
+    "core.sum"
+  ],
+  "failing_ops": [],
+  "by_op": {
+    "core.add": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.addScalar": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.subtract": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.subtractScalar": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.subtractScalarFrom": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.multiply": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.multiplyScalar": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.divide": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.divideScalar": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.scaleAdd": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.addWeighted": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.absdiff": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.absdiffScalar": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.bitwise_and": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.bitwise_or": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.bitwise_xor": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.bitwise_not": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.min": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.max": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.minScalar": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.maxScalar": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.compare": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.inRange": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.sqrt": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.pow": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.exp": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.log": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.absMat": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.patchNaNs": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.sum": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.mean": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.meanStdDev": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.countNonZero": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.findNonZero": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.norm": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.normDiff": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.normalize": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.minMaxLoc": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.minMaxIdx": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.reduce": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.dft": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.idft": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.mulSpectrums": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    },
+    "core.getOptimalDFTSize": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0
+    }
+  },
+  "failure_samples": [],
+  "timing_s": {
+    "oracle": 2.0569965839385986,
+    "blood": 0.7519135475158691
+  }
+}

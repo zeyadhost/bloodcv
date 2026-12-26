@@ -1,0 +1,449 @@
+namespace cv.imgproc
+
+priv fn at3(m: cv.Mat, r: u64, c: u64, ch: u64) -> f64 {
+    cv.MatView.at(m.view_of(), r, c, ch)
+}
+
+priv fn code_of_u(r: Result<(), cv.Error>) -> i32 {
+    match r {
+        .Ok(_) => 0,
+        .Err(e) => e.code,
+    }
+}
+
+priv fn code_of_f(r: Result<f64, cv.Error>) -> i32 {
+    match r {
+        .Ok(_) => 0,
+        .Err(e) => e.code,
+    }
+}
+
+test "cvt_color BGR2GRAY and RGB2GRAY 8U and 16U fixed point primaries" {
+    let m = cv.Mat.from_slice(1, 4, cv.CV_8UC3, [0u8, 0u8, 255u8, 0u8, 255u8, 0u8, 255u8, 0u8, 0u8, 255u8, 255u8, 255u8])?
+    let d = cv.Mat.empty()
+    cvt_color(m.view_of(), mut d, cv.COLOR_BGR2GRAY)?
+    assert d.rows == 1 && d.cols == 4 && d.type() == cv.CV_8UC1
+    assert at3(d, 0u64, 0u64, 0u64) == 76.0 && at3(d, 0u64, 1u64, 0u64) == 150.0 && at3(d, 0u64, 2u64, 0u64) == 29.0 && at3(d, 0u64, 3u64, 0u64) == 255.0
+
+    let m4 = cv.Mat.from_slice(1, 2, cv.CV_8UC4, [0u8, 0u8, 255u8, 99u8, 255u8, 0u8, 0u8, 1u8])?
+    cvt_color_cn(m4.view_of(), mut d, cv.COLOR_BGRA2GRAY, 4)?
+    assert d.channels() == 1 && at3(d, 0u64, 0u64, 0u64) == 76.0 && at3(d, 0u64, 1u64, 0u64) == 29.0
+
+    let mr = cv.Mat.from_slice(1, 1, cv.CV_8UC3, [255u8, 0u8, 0u8])?
+    cvt_color(mr.view_of(), mut d, cv.COLOR_RGB2GRAY)?
+    assert at3(d, 0u64, 0u64, 0u64) == 76.0
+
+    let m16 = cv.Mat.from_slice(1, 1, cv.CV_16UC3, [0u8, 0u8, 0u8, 0u8, 255u8, 255u8])?
+    cvt_color(m16.view_of(), mut d, cv.COLOR_BGR2GRAY)?
+    assert d.type() == cv.CV_16UC1 && at3(d, 0u64, 0u64, 0u64) == 19596.0
+}
+
+test "cvt_color channel permutations and GRAY2BGR alpha fill" {
+    let bgr = cv.Mat.from_slice(1, 1, cv.CV_8UC3, [10u8, 20u8, 30u8])?
+    let d = cv.Mat.empty()
+    cvt_color(bgr.view_of(), mut d, cv.COLOR_BGR2RGBA)?
+    assert d.type() == cv.CV_8UC4
+    assert at3(d, 0u64, 0u64, 0u64) == 30.0 && at3(d, 0u64, 0u64, 1u64) == 20.0 && at3(d, 0u64, 0u64, 2u64) == 10.0 && at3(d, 0u64, 0u64, 3u64) == 255.0
+
+    cvt_color_cn(bgr.view_of(), mut d, cv.COLOR_BGR2RGBA, 3)?
+    assert d.type() == cv.CV_8UC3 && at3(d, 0u64, 0u64, 0u64) == 30.0
+
+    let g = cv.Mat.from_slice(2, 1, cv.CV_8UC1, [7u8, 250u8])?
+    cvt_color(g.view_of(), mut d, cv.COLOR_BGR2BGRA)?
+    assert d.type() == cv.CV_8UC4 && at3(d, 1u64, 0u64, 0u64) == 250.0 && at3(d, 1u64, 0u64, 3u64) == 255.0
+
+    cvt_color_cn(g.view_of(), mut d, cv.COLOR_GRAY2BGRA, 3)?
+    assert d.channels() == 3
+    let g16 = cv.Mat.from_slice(1, 1, cv.CV_16UC1, [0x39u8, 0x30u8])?
+    cvt_color_cn(g16.view_of(), mut d, cv.COLOR_GRAY2BGRA, 4)?
+    assert d.channels() == 4 && at3(d, 0u64, 0u64, 0u64) == 12345.0 && at3(d, 0u64, 0u64, 3u64) == 65535.0
+
+    let gf2 = cv.Mat.full(1, 1, cv.CV_32FC1, cv.scalar(0.25))?
+    cvt_color(gf2.view_of(), mut d, cv.COLOR_GRAY2BGRA)?
+    assert at3(d, 0u64, 0u64, 0u64) == 0.25 && at3(d, 0u64, 0u64, 3u64) == 1.0
+
+    let big = cv.Mat.full(4, 4, cv.CV_8UC3, cv.scalar3(1.0, 2.0, 3.0))?
+    let roi = big.roi(cv.Rect { x: 1, y: 1, width: 2, height: 2 })?
+    cvt_color(roi, mut d, cv.COLOR_BGR2RGB)?
+    assert d.rows == 2 && d.cols == 2 && at3(d, 0u64, 0u64, 0u64) == 3.0 && at3(d, 1u64, 1u64, 2u64) == 1.0
+}
+
+test "cvt_color HSV and HSV_FULL 8U exact table paths" {
+    let prim = cv.Mat.from_slice(1, 4, cv.CV_8UC3, [0u8, 0u8, 255u8, 0u8, 255u8, 0u8, 255u8, 0u8, 0u8, 255u8, 255u8, 255u8])?
+    let d = cv.Mat.empty()
+    cvt_color(prim.view_of(), mut d, cv.COLOR_BGR2HSV)?
+    assert at3(d, 0u64, 0u64, 0u64) == 0.0 && at3(d, 0u64, 0u64, 1u64) == 255.0 && at3(d, 0u64, 0u64, 2u64) == 255.0
+    assert at3(d, 0u64, 1u64, 0u64) == 60.0 && at3(d, 0u64, 2u64, 0u64) == 120.0 && at3(d, 0u64, 3u64, 1u64) == 0.0
+
+    let hsv = cv.Mat.from_slice(1, 3, cv.CV_8UC3, [0u8, 255u8, 255u8, 60u8, 255u8, 255u8, 120u8, 255u8, 255u8])?
+    cvt_color(hsv.view_of(), mut d, cv.COLOR_HSV2BGR)?
+    assert at3(d, 0u64, 0u64, 2u64) == 255.0 && at3(d, 0u64, 1u64, 1u64) == 255.0 && at3(d, 0u64, 2u64, 0u64) == 255.0
+    cvt_color_cn(hsv.view_of(), mut d, cv.COLOR_HSV2BGR, 4)?
+    assert d.channels() == 4 && at3(d, 0u64, 1u64, 3u64) == 255.0
+
+    cvt_color(prim.view_of(), mut d, cv.COLOR_BGR2HSV_FULL)?
+    assert at3(d, 0u64, 0u64, 1u64) == 255.0 && at3(d, 0u64, 1u64, 1u64) == 255.0
+}
+
+test "cvt_color HLS 8U roundtrip and HLS_FULL" {
+    let prim = cv.Mat.from_slice(1, 3, cv.CV_8UC3, [0u8, 0u8, 255u8, 0u8, 255u8, 0u8, 255u8, 0u8, 0u8])?
+    let d = cv.Mat.empty()
+    cvt_color(prim.view_of(), mut d, cv.COLOR_BGR2HLS)?
+    // Pure primaries have L = 127 or 128 (0.5*255) and S = 255, H = 0/60/120.
+    assert at3(d, 0u64, 0u64, 0u64) == 0.0 && at3(d, 0u64, 1u64, 0u64) == 60.0 && at3(d, 0u64, 2u64, 0u64) == 120.0
+    assert at3(d, 0u64, 0u64, 2u64) == 255.0
+
+    let hls = cv.Mat.from_slice(1, 3, cv.CV_8UC3, [0u8, 128u8, 255u8, 60u8, 128u8, 255u8, 120u8, 128u8, 255u8])?
+    cvt_color(hls.view_of(), mut d, cv.COLOR_HLS2BGR)?
+    assert at3(d, 0u64, 0u64, 2u64) >= 254.0 && at3(d, 0u64, 1u64, 1u64) >= 254.0 && at3(d, 0u64, 2u64, 0u64) >= 254.0
+}
+
+test "cvt_color YCrCb and YUV integer paths and roundtrip" {
+    let prim = cv.Mat.from_slice(1, 4, cv.CV_8UC3, [0u8, 0u8, 255u8, 0u8, 255u8, 0u8, 255u8, 0u8, 0u8, 255u8, 255u8, 255u8])?
+    let ycc = cv.Mat.empty()
+    cvt_color(prim.view_of(), mut ycc, cv.COLOR_BGR2YCrCb)?
+    assert at3(ycc, 0u64, 0u64, 0u64) == 76.0 && at3(ycc, 0u64, 0u64, 1u64) == 255.0 && at3(ycc, 0u64, 0u64, 2u64) == 85.0
+    assert at3(ycc, 0u64, 3u64, 0u64) == 255.0 && at3(ycc, 0u64, 3u64, 1u64) == 128.0 && at3(ycc, 0u64, 3u64, 2u64) == 128.0
+
+    let bgr_back = cv.Mat.empty()
+    cvt_color(ycc.view_of(), mut bgr_back, cv.COLOR_YCrCb2BGR)?
+    assert at3(bgr_back, 0u64, 0u64, 0u64) == 0.0 && at3(bgr_back, 0u64, 0u64, 2u64) == 254.0
+    assert at3(bgr_back, 0u64, 3u64, 0u64) == 255.0 && at3(bgr_back, 0u64, 3u64, 1u64) == 255.0
+
+    let yuv = cv.Mat.empty()
+    cvt_color(prim.view_of(), mut yuv, cv.COLOR_BGR2YUV)?
+    assert at3(yuv, 0u64, 0u64, 0u64) == 76.0 && at3(yuv, 0u64, 0u64, 1u64) == 91.0 && at3(yuv, 0u64, 0u64, 2u64) == 255.0
+}
+
+test "cvt_color XYZ 8U fixed point and 32F gray" {
+    let prim = cv.Mat.from_slice(1, 4, cv.CV_8UC3, [0u8, 0u8, 255u8, 0u8, 255u8, 0u8, 255u8, 0u8, 0u8, 255u8, 255u8, 255u8])?
+    let d = cv.Mat.empty()
+    cvt_color(prim.view_of(), mut d, cv.COLOR_BGR2XYZ)?
+    assert at3(d, 0u64, 0u64, 0u64) == 105.0 && at3(d, 0u64, 0u64, 1u64) == 54.0 && at3(d, 0u64, 0u64, 2u64) == 5.0
+    assert at3(d, 0u64, 3u64, 0u64) == 242.0 && at3(d, 0u64, 3u64, 1u64) == 255.0 && at3(d, 0u64, 3u64, 2u64) == 255.0
+
+    let xyz1 = cv.Mat.from_slice(1, 1, cv.CV_8UC3, [242u8, 242u8, 255u8])?
+    cvt_color_cn(xyz1.view_of(), mut d, cv.COLOR_XYZ2BGR, 4)?
+    assert d.channels() == 4 && at3(d, 0u64, 0u64, 3u64) == 255.0
+
+    let mf = cv.Mat.zeros(1, 3, cv.CV_32FC3)?
+    mf.set_val(0u64, 0u64, 2u64, 1.0)
+    mf.set_val(0u64, 1u64, 1u64, 1.0)
+    mf.set_val(0u64, 2u64, 0u64, 1.0)
+    cvt_color(mf.view_of(), mut d, cv.COLOR_BGR2GRAY)?
+    assert (at3(d, 0u64, 0u64, 0u64) - 0.299).abs() < 1e-6
+    assert (at3(d, 0u64, 1u64, 0u64) - 0.587).abs() < 1e-6
+    assert (at3(d, 0u64, 2u64, 0u64) - 0.114).abs() < 1e-6
+}
+
+test "cvt_color BGR565 and BGR555 packed conversions exact" {
+    let g = cv.Mat.from_slice(1, 4, cv.CV_8UC1, [0u8, 10u8, 200u8, 255u8])?
+    let d = cv.Mat.empty()
+    cvt_color(g.view_of(), mut d, cv.COLOR_GRAY2BGR565)?
+    assert d.type() == cv.CV_8UC2 && d.cols == 4
+    let row = d.view_of().row(0u64)
+    assert std.bytes.load_u16_le(row, 0u64) == 0x0000u16
+    assert std.bytes.load_u16_le(row, 2u64) == 0x0841u16
+    assert std.bytes.load_u16_le(row, 4u64) == 0xce59u16
+    assert std.bytes.load_u16_le(row, 6u64) == 0xffffu16
+
+    let packed = cv.Mat.from_slice(1, 3, cv.CV_8UC2, [0x00u8, 0xf8u8, 0xe0u8, 0x07u8, 0x1fu8, 0x00u8])?
+    cvt_color(packed.view_of(), mut d, cv.COLOR_BGR5652GRAY)?
+    assert at3(d, 0u64, 0u64, 0u64) == 74.0 && at3(d, 0u64, 1u64, 0u64) == 148.0 && at3(d, 0u64, 2u64, 0u64) == 28.0
+
+    cvt_color(packed.view_of(), mut d, cv.COLOR_BGR5652BGR)?
+    assert d.type() == cv.CV_8UC3 && at3(d, 0u64, 0u64, 2u64) == 248.0 && at3(d, 0u64, 1u64, 1u64) == 252.0
+}
+
+test "cvt_color error codes match upstream dispatch" {
+    let m1 = cv.Mat.zeros(2, 2, cv.CV_8UC1)?
+    let d = cv.Mat.empty()
+    let e0 = cv.Mat.empty()
+    let r0 = try cvt_color(e0.view_of(), mut d, cv.COLOR_BGR2GRAY)
+    assert code_of_u(r0) == -215
+
+    let r1 = try cvt_color(m1.view_of(), mut d, cv.COLOR_BGR2GRAY)
+    assert code_of_u(r1) == -15
+    let m3 = cv.Mat.zeros(2, 2, cv.CV_8UC3)?
+    let r2 = try cvt_color_cn(m3.view_of(), mut d, cv.COLOR_BGR2BGRA, 2)
+    assert code_of_u(r2) == -15
+    let r3 = try cvt_color(m3.view_of(), mut d, cv.COLOR_GRAY2BGR)
+    assert code_of_u(r3) == -15
+
+    let m64 = cv.Mat.zeros(2, 2, cv.CV_64FC3)?
+    let r4 = try cvt_color(m64.view_of(), mut d, cv.COLOR_BGR2GRAY)
+    assert code_of_u(r4) == -2
+    let m16 = cv.Mat.zeros(2, 2, cv.CV_16UC3)?
+    let r5 = try cvt_color(m16.view_of(), mut d, cv.COLOR_BGR2HSV)
+    assert code_of_u(r5) == -2
+    let r6 = try cvt_color(m3.view_of(), mut d, cv.COLOR_BGR2Lab)
+    assert code_of_u(r6) == -206
+}
+
+test "threshold basic five modes hand-computed on 8U 16S 32F" {
+    let m = cv.Mat.from_slice(1, 5, cv.CV_8UC1, [0u8, 10u8, 128u8, 129u8, 255u8])?
+    let d = cv.Mat.empty()
+    assert threshold(m.view_of(), mut d, 128.0, 255.0, cv.THRESH_BINARY)? == 128.0
+    assert at3(d, 0u64, 2u64, 0u64) == 0.0 && at3(d, 0u64, 3u64, 0u64) == 255.0
+
+    let t1 = threshold(m.view_of(), mut d, 128.0, 255.0, cv.THRESH_BINARY_INV)?
+    assert t1 == 128.0 && at3(d, 0u64, 0u64, 0u64) == 255.0 && at3(d, 0u64, 4u64, 0u64) == 0.0 && at3(d, 0u64, 2u64, 0u64) == 255.0
+
+    threshold(m.view_of(), mut d, 128.0, 255.0, cv.THRESH_TRUNC)?
+    assert at3(d, 0u64, 2u64, 0u64) == 128.0 && at3(d, 0u64, 4u64, 0u64) == 128.0 && at3(d, 0u64, 1u64, 0u64) == 10.0
+
+    threshold(m.view_of(), mut d, 128.0, 255.0, cv.THRESH_TOZERO)?
+    assert at3(d, 0u64, 2u64, 0u64) == 0.0 && at3(d, 0u64, 3u64, 0u64) == 129.0
+
+    threshold(m.view_of(), mut d, 128.0, 255.0, cv.THRESH_TOZERO_INV)?
+    assert at3(d, 0u64, 2u64, 0u64) == 128.0 && at3(d, 0u64, 3u64, 0u64) == 0.0
+
+    let m16s = cv.Mat.zeros(1, 4, cv.CV_16SC1)?
+    m16s.set_val(0u64, 0u64, 0u64, -50.0)
+    m16s.set_val(0u64, 1u64, 0u64, 0.0)
+    m16s.set_val(0u64, 2u64, 0u64, 100.0)
+    m16s.set_val(0u64, 3u64, 0u64, 200.0)
+    let t16 = threshold(m16s.view_of(), mut d, 50.5, 0.0, cv.THRESH_TRUNC)?
+    assert t16 == 50.0 && at3(d, 0u64, 2u64, 0u64) == 50.0 && at3(d, 0u64, 0u64, 0u64) == -50.0
+
+    let m32f = cv.Mat.full(1, 3, cv.CV_32FC1, cv.scalar(1.25))?
+    m32f.set_val(0u64, 1u64, 0u64, -1.25)
+    threshold(m32f.view_of(), mut d, 0.5, 2.25, cv.THRESH_BINARY)?
+    assert at3(d, 0u64, 0u64, 0u64) == 2.25 && at3(d, 0u64, 1u64, 0u64) == 0.0
+}
+
+test "threshold Otsu and Triangle and DRYRUN exact behavior" {
+    let bim = cv.Mat.full(4, 4, cv.CV_8UC1, cv.scalar(10.0))?
+    {
+        let mut_m = bim.mut_view()
+        for r in 2u64..4u64 {
+            let rr = mut_m.span_mut(r)
+            for c in 0u64..4u64 { rr[c] = 200u8 }
+        }
+    }
+    let d = cv.Mat.empty()
+    let t_otsu = threshold(bim.view_of(), mut d, 0.0, 255.0, cv.THRESH_OTSU | cv.THRESH_BINARY)?
+    assert t_otsu == 10.0
+    assert at3(d, 0u64, 0u64, 0u64) == 0.0 && at3(d, 3u64, 0u64, 0u64) == 255.0
+
+    let tri = cv.Mat.from_slice(1, 6, cv.CV_8UC1, [10u8, 20u8, 30u8, 100u8, 150u8, 200u8])?
+    let t_tri = threshold(tri.view_of(), mut d, 100.0, 255.0, cv.THRESH_TRIANGLE)?
+    assert t_tri == 12.0
+    assert at3(d, 0u64, 0u64, 0u64) == 0.0 && at3(d, 0u64, 1u64, 0u64) == 255.0
+
+    let d_pre = cv.Mat.full(1, 6, cv.CV_8UC1, cv.scalar(77.0))?
+    let t_dry = threshold(bim.view_of(), mut d_pre, 99.0, 255.0, cv.THRESH_DRYRUN | cv.THRESH_BINARY)?
+    assert t_dry == 99.0
+    assert d_pre.rows == 1 && d_pre.cols == 6 && at3(d_pre, 0u64, 0u64, 0u64) == 77.0
+
+    threshold(tri.view_of(), mut d, 300.0, 250.0, cv.THRESH_BINARY)?
+    assert at3(d, 0u64, 5u64, 0u64) == 0.0
+    threshold(tri.view_of(), mut d, 300.0, 250.0, cv.THRESH_BINARY_INV)?
+    assert at3(d, 0u64, 5u64, 0u64) == 250.0
+
+    let r_otsu_tri = try threshold(tri.view_of(), mut d, 1.0, 2.0, cv.THRESH_OTSU | cv.THRESH_TRIANGLE)
+    assert code_of_f(r_otsu_tri) == -215
+    let m3 = cv.Mat.zeros(4, 4, cv.CV_8UC3)?
+    let r_otsu3 = try threshold(m3.view_of(), mut d, 1.0, 2.0, cv.THRESH_OTSU)
+    assert code_of_f(r_otsu3) == -2
+    let m32s = cv.Mat.zeros(4, 4, cv.CV_32SC1)?
+    let r_32s = try threshold(m32s.view_of(), mut d, 1.0, 2.0, cv.THRESH_BINARY)
+    assert code_of_f(r_32s) == -210
+    // Upstream `cv::threshold` on CV_8UC1 with `type & 7 == 5` or `6` (and no THRESH_DRYRUN flag) returns
+    // status 0 with threshold value and zero-fills 8U dst (verified directly against C++ oracle:
+    // `imgproc.threshold` type=5/6 on [10,20,30,100,150,200] -> status 0, scalars=[10.0], dst all zeros).
+    let t_t5 = threshold(tri.view_of(), mut d, 10.0, 200.0, 5)?
+    assert t_t5 == 10.0
+    assert at3(d, 0u64, 0u64, 0u64) == 0.0 && at3(d, 0u64, 5u64, 0u64) == 0.0
+    let t_t6 = threshold(tri.view_of(), mut d, 10.0, 200.0, 6)?
+    assert t_t6 == 10.0
+    assert at3(d, 0u64, 2u64, 0u64) == 0.0
+}
+
+test "adaptiveThreshold MEAN_C exact on gradient and uniform field" {
+    let ad = cv.Mat.zeros(5, 5, cv.CV_8UC1)?
+    for r in 0u64..5u64 {
+        let row = ad.row_mut(r)
+        for c in 0u64..5u64 {
+            row[c] = (r * 10u64 + c * 2u64).to_u8()
+        }
+    }
+    let d = cv.Mat.empty()
+    adaptive_threshold(ad.view_of(), mut d, 255.0, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY, 3, 2.0)?
+    for r in 0u64..5u64 {
+        for c in 0u64..5u64 {
+            let want = if r == 0u64 { 0.0 } else { 255.0 }
+            assert at3(d, r, c, 0u64) == want
+        }
+    }
+
+    let uni = cv.Mat.full(8, 8, cv.CV_8UC1, cv.scalar(100.0))?
+    adaptive_threshold(uni.view_of(), mut d, 200.0, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY, 5, 2.0)?
+    assert at3(d, 3u64, 3u64, 0u64) == 200.0
+    adaptive_threshold(uni.view_of(), mut d, 200.0, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY, 5, -2.0)?
+    assert at3(d, 3u64, 3u64, 0u64) == 0.0
+
+    adaptive_threshold(uni.view_of(), mut d, -1.0, 99, 99, 3, 0.0)?
+    assert at3(d, 0u64, 0u64, 0u64) == 0.0
+
+    let e1 = try adaptive_threshold(uni.view_of(), mut d, 255.0, 0, 0, 4, 2.0)
+    assert code_of_u(e1) == -215
+    let e2 = try adaptive_threshold(uni.view_of(), mut d, 255.0, 0, 0, 1, 2.0)
+    assert code_of_u(e2) == -215
+    let m3 = cv.Mat.zeros(8, 8, cv.CV_8UC3)?
+    let e3 = try adaptive_threshold(m3.view_of(), mut d, 255.0, 0, 0, 3, 2.0)
+    assert code_of_u(e3) == -215
+    let e4 = try adaptive_threshold(uni.view_of(), mut d, 255.0, 2, 0, 3, 2.0)
+    assert code_of_u(e4) == -206
+    let e5 = try adaptive_threshold(uni.view_of(), mut d, 255.0, 0, 2, 3, 2.0)
+    assert code_of_u(e5) == -206
+}
+
+test "adaptiveThreshold GAUSSIAN_C constant field runs and returns 8UC1" {
+    let uni = cv.Mat.full(16, 16, cv.CV_8UC1, cv.scalar(50.0))?
+    let d = cv.Mat.empty()
+    adaptive_threshold(uni.view_of(), mut d, 255.0, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, 5, 2.0)?
+    assert d.type() == cv.CV_8UC1 && d.rows == 16 && d.cols == 16
+    adaptive_threshold(uni.view_of(), mut d, 255.0, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 7, 2.0)?
+    assert d.type() == cv.CV_8UC1
+}
+
+test "equalizeHist known CDF and uniform input" {
+    let m = cv.Mat.from_slice(1, 4, cv.CV_8UC1, [10u8, 10u8, 200u8, 200u8])?
+    let d = cv.Mat.empty()
+    equalize_hist(m.view_of(), mut d)?
+    assert at3(d, 0u64, 0u64, 0u64) == 0.0 && at3(d, 0u64, 1u64, 0u64) == 0.0 && at3(d, 0u64, 2u64, 0u64) == 255.0 && at3(d, 0u64, 3u64, 0u64) == 255.0
+
+    let uni = cv.Mat.full(3, 5, cv.CV_8UC1, cv.scalar(77.0))?
+    equalize_hist(uni.view_of(), mut d)?
+    assert at3(d, 2u64, 4u64, 0u64) == 77.0
+
+    let grad = cv.Mat.from_slice(1, 4, cv.CV_8UC1, [0u8, 1u8, 2u8, 3u8])?
+    equalize_hist(grad.view_of(), mut d)?
+    assert at3(d, 0u64, 0u64, 0u64) == 0.0 && at3(d, 0u64, 1u64, 0u64) == 85.0 && at3(d, 0u64, 2u64, 0u64) == 170.0 && at3(d, 0u64, 3u64, 0u64) == 255.0
+
+    let m3 = cv.Mat.zeros(2, 2, cv.CV_8UC3)?
+    let er = try equalize_hist(m3.view_of(), mut d)
+    assert code_of_u(er) == -215
+}
+
+test "calcHist 1D uniform ranges mask accumulate and implicit ranges" {
+    let src = cv.Mat.from_slice(1, 4, cv.CV_8UC1, [0u8, 63u8, 64u8, 255u8])?
+    let h = cv.Mat.empty()
+    calc_hist(src.view_of(), cv.MatView.empty(), mut h, [0i64], [4i64], [0.0, 256.0], false)?
+    assert h.type() == cv.CV_32FC1 && h.rows == 4 && h.cols == 1
+    assert at3(h, 0u64, 0u64, 0u64) == 2.0 && at3(h, 1u64, 0u64, 0u64) == 1.0 && at3(h, 2u64, 0u64, 0u64) == 0.0 && at3(h, 3u64, 0u64, 0u64) == 1.0
+
+    let mask = cv.Mat.from_slice(1, 4, cv.CV_8UC1, [255u8, 0u8, 255u8, 255u8])?
+    calc_hist(src.view_of(), mask.view_of(), mut h, [0i64], [4i64], [0.0, 256.0], false)?
+    assert at3(h, 0u64, 0u64, 0u64) == 1.0
+
+    let h2 = cv.Mat.zeros(4, 1, cv.CV_32FC1)?
+    calc_hist(src.view_of(), cv.MatView.empty(), mut h2, [0i64], [4i64], [0.0, 256.0], false)?
+    calc_hist(src.view_of(), cv.MatView.empty(), mut h2, [0i64], [4i64], [0.0, 256.0], true)?
+    assert at3(h2, 0u64, 0u64, 0u64) == 4.0 && at3(h2, 1u64, 0u64, 0u64) == 2.0
+
+    calc_hist(src.view_of(), cv.MatView.empty(), mut h, [0i64], [2i64], [], false)?
+    // Implicit [0,256) over 2 bins: [0,128) gets 0,63,64 (3 pixels); [128,256) gets 255 (1 pixel).
+    assert at3(h, 0u64, 0u64, 0u64) == 3.0 && at3(h, 1u64, 0u64, 0u64) == 1.0
+
+    // Error: channels out of range -> -215.
+    let er = try calc_hist(src.view_of(), cv.MatView.empty(), mut h, [5i64], [4i64], [0.0, 256.0], false)
+    assert code_of_u(er) == -215
+}
+
+test "calcHist 2D and 3D shapes and bins" {
+    // 2-channel 8UC2 pixels (c0, c1): (0,0),(1,0),(0,1),(1,1) -> identity 2x2 histogram.
+    let src = cv.Mat.from_slice(1, 4, cv.CV_8UC2, [0u8, 0u8, 1u8, 0u8, 0u8, 1u8, 1u8, 1u8])?
+    let h = cv.Mat.empty()
+    calc_hist(src.view_of(), cv.MatView.empty(), mut h, [0i64, 1i64], [2i64, 2i64], [0.0, 2.0, 0.0, 2.0], false)?
+    assert h.rows == 2 && h.cols == 2 && h.type() == cv.CV_32FC1
+    assert at3(h, 0u64, 0u64, 0u64) == 1.0 && at3(h, 1u64, 0u64, 0u64) == 1.0 && at3(h, 0u64, 1u64, 0u64) == 1.0 && at3(h, 1u64, 1u64, 0u64) == 1.0
+
+    // 3D histogram output N-D shape [2,2,2].
+    let src3 = cv.Mat.from_slice(1, 2, cv.CV_8UC3, [0u8, 0u8, 0u8, 1u8, 1u8, 1u8])?
+    calc_hist(src3.view_of(), cv.MatView.empty(), mut h, [0i64, 1i64, 2i64], [2i64, 2i64, 2i64], [0.0, 2.0, 0.0, 2.0, 0.0, 2.0], false)?
+    assert h.dims() == 3 && h.total() == 8u64
+    assert h.nd_size(0u64)? == 2 && h.nd_size(2u64)? == 2
+    assert at3(h, 0u64, 0u64, 0u64) >= 0.0
+}
+
+test "calcBackProject 1D and 2D exact values" {
+    let src = cv.Mat.from_slice(1, 5, cv.CV_8UC1, [0u8, 1u8, 2u8, 3u8, 10u8])?
+    let hist = cv.Mat.zeros(4, 1, cv.CV_32FC1)?
+    hist.set_val(0u64, 0u64, 0u64, 0.0)
+    hist.set_val(1u64, 0u64, 0u64, 5.0)
+    hist.set_val(2u64, 0u64, 0u64, 0.0)
+    hist.set_val(3u64, 0u64, 0u64, 10.0)
+    let bp = cv.Mat.empty()
+    calc_back_project(src.view_of(), hist.view_of(), mut bp, [0i64], [0.0, 4.0], 2.0)?
+    assert bp.type() == cv.CV_8UC1 && bp.rows == 1 && bp.cols == 5
+    assert at3(bp, 0u64, 0u64, 0u64) == 0.0 && at3(bp, 0u64, 1u64, 0u64) == 10.0 && at3(bp, 0u64, 2u64, 0u64) == 0.0 && at3(bp, 0u64, 3u64, 0u64) == 20.0
+    assert at3(bp, 0u64, 4u64, 0u64) == 0.0 // out of range -> 0
+
+    // 2D back projection with channels [0,1] on CV_8UC2 src.
+    let src2 = cv.Mat.from_slice(1, 4, cv.CV_8UC2, [0u8, 0u8, 1u8, 0u8, 0u8, 1u8, 1u8, 1u8])?
+    let h2 = cv.Mat.zeros(2, 2, cv.CV_32FC1)?
+    h2.set_val(0u64, 0u64, 0u64, 1.0)
+    h2.set_val(0u64, 1u64, 0u64, 2.0)
+    h2.set_val(1u64, 0u64, 0u64, 3.0)
+    h2.set_val(1u64, 1u64, 0u64, 4.0)
+    calc_back_project(src2.view_of(), h2.view_of(), mut bp, [0i64, 1i64], [0.0, 2.0, 0.0, 2.0], 1.0)?
+    assert at3(bp, 0u64, 0u64, 0u64) == 1.0 && at3(bp, 0u64, 1u64, 0u64) == 3.0 && at3(bp, 0u64, 2u64, 0u64) == 2.0 && at3(bp, 0u64, 3u64, 0u64) == 4.0
+}
+
+test "compareHist methods CORREL CHISQR INTERSECT BHATT KL CHISQR_ALT" {
+    let ha = cv.Mat.zeros(2, 1, cv.CV_32FC1)?
+    ha.set_val(0u64, 0u64, 0u64, 10.0)
+    ha.set_val(1u64, 0u64, 0u64, 0.0)
+    let hb = cv.Mat.zeros(2, 1, cv.CV_32FC1)?
+    hb.set_val(0u64, 0u64, 0u64, 0.0)
+    hb.set_val(1u64, 0u64, 0u64, 10.0)
+
+    assert (compare_hist(ha.view_of(), ha.view_of(), cv.HISTCMP_CORREL)? - 1.0).abs() < 1e-12
+    assert compare_hist(ha.view_of(), hb.view_of(), cv.HISTCMP_CHISQR)? == 10.0
+    assert compare_hist(ha.view_of(), hb.view_of(), cv.HISTCMP_CHISQR_ALT)? == 40.0
+    assert compare_hist(ha.view_of(), hb.view_of(), cv.HISTCMP_INTERSECT)? == 0.0
+    assert compare_hist(ha.view_of(), ha.view_of(), cv.HISTCMP_KL_DIV)? == 0.0
+    let bh = compare_hist(ha.view_of(), ha.view_of(), cv.HISTCMP_BHATTACHARYYA)?
+    assert bh.abs() < 1e-12
+    assert compare_hist(ha.view_of(), hb.view_of(), cv.HISTCMP_BHATTACHARYYA)? == 1.0
+
+    // Error cases: mismatched size -> -215; CV_64F -> -215; bad method -> -5.
+    let h3 = cv.Mat.zeros(3, 1, cv.CV_32FC1)?
+    let er1 = try compare_hist(ha.view_of(), h3.view_of(), cv.HISTCMP_CORREL)
+    assert code_of_f(er1) == -215
+    let h64 = cv.Mat.zeros(2, 1, cv.CV_64FC1)?
+    let er2 = try compare_hist(h64.view_of(), h64.view_of(), cv.HISTCMP_CORREL)
+    assert code_of_f(er2) == -215
+    let er3 = try compare_hist(ha.view_of(), ha.view_of(), 99)
+    assert code_of_f(er3) == -5
+}
+
+test "threshold and histogram functions respect non-contiguous ROI strides" {
+    // 6x8 parent with distinct row values; ROI at x=2, y=1 of size 3x3 has non-tight row_step.
+    let parent = cv.Mat.zeros(6, 8, cv.CV_8UC1)?
+    for r in 0u64..6u64 {
+        let row = parent.row_mut(r)
+        for c in 0u64..8u64 {
+            row[c] = (r * 16u64 + c * 3u64).to_u8()
+        }
+    }
+    let roi = parent.roi(cv.Rect { x: 2, y: 1, width: 3, height: 3 })?
+    assert !roi.is_continuous()
+    let d = cv.Mat.empty()
+    threshold(roi, mut d, 20.0, 255.0, cv.THRESH_BINARY)? // ROI vals start at 22,25,28 -> all > 20 in row 1
+    assert at3(d, 0u64, 0u64, 0u64) == 255.0 && at3(d, 2u64, 2u64, 0u64) == 255.0
+
+    equalize_hist(roi, mut d)?
+    assert d.rows == 3 && d.cols == 3 && d.type() == cv.CV_8UC1
+
+    let h = cv.Mat.empty()
+    calc_hist(roi, cv.MatView.empty(), mut h, [0i64], [256i64], [0.0, 256.0], false)?
+    let sum_bins: f64 = 0.0
+    for r in 0u64..256u64 {
+        sum_bins += at3(h, r, 0u64, 0u64)
+    }
+    assert sum_bins == 9.0 // all 9 ROI pixels fall inside [0, 256)
+}
+

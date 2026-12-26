@@ -268,3 +268,45 @@ pub fn encode_mat(mut w: std.bytes.Bytes, m: cv.Mat) {
         }
     }
 }
+
+pub fn p_f64vec(ps: [Param], i: u64) -> Vec<f64> {
+    if i >= ps.len() { return Vec.new<f64>() }
+    match ps[i] {
+        .Dv(v) => v.clone(),
+        .Iv(v) => {
+            let out: Vec<f64> = []
+            for x in v {
+                out.push(x.to_f64())
+            }
+            out
+        },
+        _ => Vec.new<f64>(),
+    }
+}
+
+pub fn p_i64vec_d(ps: [Param], i: u64, def: [i64]) -> Vec<i64> {
+    if i >= ps.len() { return def.to_vec() }
+    match ps[i] {
+        .Iv(v) => v.clone(),
+        .I(v) => {
+            let r: Vec<i64> = [v]
+            r
+        },
+        _ => def.to_vec(),
+    }
+}
+
+pub fn p_f64vec_d(ps: [Param], i: u64, def: [f64]) -> Vec<f64> {
+    if i >= ps.len() { return def.to_vec() }
+    match ps[i] {
+        .Dv(v) => v.clone(),
+        .Iv(v) => {
+            let out: Vec<f64> = []
+            for x in v {
+                out.push(x.to_f64())
+            }
+            out
+        },
+        _ => def.to_vec(),
+    }
+}

@@ -1,0 +1,1287 @@
+namespace cv.imgproc
+
+// Ports of `cv::cvtColor` conversion families from OpenCV 4.14.0 `modules/imgproc/src/color.cpp`,
+// `color_rgb.simd.hpp`, `color_hsv.simd.hpp`, `color_yuv.simd.hpp` and `color_lab.cpp` (XYZ).
+//
+// Integer paths (8U / 16U where supported) use upstream fixed-point coefficients and integer lookup
+// tables so outputs are byte-identical to OpenCV. Float (`CV_32F`) paths mirror upstream formulas.
+
+priv fn err_bad_channels() fails { cv.Error } {
+    fail cv.Error { code: cv.ERR_BAD_NUM_CHANNELS, msg: "Invalid number of channels in input/output image" }
+}
+
+priv fn err_bad_depth() fails { cv.Error } {
+    fail cv.Error { code: cv.ERR_STS_ERROR, msg: "Unsupported depth of input image" }
+}
+
+priv fn check_rgb_depth(d: i32) fails { cv.Error } {
+    if d != cv.CV_8U && d != cv.CV_16U && d != cv.CV_32F {
+        err_bad_depth()?
+    }
+}
+
+priv fn check_hsv_depth(d: i32) fails { cv.Error } {
+    if d != cv.CV_8U && d != cv.CV_32F {
+        err_bad_depth()?
+    }
+}
+
+priv fn check_scn_34(scn: i32) fails { cv.Error } {
+    if scn != 3 && scn != 4 {
+        err_bad_channels()?
+    }
+}
+
+priv fn check_scn_3(scn: i32) fails { cv.Error } {
+    if scn != 3 {
+        err_bad_channels()?
+    }
+}
+
+priv fn check_dcn_34(dcn: i32) fails { cv.Error } {
+    if dcn != 3 && dcn != 4 {
+        err_bad_channels()?
+    }
+}
+
+@inline
+priv fn sat_u16_i64(v: i64) -> u16 {
+    if v <= 0 { 0u16 } else if v >= 65535 { 65535u16 } else { v.to_u16() }
+}
+
+@inline
+priv fn u16_at(row: [u8], off: u64) -> i64 {
+    std.bytes.load_u16_le(row, off).to_i64()
+}
+
+// Exact `impl::dstChannels` from `modules/imgproc/src/color.hpp`.
+priv fn dst_channels_default(code: i32) -> i32 {
+    match code {
+        0 | 2 | 5 | 9 | 18 | 19 | 28 | 29 | 95 | 96 | 97 | 103 | 104 | 105 | 112 | 113 | 119 | 120 | 121 | 122 => 4,
+        1 | 3 | 4 | 8 | 14 | 15 | 24 | 25 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61 | 66 | 67 | 68 | 69 | 70 | 71 | 72 | 73 | 74 | 75 | 76 | 77 | 78 | 79 | 80 | 81 | 82 | 83 | 84 | 85 | 91 | 92 | 93 | 99 | 100 | 101 | 108 | 109 | 116 | 117 => 3,
+        _ => 0,
+    }
+}
+
+// Exact `impl::swapBlue` from `modules/imgproc/src/color.hpp` (for codes handled here).
+priv fn swap_blue_for_code(code: i32) -> bool {
+    match code {
+        0 | 1 | 6 | 10 | 12 | 16 | 14 | 18 | 22 | 26 | 24 | 28 | 32 | 34 | 36 | 38 | 40 | 66 | 52 | 68 | 54 | 60 | 70 | 72 | 82 | 84 => false,
+        _ => true,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Gray / BGR / RGB permutations
+// ---------------------------------------------------------------------------------------------
+
+priv fn gray_to_bgr(src: cv.MatView, mut dst: cv.Mat, dcn: i32) fails { cv.Error } {
+    if src.channels() != 1 {
+        err_bad_channels()?
+    }
+    check_dcn_34(dcn)?
+    let d = src.depth()
+    check_rgb_depth(d)?
+    dst.create(src.rows, src.cols, cv.make_type(d, dcn))?
+
+    let esz1 = src.elem_size1()
+    let srow_len = src.cols.to_u64() * esz1
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + srow_len]
+        let drow = dm.span_mut(r)
+        for c in 0u64..src.cols.to_u64() {
+            let so = c * esz1
+            let doff = c * dcn.to_u64() * esz1
+            for b in 0u64..esz1 {
+                let v = srow[so + b]
+                drow[doff + b] = v
+                drow[doff + esz1 + b] = v
+                drow[doff + 2u64 * esz1 + b] = v
+            }
+            if dcn == 4 {
+                if d == cv.CV_8U {
+                    drow[doff + 3u64] = 255u8
+                } else if d == cv.CV_16U {
+                    std.bytes.store_u16_le_slice(mut drow, doff + 3u64 * esz1, 65535u16)
+                } else {
+                    std.bytes.store_u32_le_slice(mut drow, doff + 3u64 * esz1, 1.0f32.to_bits())
+                }
+            }
+        }
+    }
+}
+
+priv fn bgr_to_bgr(src: cv.MatView, mut dst: cv.Mat, dcn: i32, swap_blue: bool) fails { cv.Error } {
+    check_scn_34(src.channels())?
+    check_dcn_34(dcn)?
+    let d = src.depth()
+    check_rgb_depth(d)?
+    dst.create(src.rows, src.cols, cv.make_type(d, dcn))?
+
+    let scn = src.channels().to_u64()
+    let dcn_u = dcn.to_u64()
+    let esz1 = src.elem_size1()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let srow_len = src.cols.to_u64() * scn * esz1
+    let dm = dst.mut_view()
+    let bi: u64 = if swap_blue { 2u64 } else { 0u64 }
+
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + srow_len]
+        let drow = dm.span_mut(r)
+        for c in 0u64..src.cols.to_u64() {
+            let so = c * scn * esz1
+            let doff = c * dcn_u * esz1
+            for b in 0u64..esz1 {
+                drow[doff + bi * esz1 + b] = srow[so + b]
+                drow[doff + esz1 + b] = srow[so + esz1 + b]
+                drow[doff + (bi ^ 2u64) * esz1 + b] = srow[so + 2u64 * esz1 + b]
+            }
+            if dcn == 4 {
+                if scn == 4u64 {
+                    for b in 0u64..esz1 {
+                        drow[doff + 3u64 * esz1 + b] = srow[so + 3u64 * esz1 + b]
+                    }
+                } else {
+                    if d == cv.CV_8U {
+                        drow[doff + 3u64] = 255u8
+                    } else if d == cv.CV_16U {
+                        std.bytes.store_u16_le_slice(mut drow, doff + 3u64 * esz1, 65535u16)
+                    } else {
+                        std.bytes.store_u32_le_slice(mut drow, doff + 3u64 * esz1, 1.0f32.to_bits())
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn bgr_to_gray(src: cv.MatView, mut dst: cv.Mat, blue_idx: i32) fails { cv.Error } {
+    check_scn_34(src.channels())?
+    check_rgb_depth(src.depth())?
+    let d = src.depth()
+    dst.create(src.rows, src.cols, cv.make_type(d, 1))?
+
+    // Upstream RGB2Gray swaps coeffs[0] and coeffs[2] when blueIdx == 0 (BGR ordering).
+    let scn = src.channels().to_u64()
+    let esz1 = src.elem_size1()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let srow_len = src.cols.to_u64() * scn * esz1
+    let dm = dst.mut_view()
+
+    if d == cv.CV_8U {
+        let c0: i32 = if blue_idx == 0 { 3735 } else { 9798 }
+        let c2: i32 = if blue_idx == 0 { 9798 } else { 3735 }
+        for r in 0u64..src.rows.to_u64() {
+            let srow = sbytes[r * sstep .. r * sstep + srow_len]
+            let drow = dm.span_mut(r)
+            for x in 0u64..src.cols.to_u64() {
+                let so = x * scn
+                let y = (srow[so].to_i32() * c0 + srow[so + 1u64].to_i32() * 19235 + srow[so + 2u64].to_i32() * c2 + 16384) >> 15
+                drow[x] = cv.sat_u8_i32(y)
+            }
+        }
+    } else if d == cv.CV_16U {
+        let c0: i64 = if blue_idx == 0 { 3735 } else { 9798 }
+        let c2: i64 = if blue_idx == 0 { 9798 } else { 3735 }
+        for r in 0u64..src.rows.to_u64() {
+            let srow = sbytes[r * sstep .. r * sstep + srow_len]
+            let drow = dm.span_mut(r)
+            for x in 0u64..src.cols.to_u64() {
+                let so = x * scn * 2u64
+                let b = u16_at(srow, so)
+                let g = u16_at(srow, so + 2u64)
+                let rr = u16_at(srow, so + 4u64)
+                let y = (b * c0 + g * 19235i64 + rr * c2 + 16384i64) >> 15
+                std.bytes.store_u16_le_slice(mut drow, x * 2u64, sat_u16_i64(y))
+            }
+        }
+    } else {
+        let cb: f32 = if blue_idx == 0 { 0.114f32 } else { 0.299f32 }
+        let cg: f32 = 0.587f32
+        let cr: f32 = if blue_idx == 0 { 0.299f32 } else { 0.114f32 }
+        for r in 0u64..src.rows.to_u64() {
+            let srow = sbytes[r * sstep .. r * sstep + srow_len]
+            let drow = dm.span_mut(r)
+            for x in 0u64..src.cols.to_u64() {
+                let so = x * scn * 4u64
+                let s0 = std.f32.from_bits(std.bytes.load_u32_le(srow, so))
+                let s1 = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 4u64))
+                let s2 = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 8u64))
+                let y = std.f32.fma(s2, cr, std.f32.fma(s1, cg, s0 * cb))
+                std.bytes.store_u32_le_slice(mut drow, x * 4u64, y.to_bits())
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// BGR565 / BGR555 (8U only; packed pixels stored as CV_8UC2 byte pairs)
+// ---------------------------------------------------------------------------------------------
+
+priv fn bgr_to_5x5(src: cv.MatView, mut dst: cv.Mat, gb: i32, swap_blue: bool) fails { cv.Error } {
+    check_scn_34(src.channels())?
+    if src.depth() != cv.CV_8U {
+        err_bad_depth()?
+    }
+    dst.create(src.rows, src.cols, cv.CV_8UC2)?
+    let scn = src.channels().to_u64()
+    let bidx: u64 = if swap_blue { 2u64 } else { 0u64 }
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64() * scn]
+        let drow = dm.span_mut(r)
+        for c in 0u64..src.cols.to_u64() {
+            let so = c * scn
+            let rr = srow[so + (bidx ^ 2u64)].to_i32()
+            let g = srow[so + 1u64].to_i32()
+            let b = srow[so + bidx].to_i32()
+            let a = if scn == 4u64 { srow[so + 3u64].to_i32() } else { 0i32 }
+            let t: i32 = if gb == 6 {
+                (b >> 3) | ((g & ~3) << 3) | ((rr & ~7) << 8)
+            } else {
+                (b >> 3) | ((g & ~7) << 2) | ((rr & ~7) << 7) | (if a != 0 { 32768 } else { 0 })
+            }
+            std.bytes.store_u16_le_slice(mut drow, c * 2u64, t.to_u16())
+        }
+    }
+}
+
+priv fn fivex5_to_bgr(src: cv.MatView, mut dst: cv.Mat, dcn: i32, gb: i32, swap_blue: bool) fails { cv.Error } {
+    if src.channels() != 2 {
+        err_bad_channels()?
+    }
+    check_dcn_34(dcn)?
+    if src.depth() != cv.CV_8U {
+        err_bad_depth()?
+    }
+    dst.create(src.rows, src.cols, cv.make_type(cv.CV_8U, dcn))?
+    let bidx: u64 = if swap_blue { 2u64 } else { 0u64 }
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64() * 2u64]
+        let drow = dm.span_mut(r)
+        for c in 0u64..src.cols.to_u64() {
+            let t = std.bytes.load_u16_le(srow, c * 2u64).to_i32()
+            let b = (t << 3) & 255
+            let g: i32 = if gb == 6 { (t >> 3) & ~3 } else { (t >> 2) & ~7 }
+            let rr: i32 = if gb == 6 { (t >> 8) & ~7 } else { (t >> 7) & ~7 }
+            let a: i32 = if gb == 6 { 255 } else { ((t & 32768) >> 15) * 255 }
+            let doff = c * dcn.to_u64()
+            drow[doff + bidx] = b.to_u8()
+            drow[doff + 1u64] = g.to_u8()
+            drow[doff + (bidx ^ 2u64)] = rr.to_u8()
+            if dcn == 4 {
+                drow[doff + 3u64] = a.to_u8()
+            }
+        }
+    }
+}
+
+priv fn fivex5_to_gray(src: cv.MatView, mut dst: cv.Mat, gb: i32) fails { cv.Error } {
+    if src.channels() != 2 {
+        err_bad_channels()?
+    }
+    if src.depth() != cv.CV_8U {
+        err_bad_depth()?
+    }
+    dst.create(src.rows, src.cols, cv.CV_8UC1)?
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64() * 2u64]
+        let drow = dm.span_mut(r)
+        for c in 0u64..src.cols.to_u64() {
+            let t = std.bytes.load_u16_le(srow, c * 2u64).to_i32()
+            let b = (t << 3) & 0xf8
+            let g: i32 = if gb == 6 { (t >> 3) & 0xfc } else { (t >> 2) & 0xf8 }
+            let rr: i32 = if gb == 6 { (t >> 8) & 0xf8 } else { (t >> 7) & 0xf8 }
+            let y = (b * 3735 + g * 19235 + rr * 9798 + 16384) >> 15
+            drow[c] = (y & 255).to_u8()
+        }
+    }
+}
+
+priv fn gray_to_5x5(src: cv.MatView, mut dst: cv.Mat, gb: i32) fails { cv.Error } {
+    if src.channels() != 1 {
+        err_bad_channels()?
+    }
+    if src.depth() != cv.CV_8U {
+        err_bad_depth()?
+    }
+    dst.create(src.rows, src.cols, cv.CV_8UC2)?
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64()]
+        let drow = dm.span_mut(r)
+        for c in 0u64..src.cols.to_u64() {
+            let t = srow[c].to_i32()
+            let t3 = t >> 3
+            let d: i32 = if gb == 6 {
+                t3 | ((t & ~3) << 3) | (t3 << 11)
+            } else {
+                t3 | (t3 << 5) | (t3 << 10)
+            }
+            std.bytes.store_u16_le_slice(mut drow, c * 2u64, d.to_u16())
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// XYZ
+// ---------------------------------------------------------------------------------------------
+
+priv fn bgr_to_xyz(src: cv.MatView, mut dst: cv.Mat, blue_idx: i32) fails { cv.Error } {
+    check_scn_34(src.channels())?
+    let d = src.depth()
+    check_rgb_depth(d)?
+    dst.create(src.rows, src.cols, cv.make_type(d, 3))?
+
+    let scn = src.channels().to_u64()
+    let esz1 = src.elem_size1()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let srow_len = src.cols.to_u64() * scn * esz1
+    let dm = dst.mut_view()
+
+    // sRGB2XYZ_D65_i and sRGB2XYZ_D65 tables (`color_lab.cpp`).
+    let itab: [i64] = [1689i64, 1465i64, 739i64, 871i64, 2929i64, 296i64, 79i64, 488i64, 3892i64]
+    let ftab: [f32] = [0.412453f32, 0.35758f32, 0.180423f32, 0.212671f32, 0.71516f32, 0.072169f32, 0.019334f32, 0.119193f32, 0.950227f32]
+    if d == cv.CV_8U || d == cv.CV_16U {
+        let c0 = if blue_idx == 0 { itab[2] } else { itab[0] }
+        let c2 = if blue_idx == 0 { itab[0] } else { itab[2] }
+        let c3 = if blue_idx == 0 { itab[5] } else { itab[3] }
+        let c5 = if blue_idx == 0 { itab[3] } else { itab[5] }
+        let c6 = if blue_idx == 0 { itab[8] } else { itab[6] }
+        let c8 = if blue_idx == 0 { itab[6] } else { itab[8] }
+        let c1 = itab[1]
+        let c4 = itab[4]
+        let c7 = itab[7]
+        for r in 0u64..src.rows.to_u64() {
+            let srow = sbytes[r * sstep .. r * sstep + srow_len]
+            let drow = dm.span_mut(r)
+            for x in 0u64..src.cols.to_u64() {
+                let so = x * scn * esz1
+                let s0: i64 = if d == cv.CV_8U { srow[so].to_i64() } else { u16_at(srow, so) }
+                let s1: i64 = if d == cv.CV_8U { srow[so + esz1].to_i64() } else { u16_at(srow, so + esz1) }
+                let s2: i64 = if d == cv.CV_8U { srow[so + 2u64 * esz1].to_i64() } else { u16_at(srow, so + 2u64 * esz1) }
+                let vx = (s0 * c0 + s1 * c1 + s2 * c2 + 2048i64) >> 12
+                let vy = (s0 * c3 + s1 * c4 + s2 * c5 + 2048i64) >> 12
+                let vz = (s0 * c6 + s1 * c7 + s2 * c8 + 2048i64) >> 12
+                let doff = x * 3u64 * esz1
+                if d == cv.CV_8U {
+                    drow[doff] = cv.sat_u8_i64(vx)
+                    drow[doff + 1u64] = cv.sat_u8_i64(vy)
+                    drow[doff + 2u64] = cv.sat_u8_i64(vz)
+                } else {
+                    std.bytes.store_u16_le_slice(mut drow, doff, sat_u16_i64(vx))
+                    std.bytes.store_u16_le_slice(mut drow, doff + 2u64, sat_u16_i64(vy))
+                    std.bytes.store_u16_le_slice(mut drow, doff + 4u64, sat_u16_i64(vz))
+                }
+            }
+        }
+    } else {
+        let c0 = if blue_idx == 0 { ftab[2] } else { ftab[0] }
+        let c2 = if blue_idx == 0 { ftab[0] } else { ftab[2] }
+        let c3 = if blue_idx == 0 { ftab[5] } else { ftab[3] }
+        let c5 = if blue_idx == 0 { ftab[3] } else { ftab[5] }
+        let c6 = if blue_idx == 0 { ftab[8] } else { ftab[6] }
+        let c8 = if blue_idx == 0 { ftab[6] } else { ftab[8] }
+        let c1 = ftab[1]
+        let c4 = ftab[4]
+        let c7 = ftab[7]
+        for r in 0u64..src.rows.to_u64() {
+            let srow = sbytes[r * sstep .. r * sstep + srow_len]
+            let drow = dm.span_mut(r)
+            for x in 0u64..src.cols.to_u64() {
+                let so = x * scn * 4u64
+                let s0 = std.f32.from_bits(std.bytes.load_u32_le(srow, so))
+                let s1 = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 4u64))
+                let s2 = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 8u64))
+                let vx = std.f32.fma(s0, c0, std.f32.fma(s1, c1, s2 * c2))
+                let vy = std.f32.fma(s0, c3, std.f32.fma(s1, c4, s2 * c5))
+                let vz = std.f32.fma(s0, c6, std.f32.fma(s1, c7, s2 * c8))
+                let doff = x * 12u64
+                std.bytes.store_u32_le_slice(mut drow, doff, vx.to_bits())
+                std.bytes.store_u32_le_slice(mut drow, doff + 4u64, vy.to_bits())
+                std.bytes.store_u32_le_slice(mut drow, doff + 8u64, vz.to_bits())
+            }
+        }
+    }
+}
+
+priv fn xyz_to_bgr(src: cv.MatView, mut dst: cv.Mat, dcn: i32, blue_idx: i32) fails { cv.Error } {
+    check_scn_3(src.channels())?
+    check_dcn_34(dcn)?
+    let d = src.depth()
+    check_rgb_depth(d)?
+    dst.create(src.rows, src.cols, cv.make_type(d, dcn))?
+
+    let esz1 = src.elem_size1()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let srow_len = src.cols.to_u64() * 3u64 * esz1
+    let dm = dst.mut_view()
+
+    let itab: [i64] = [13273i64, -6296i64, -2042i64, -3970i64, 7684i64, 170i64, 228i64, -836i64, 4331i64]
+    let ftab: [f32] = [3.240479f32, -1.53715f32, -0.498535f32, -0.969256f32, 1.875991f32, 0.041556f32, 0.055648f32, -0.204043f32, 1.057311f32]
+    let dcn_u = dcn.to_u64()
+
+    if d == cv.CV_8U || d == cv.CV_16U {
+        // Upstream swaps rows 0 and 2 when blueIdx == 0 and writes dst[0], dst[1], dst[2] directly.
+        let c0 = if blue_idx == 0 { itab[6] } else { itab[0] }
+        let c1 = if blue_idx == 0 { itab[7] } else { itab[1] }
+        let c2 = if blue_idx == 0 { itab[8] } else { itab[2] }
+        let c6 = if blue_idx == 0 { itab[0] } else { itab[6] }
+        let c7 = if blue_idx == 0 { itab[1] } else { itab[7] }
+        let c8 = if blue_idx == 0 { itab[2] } else { itab[8] }
+        let c3 = itab[3]
+        let c4 = itab[4]
+        let c5 = itab[5]
+        for r in 0u64..src.rows.to_u64() {
+            let srow = sbytes[r * sstep .. r * sstep + srow_len]
+            let drow = dm.span_mut(r)
+            for x in 0u64..src.cols.to_u64() {
+                let so = x * 3u64 * esz1
+                let s0: i64 = if d == cv.CV_8U { srow[so].to_i64() } else { u16_at(srow, so) }
+                let s1: i64 = if d == cv.CV_8U { srow[so + esz1].to_i64() } else { u16_at(srow, so + esz1) }
+                let s2: i64 = if d == cv.CV_8U { srow[so + 2u64 * esz1].to_i64() } else { u16_at(srow, so + 2u64 * esz1) }
+                let v0 = (s0 * c0 + s1 * c1 + s2 * c2 + 2048i64) >> 12
+                let v1 = (s0 * c3 + s1 * c4 + s2 * c5 + 2048i64) >> 12
+                let v2 = (s0 * c6 + s1 * c7 + s2 * c8 + 2048i64) >> 12
+                let doff = x * dcn_u * esz1
+                if d == cv.CV_8U {
+                    drow[doff] = cv.sat_u8_i64(v0)
+                    drow[doff + 1u64] = cv.sat_u8_i64(v1)
+                    drow[doff + 2u64] = cv.sat_u8_i64(v2)
+                    if dcn == 4 {
+                        drow[doff + 3u64] = 255u8
+                    }
+                } else {
+                    std.bytes.store_u16_le_slice(mut drow, doff, sat_u16_i64(v0))
+                    std.bytes.store_u16_le_slice(mut drow, doff + 2u64, sat_u16_i64(v1))
+                    std.bytes.store_u16_le_slice(mut drow, doff + 4u64, sat_u16_i64(v2))
+                    if dcn == 4 {
+                        std.bytes.store_u16_le_slice(mut drow, doff + 6u64, 65535u16)
+                    }
+                }
+            }
+        }
+    } else {
+        let c0 = if blue_idx == 0 { ftab[6] } else { ftab[0] }
+        let c1 = if blue_idx == 0 { ftab[7] } else { ftab[1] }
+        let c2 = if blue_idx == 0 { ftab[8] } else { ftab[2] }
+        let c6 = if blue_idx == 0 { ftab[0] } else { ftab[6] }
+        let c7 = if blue_idx == 0 { ftab[1] } else { ftab[7] }
+        let c8 = if blue_idx == 0 { ftab[2] } else { ftab[8] }
+        let c3 = ftab[3]
+        let c4 = ftab[4]
+        let c5 = ftab[5]
+        for r in 0u64..src.rows.to_u64() {
+            let srow = sbytes[r * sstep .. r * sstep + srow_len]
+            let drow = dm.span_mut(r)
+            for x in 0u64..src.cols.to_u64() {
+                let so = x * 12u64
+                let sx = std.f32.from_bits(std.bytes.load_u32_le(srow, so))
+                let sy = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 4u64))
+                let sz = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 8u64))
+                let vb = std.f32.fma(sx, c0, std.f32.fma(sy, c1, sz * c2))
+                let vg = std.f32.fma(sx, c3, std.f32.fma(sy, c4, sz * c5))
+                let vr = std.f32.fma(sx, c6, std.f32.fma(sy, c7, sz * c8))
+                let doff = x * dcn_u * 4u64
+                std.bytes.store_u32_le_slice(mut drow, doff, vb.to_bits())
+                std.bytes.store_u32_le_slice(mut drow, doff + 4u64, vg.to_bits())
+                std.bytes.store_u32_le_slice(mut drow, doff + 8u64, vr.to_bits())
+                if dcn == 4 {
+                    std.bytes.store_u32_le_slice(mut drow, doff + 12u64, 1.0f32.to_bits())
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// YCrCb and YUV (BT.601)
+// ---------------------------------------------------------------------------------------------
+
+priv fn bgr_to_yuv_family(src: cv.MatView, mut dst: cv.Mat, blue_idx: i32, crcb: bool) fails { cv.Error } {
+    check_scn_34(src.channels())?
+    let d = src.depth()
+    check_rgb_depth(d)?
+    dst.create(src.rows, src.cols, cv.make_type(d, 3))?
+
+    let scn = src.channels().to_u64()
+    let esz1 = src.elem_size1()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let srow_len = src.cols.to_u64() * scn * esz1
+    let dm = dst.mut_view()
+    let yuv_order: u64 = if crcb { 0u64 } else { 1u64 }
+
+    if d == cv.CV_8U || d == cv.CV_16U {
+        // shift = 14; R2Y=4899, G2Y=9617, B2Y=1868.
+        let c0: i64 = if blue_idx == 0 { 1868i64 } else { 4899i64 }
+        let c2: i64 = if blue_idx == 0 { 4899i64 } else { 1868i64 }
+        let c3: i64 = if crcb { 11682i64 } else { 14369i64 }
+        let c4: i64 = if crcb { 9241i64 } else { 8061i64 }
+        let half: i64 = if d == cv.CV_8U { 128i64 } else { 32768i64 }
+        let delta: i64 = half << 14
+        for r in 0u64..src.rows.to_u64() {
+            let srow = sbytes[r * sstep .. r * sstep + srow_len]
+            let drow = dm.span_mut(r)
+            for x in 0u64..src.cols.to_u64() {
+                let so = x * scn * esz1
+                let s0: i64 = if d == cv.CV_8U { srow[so].to_i64() } else { u16_at(srow, so) }
+                let s1: i64 = if d == cv.CV_8U { srow[so + esz1].to_i64() } else { u16_at(srow, so + esz1) }
+                let s2: i64 = if d == cv.CV_8U { srow[so + 2u64 * esz1].to_i64() } else { u16_at(srow, so + 2u64 * esz1) }
+                let sr_c: i64 = if blue_idx == 0 { s2 } else { s0 }
+                let sb_c: i64 = if blue_idx == 0 { s0 } else { s2 }
+                let sy = (s0 * c0 + s1 * 9617i64 + s2 * c2 + 8192i64) >> 14
+                let scr = ((sr_c - sy) * c3 + delta + 8192i64) >> 14
+                let scb = ((sb_c - sy) * c4 + delta + 8192i64) >> 14
+                let doff = x * 3u64 * esz1
+                if d == cv.CV_8U {
+                    drow[doff] = cv.sat_u8_i64(sy)
+                    drow[doff + yuv_order + 1u64] = cv.sat_u8_i64(scr)
+                    drow[doff + 2u64 - yuv_order] = cv.sat_u8_i64(scb)
+                } else {
+                    std.bytes.store_u16_le_slice(mut drow, doff, sat_u16_i64(sy))
+                    std.bytes.store_u16_le_slice(mut drow, doff + (yuv_order + 1u64) * 2u64, sat_u16_i64(scr))
+                    std.bytes.store_u16_le_slice(mut drow, doff + (2u64 - yuv_order) * 2u64, sat_u16_i64(scb))
+                }
+            }
+        }
+    } else {
+        // 32F: C0..C4 float coefficients (R2YF, G2YF, B2YF, C3F, C4F) swapped when blue_idx == 0.
+        let c0: f32 = if blue_idx == 0 { 0.114f32 } else { 0.299f32 }
+        let c2: f32 = if blue_idx == 0 { 0.299f32 } else { 0.114f32 }
+        let c3: f32 = if crcb { 0.713f32 } else { 0.877f32 }
+        let c4: f32 = if crcb { 0.564f32 } else { 0.492f32 }
+        for r in 0u64..src.rows.to_u64() {
+            let srow = sbytes[r * sstep .. r * sstep + srow_len]
+            let drow = dm.span_mut(r)
+            for x in 0u64..src.cols.to_u64() {
+                let so = x * scn * 4u64
+                let s0 = std.f32.from_bits(std.bytes.load_u32_le(srow, so))
+                let s1 = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 4u64))
+                let s2 = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 8u64))
+                let sy = std.f32.fma(s0, c0, std.f32.fma(s1, 0.587f32, s2 * c2))
+                // Match SIMD swap: SIMD b = src[0], r = src[2]; after swap for bidx != 0 r/b swap in `if(bidx) swap(r,b)`.
+                let sb_ch = if blue_idx != 0 { s2 } else { s0 }
+                let sr_ch = if blue_idx != 0 { s0 } else { s2 }
+                let scr = std.f32.fma(sr_ch - sy, c3, 0.5f32)
+                let scb = std.f32.fma(sb_ch - sy, c4, 0.5f32)
+                let doff = x * 12u64
+                std.bytes.store_u32_le_slice(mut drow, doff, sy.to_bits())
+                std.bytes.store_u32_le_slice(mut drow, doff + (yuv_order + 1u64) * 4u64, scr.to_bits())
+                std.bytes.store_u32_le_slice(mut drow, doff + (2u64 - yuv_order) * 4u64, scb.to_bits())
+            }
+        }
+    }
+}
+
+priv fn yuv_to_bgr_family(src: cv.MatView, mut dst: cv.Mat, dcn: i32, blue_idx: i32, crcb: bool) fails { cv.Error } {
+    check_scn_3(src.channels())?
+    check_dcn_34(dcn)?
+    let d = src.depth()
+    check_rgb_depth(d)?
+    dst.create(src.rows, src.cols, cv.make_type(d, dcn))?
+
+    let esz1 = src.elem_size1()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let srow_len = src.cols.to_u64() * 3u64 * esz1
+    let dm = dst.mut_view()
+    let dcn_u = dcn.to_u64()
+    let yuv_order: u64 = if crcb { 0u64 } else { 1u64 }
+
+    if d == cv.CV_8U || d == cv.CV_16U {
+        let c0: i64 = if crcb { 22987i64 } else { 18678i64 }
+        let c1: i64 = if crcb { -11698i64 } else { -9519i64 }
+        let c2: i64 = if crcb { -5636i64 } else { -6472i64 }
+        let c3: i64 = if crcb { 29049i64 } else { 33292i64 }
+        let half: i64 = if d == cv.CV_8U { 128i64 } else { 32768i64 }
+        for r in 0u64..src.rows.to_u64() {
+            let srow = sbytes[r * sstep .. r * sstep + srow_len]
+            let drow = dm.span_mut(r)
+            for x in 0u64..src.cols.to_u64() {
+                let so = x * 3u64 * esz1
+                let sy: i64 = if d == cv.CV_8U { srow[so].to_i64() } else { u16_at(srow, so) }
+                let scr: i64 = if d == cv.CV_8U { srow[so + (1u64 + yuv_order) * esz1].to_i64() } else { u16_at(srow, so + (1u64 + yuv_order) * 2u64) }
+                let scb: i64 = if d == cv.CV_8U { srow[so + (2u64 - yuv_order) * esz1].to_i64() } else { u16_at(srow, so + (2u64 - yuv_order) * 2u64) }
+                let vb = sy + (((scb - half) * c3 + 8192i64) >> 14)
+                let vg = sy + (((scb - half) * c2 + (scr - half) * c1 + 8192i64) >> 14)
+                let vr = sy + (((scr - half) * c0 + 8192i64) >> 14)
+                // Upstream writes dst[bidx] = b, dst[1] = g, dst[bidx^2] = r where bidx = blueIdx.
+                let bidx: u64 = if blue_idx == 2 { 2u64 } else { 0u64 }
+                let doff = x * dcn_u * esz1
+                if d == cv.CV_8U {
+                    drow[doff + bidx] = cv.sat_u8_i64(vb)
+                    drow[doff + 1u64] = cv.sat_u8_i64(vg)
+                    drow[doff + (bidx ^ 2u64)] = cv.sat_u8_i64(vr)
+                    if dcn == 4 {
+                        drow[doff + 3u64] = 255u8
+                    }
+                } else {
+                    std.bytes.store_u16_le_slice(mut drow, doff + bidx * 2u64, sat_u16_i64(vb))
+                    std.bytes.store_u16_le_slice(mut drow, doff + 2u64, sat_u16_i64(vg))
+                    std.bytes.store_u16_le_slice(mut drow, doff + (bidx ^ 2u64) * 2u64, sat_u16_i64(vr))
+                    if dcn == 4 {
+                        std.bytes.store_u16_le_slice(mut drow, doff + 6u64, 65535u16)
+                    }
+                }
+            }
+        }
+    } else {
+        let c0: f32 = if crcb { 1.403f32 } else { 1.14f32 }
+        let c1: f32 = if crcb { -0.714f32 } else { -0.581f32 }
+        let c2: f32 = if crcb { -0.344f32 } else { -0.395f32 }
+        let c3: f32 = if crcb { 1.773f32 } else { 2.032f32 }
+        let bidx: u64 = if blue_idx == 2 { 2u64 } else { 0u64 }
+        for r in 0u64..src.rows.to_u64() {
+            let srow = sbytes[r * sstep .. r * sstep + srow_len]
+            let drow = dm.span_mut(r)
+            for x in 0u64..src.cols.to_u64() {
+                let so = x * 12u64
+                let sy = std.f32.from_bits(std.bytes.load_u32_le(srow, so))
+                let cr0 = std.f32.from_bits(std.bytes.load_u32_le(srow, so + (1u64 + yuv_order) * 4u64))
+                let cb0 = std.f32.from_bits(std.bytes.load_u32_le(srow, so + (2u64 - yuv_order) * 4u64))
+                let scr = cr0 - 0.5f32
+                let scb = cb0 - 0.5f32
+                let vb = std.f32.fma(scb, c3, sy)
+                let vg = std.f32.fma(scr, c1, std.f32.fma(scb, c2, sy))
+                let vr = std.f32.fma(scr, c0, sy)
+                let doff = x * dcn_u * 4u64
+                std.bytes.store_u32_le_slice(mut drow, doff + bidx * 4u64, vb.to_bits())
+                std.bytes.store_u32_le_slice(mut drow, doff + 4u64, vg.to_bits())
+                std.bytes.store_u32_le_slice(mut drow, doff + (bidx ^ 2u64) * 4u64, vr.to_bits())
+                if dcn == 4 {
+                    std.bytes.store_u32_le_slice(mut drow, doff + 12u64, 1.0f32.to_bits())
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// HSV
+// ---------------------------------------------------------------------------------------------
+
+priv fn hsv_tables(hrange: i32) -> (Vec<i32>, Vec<i32>) {
+    let sdiv: Vec<i32> = Vec.filled(256u64, 0i32)
+    let hdiv: Vec<i32> = Vec.filled(256u64, 0i32)
+    for i in 1u64..256u64 {
+        let i_d = i.to_f64()
+        sdiv[i] = cv.sat_i32_f64(1044480.0 / i_d) // (255 << 12) / (1.0 * i)
+        hdiv[i] = cv.sat_i32_f64(hrange.to_f64() * 4096.0 / (6.0 * i_d)) // (hrange << 12) / (6.0 * i)
+    }
+    (sdiv, hdiv)
+}
+
+priv fn bgr_to_hsv_8u(src: cv.MatView, mut dst: cv.Mat, bidx: u64, hrange: i32) fails { cv.Error } {
+    let (sdiv, hdiv) = hsv_tables(hrange)
+    dst.create(src.rows, src.cols, cv.CV_8UC3)?
+    let scn = src.channels().to_u64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64() * scn]
+        let drow = dm.span_mut(r)
+        for x in 0u64..src.cols.to_u64() {
+            let so = x * scn
+            let b = srow[so + bidx].to_i32()
+            let g = srow[so + 1u64].to_i32()
+            let rr = srow[so + (bidx ^ 2u64)].to_i32()
+            let v = if b > g { if b > rr { b } else { rr } } else if g > rr { g } else { rr }
+            let vmin = if b < g { if b < rr { b } else { rr } } else if g < rr { g } else { rr }
+            let diff = v - vmin
+            let s = (diff * sdiv[v.to_u64()] + 2048) >> 12
+            // vr = v==r ? -1 : 0, vg = v==g ? -1 : 0 (mask arithmetic from upstream).
+            let vr: i32 = if v == rr { -1 } else { 0 }
+            let vg: i32 = if v == g { -1 } else { 0 }
+            let h_num = (vr & (g - b)) + (~vr & ((vg & (b - rr + 2 * diff)) + ((~vg) & (rr - g + 4 * diff))))
+            let s_val = s
+            let hh0 = (h_num * hdiv[diff.to_u64()] + 2048) >> 12
+            let hh = hh0 + if hh0 < 0 { hrange } else { 0 }
+            let doff = x * 3u64
+            drow[doff] = cv.sat_u8_i32(hh)
+            drow[doff + 1u64] = cv.sat_u8_i32(s_val)
+            drow[doff + 2u64] = cv.sat_u8_i32(v)
+        }
+    }
+}
+
+priv fn bgr_to_hsv_32f(src: cv.MatView, mut dst: cv.Mat, bidx: u64) fails { cv.Error } {
+    dst.create(src.rows, src.cols, cv.CV_32FC3)?
+    let scn = src.channels().to_u64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    let flt_eps: f32 = 1.1920929e-7f32
+    let use_simd = src.cols >= 8
+    let hscale: f32 = 360.0f32 * (1.0f32 / 360.0f32)
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64() * scn * 4u64]
+        let drow = dm.span_mut(r)
+        for x in 0u64..src.cols.to_u64() {
+            let so = x * scn * 4u64
+            let b = std.f32.from_bits(std.bytes.load_u32_le(srow, so + bidx * 4u64))
+            let g = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 4u64))
+            let rr = std.f32.from_bits(std.bytes.load_u32_le(srow, so + (bidx ^ 2u64) * 4u64))
+            let fh: f32 = 0.0
+            let fs: f32 = 0.0
+            let fv: f32 = 0.0
+            if use_simd {
+                let vmin: f32 = if rr < g { if rr < b { rr } else { b } } else if g < b { g } else { b }
+                let vmax: f32 = if rr > g { if rr > b { rr } else { b } } else if g > b { g } else { b }
+                let diff = vmax - vmin
+                fs = diff / (vmax.abs() + flt_eps)
+                let rev_diff = 60.0f32 / (diff + flt_eps)
+                let sel_h = if rr == vmax { g - b } else if g == vmax { b - rr } else { rr - g }
+                let res_c: f32 = if rr == vmax {
+                    if g < b { 360.0f32 } else { 0.0f32 }
+                } else if g == vmax {
+                    120.0f32
+                } else {
+                    240.0f32
+                }
+                fh = std.f32.fma(sel_h, rev_diff, res_c) * hscale
+                fv = vmax
+            } else {
+                let mut_vmax = rr
+                let mut_vmin = rr
+                if mut_vmax < g { mut_vmax = g }
+                if mut_vmax < b { mut_vmax = b }
+                if mut_vmin > g { mut_vmin = g }
+                if mut_vmin > b { mut_vmin = b }
+                let diff0 = mut_vmax - mut_vmin
+                fs = diff0 / (mut_vmax.abs() + flt_eps)
+                let inv = (60.0 / (diff0 + flt_eps).to_f64()).to_f32()
+                let h0: f32 = if mut_vmax == rr {
+                    (g - b) * inv
+                } else if mut_vmax == g {
+                    (b - rr) * inv + 120.0f32
+                } else {
+                    (rr - g) * inv + 240.0f32
+                }
+                fh = (if h0 < 0.0f32 { h0 + 360.0f32 } else { h0 }) * hscale
+                fv = mut_vmax
+            }
+            let doff = x * 12u64
+            std.bytes.store_u32_le_slice(mut drow, doff, fh.to_bits())
+            std.bytes.store_u32_le_slice(mut drow, doff + 4u64, fs.to_bits())
+            std.bytes.store_u32_le_slice(mut drow, doff + 8u64, fv.to_bits())
+        }
+    }
+}
+
+// HSV2RGB helper functions (`color_hsv.simd.hpp`).
+priv fn hsv2rgb_native(h_in: f32, s: f32, v: f32, hscale: f32) -> (f32, f32, f32) {
+    if s == 0.0f32 {
+        return (v, v, v)
+    }
+    let h = h_in * hscale
+    let mut_sector = cv.cv_floor_f32(h)
+    let hf = h - mut_sector.to_f32()
+    mut_sector = mut_sector % 6
+    if mut_sector < 0 {
+        mut_sector += 6
+    }
+    let tab0 = v
+    let tab1 = v * (1.0f32 - s)
+    let tab2 = v * std.f32.fma(-s, hf, 1.0f32)
+    let tab3 = v * std.f32.fma(-s, 1.0f32 - hf, 1.0f32)
+    // sector_data: {{1,3,0}, {1,0,2}, {3,0,1}, {0,2,1}, {0,1,3}, {2,1,0}} mapped to (b, g, r).
+    if mut_sector == 0 {
+        (tab1, tab3, tab0)
+    } else if mut_sector == 1 {
+        (tab1, tab0, tab2)
+    } else if mut_sector == 2 {
+        (tab3, tab0, tab1)
+    } else if mut_sector == 3 {
+        (tab0, tab2, tab1)
+    } else if mut_sector == 4 {
+        (tab0, tab1, tab3)
+    } else {
+        (tab2, tab1, tab0)
+    }
+}
+
+priv fn hsv2rgb_simd(h_in: f32, s: f32, v: f32, hscale: f32) -> (f32, f32, f32) {
+    let hh = h_in * hscale
+    let pre = hh.trunc()
+    let hf = hh - pre
+    let sect = pre - (pre * (1.0f32 / 6.0f32)).trunc() * 6.0f32
+    let tab0 = v
+    let tab1 = v * (1.0f32 - s)
+    let tab2 = v * std.f32.fma(-s, hf, 1.0f32)
+    let tab3 = v * std.f32.fma(-s, 1.0f32 - hf, 1.0f32)
+    let vb: f32 = if sect < 2.0f32 { tab1 } else if sect == 2.0f32 { tab3 } else if sect <= 4.0f32 { tab0 } else { tab2 }
+    let vg: f32 = if sect < 1.0f32 { tab3 } else if sect <= 2.0f32 { tab0 } else if sect == 3.0f32 { tab2 } else { tab1 }
+    let vr: f32 = if sect < 1.0f32 { tab0 } else if sect == 1.0f32 { tab2 } else if sect <= 3.0f32 { tab1 } else if sect == 4.0f32 { tab3 } else { tab0 }
+    (vb, vg, vr)
+}
+
+@inline
+priv fn sat_u8_trunc(x: f32) -> u8 {
+    if x != x || x <= 0.0f32 {
+        0u8
+    } else if x >= 255.0f32 {
+        255u8
+    } else {
+        x.to_i32().to_u8()
+    }
+}
+
+priv fn hsv_to_bgr_8u(src: cv.MatView, mut dst: cv.Mat, dcn: i32, bidx: u64, hrange: i32) fails { cv.Error } {
+    dst.create(src.rows, src.cols, cv.make_type(cv.CV_8U, dcn))?
+    let hscale: f32 = 6.0f32 / hrange.to_f32()
+    let inv255: f32 = 1.0f32 / 255.0f32
+    let cols = src.cols
+    let n_simd = (cols / 32) * 32
+    let dcn_u = dcn.to_u64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64() * 3u64]
+        let drow = dm.span_mut(r)
+        for x in 0..cols {
+            let xu = x.to_u64()
+            let so = xu * 3u64
+            let h = srow[so].to_f32()
+            let s = srow[so + 1u64].to_f32() * inv255
+            let v = srow[so + 2u64].to_f32() * inv255
+            let (fb, fg, fr) = if x < n_simd {
+                hsv2rgb_simd(h, s, v, hscale)
+            } else {
+                hsv2rgb_native(h, s, v, hscale)
+            }
+            let vb: u8 = if x < n_simd { sat_u8_trunc(fb * 255.0f32) } else { cv.sat_u8_f32(fb * 255.0f32) }
+            let vg: u8 = if x < n_simd { sat_u8_trunc(fg * 255.0f32) } else { cv.sat_u8_f32(fg * 255.0f32) }
+            let vr: u8 = if x < n_simd { sat_u8_trunc(fr * 255.0f32) } else { cv.sat_u8_f32(fr * 255.0f32) }
+            let doff = xu * dcn_u
+            // bidx here is destination blue index (0 for HSV2BGR, 2 for HSV2RGB).
+            drow[doff + bidx] = vb
+            drow[doff + 1u64] = vg
+            drow[doff + (bidx ^ 2u64)] = vr
+            if dcn == 4 {
+                drow[doff + 3u64] = 255u8
+            }
+        }
+    }
+}
+
+priv fn hsv_to_bgr_32f(src: cv.MatView, mut dst: cv.Mat, dcn: i32, bidx: u64) fails { cv.Error } {
+    dst.create(src.rows, src.cols, cv.make_type(cv.CV_32F, dcn))?
+    let hscale: f32 = 6.0f32 / 360.0f32
+    let dcn_u = dcn.to_u64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64() * 12u64]
+        let drow = dm.span_mut(r)
+        for x in 0u64..src.cols.to_u64() {
+            let so = x * 12u64
+            let h = std.f32.from_bits(std.bytes.load_u32_le(srow, so))
+            let s = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 4u64))
+            let v = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 8u64))
+            let (fb, fg, fr) = if src.cols >= 8 { hsv2rgb_simd(h, s, v, hscale) } else { hsv2rgb_native(h, s, v, hscale) }
+            let doff = x * dcn_u * 4u64
+            std.bytes.store_u32_le_slice(mut drow, doff + bidx * 4u64, fb.to_bits())
+            std.bytes.store_u32_le_slice(mut drow, doff + 4u64, fg.to_bits())
+            std.bytes.store_u32_le_slice(mut drow, doff + (bidx ^ 2u64) * 4u64, fr.to_bits())
+            if dcn == 4 {
+                std.bytes.store_u32_le_slice(mut drow, doff + 12u64, 1.0f32.to_bits())
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// HLS
+// ---------------------------------------------------------------------------------------------
+
+priv fn rgb2hls_simd_elem(r: f32, g: f32, b: f32, hscale: f32) -> (f32, f32, f32) {
+    let max_rgb: f32 = if r > g { if r > b { r } else { b } } else if g > b { g } else { b }
+    let min_rgb: f32 = if r < g { if r < b { r } else { b } } else if g < b { g } else { b }
+    let diff = max_rgb - min_rgb
+    let msum = max_rgb + min_rgb
+    let l = msum * 0.5f32
+    let s = diff / (if l < 0.5f32 { msum } else { 2.0f32 - msum })
+    let hd = if max_rgb == r { g - b } else if max_rgb == g { b - r } else { r - g }
+    let hp: f32 = if max_rgb == r {
+        if g < b { 360.0f32 } else { 0.0f32 }
+    } else if max_rgb == g {
+        120.0f32
+    } else {
+        240.0f32
+    }
+    let mut_h = std.f32.fma(hd, 60.0f32 / diff, hp) * hscale
+    let mut_s = s
+    let flt_eps: f32 = 1.1920929e-7f32
+    if !(diff > flt_eps) {
+        mut_h = 0.0f32
+        mut_s = 0.0f32
+    }
+    (mut_h, l, mut_s)
+}
+
+priv fn rgb2hls_scalar_elem(r: f32, g: f32, b: f32, hscale: f32) -> (f32, f32, f32) {
+    let flt_eps: f32 = 1.1920929e-7f32
+    let mut_vmax = r
+    let mut_vmin = r
+    if mut_vmax < g { mut_vmax = g }
+    if mut_vmax < b { mut_vmax = b }
+    if mut_vmin > g { mut_vmin = g }
+    if mut_vmin > b { mut_vmin = b }
+    let diff = mut_vmax - mut_vmin
+    let l = (mut_vmax + mut_vmin) * 0.5f32
+    let s: f32 = 0.0
+    let h: f32 = 0.0
+    if diff > flt_eps {
+        s = if l < 0.5f32 { diff / (mut_vmax + mut_vmin) } else { diff / (2.0f32 - mut_vmax - mut_vmin) }
+        let d2 = 60.0f32 / diff
+        if mut_vmax == r {
+            h = (g - b) * d2
+        } else if mut_vmax == g {
+            h = std.f32.fma(b - r, d2, 120.0f32)
+        } else {
+            h = std.f32.fma(r - g, d2, 240.0f32)
+        }
+        if h < 0.0f32 {
+            h += 360.0f32
+        }
+    }
+    (h * hscale, l, s)
+}
+
+priv fn bgr_to_hls_8u(src: cv.MatView, mut dst: cv.Mat, bidx: u64, hrange: i32) fails { cv.Error } {
+    dst.create(src.rows, src.cols, cv.CV_8UC3)?
+    let hscale = hrange.to_f32() / 360.0f32
+    let inv255: f32 = 1.0f32 / 255.0f32
+    let scn = src.channels().to_u64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    let cols = src.cols
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64() * scn]
+        let drow = dm.span_mut(r)
+        let mut_base: i32 = 0
+        while mut_base < cols {
+            let base = mut_base
+            let dn = if cols - base < 256 { cols - base } else { 256 }
+            // `cvt(buf, buf, dn)` runs in place (src == dst): full 8-wide blocks only, scalar tail after.
+            let nsimd = (dn / 8) * 8
+            for k in 0..dn {
+                let xu = (base + k).to_u64()
+                let so = xu * scn
+                let sb0 = srow[so].to_f32() * inv255
+                let g = srow[so + 1u64].to_f32() * inv255
+                let sb2 = srow[so + 2u64].to_f32() * inv255
+                let (b_val, r_val) = if bidx == 2u64 { (sb2, sb0) } else { (sb0, sb2) }
+                let (fh, fl, fs) = if k < nsimd { rgb2hls_simd_elem(r_val, g, b_val, hscale) } else { rgb2hls_scalar_elem(r_val, g, b_val, hscale) }
+                let doff = xu * 3u64
+                drow[doff] = cv.sat_u8_f32(fh)
+                drow[doff + 1u64] = cv.sat_u8_f32(fl * 255.0f32)
+                drow[doff + 2u64] = cv.sat_u8_f32(fs * 255.0f32)
+            }
+            mut_base += 256
+        }
+    }
+}
+
+priv fn bgr_to_hls_32f(src: cv.MatView, mut dst: cv.Mat, bidx: u64) fails { cv.Error } {
+    dst.create(src.rows, src.cols, cv.CV_32FC3)?
+    let scn = src.channels().to_u64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64() * scn * 4u64]
+        let drow = dm.span_mut(r)
+        for x in 0u64..src.cols.to_u64() {
+            let so = x * scn * 4u64
+            let b = std.f32.from_bits(std.bytes.load_u32_le(srow, so + bidx * 4u64))
+            let g = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 4u64))
+            let rr = std.f32.from_bits(std.bytes.load_u32_le(srow, so + (bidx ^ 2u64) * 4u64))
+            let (fh, fl, fs) = if src.cols >= 8 { rgb2hls_simd_elem(rr, g, b, 1.0f32) } else { rgb2hls_scalar_elem(rr, g, b, 1.0f32) }
+            let doff = x * 12u64
+            std.bytes.store_u32_le_slice(mut drow, doff, fh.to_bits())
+            std.bytes.store_u32_le_slice(mut drow, doff + 4u64, fl.to_bits())
+            std.bytes.store_u32_le_slice(mut drow, doff + 8u64, fs.to_bits())
+        }
+    }
+}
+
+priv fn hls2rgb_native(h_in: f32, l: f32, s: f32, hscale: f32) -> (f32, f32, f32) {
+    if s == 0.0f32 {
+        return (l, l, l)
+    }
+    let p2 = if l <= 0.5f32 { l * (1.0f32 + s) } else { l + s - l * s }
+    let p1 = 2.0f32 * l - p2
+    let h = h_in * hscale
+    let mut_sector = cv.cv_floor_f32(h)
+    let hf = h - mut_sector.to_f32()
+    mut_sector = mut_sector % 6
+    if mut_sector < 0 {
+        mut_sector += 6
+    }
+    let tab0 = p2
+    let tab1 = p1
+    let tab2 = p1 + (p2 - p1) * (1.0f32 - hf)
+    let tab3 = p1 + (p2 - p1) * hf
+    if mut_sector == 0 {
+        (tab1, tab3, tab0)
+    } else if mut_sector == 1 {
+        (tab1, tab0, tab2)
+    } else if mut_sector == 2 {
+        (tab3, tab0, tab1)
+    } else if mut_sector == 3 {
+        (tab0, tab2, tab1)
+    } else if mut_sector == 4 {
+        (tab0, tab1, tab3)
+    } else {
+        (tab2, tab1, tab0)
+    }
+}
+
+priv fn hls2rgb_simd(h_in: f32, l: f32, s: f32, hscale: f32) -> (f32, f32, f32) {
+    let ls = l * s
+    let elem0 = if l <= 0.5f32 { ls } else { s - ls }
+    let hs_raw = h_in * hscale
+    let pre_hs = hs_raw.trunc()
+    let hs = hs_raw - pre_hs
+    let sector = pre_hs - 6.0f32 * (hs_raw * (1.0f32 / 6.0f32)).trunc()
+    let elem1 = hs + hs
+    let tab0 = l + elem0
+    let tab1 = l - elem0
+    let tab2 = (l + elem0) - elem0 * elem1
+    let tab3 = (l - elem0) + elem0 * elem1
+    let vb: f32 = if sector < 2.0f32 { tab1 } else if sector <= 2.0f32 { tab3 } else if sector <= 4.0f32 { tab0 } else { tab2 }
+    let vg: f32 = if sector < 1.0f32 { tab3 } else if sector <= 2.0f32 { tab0 } else if sector < 4.0f32 { tab2 } else { tab1 }
+    let vr: f32 = if sector < 1.0f32 { tab0 } else if sector < 2.0f32 { tab2 } else if sector < 4.0f32 { tab1 } else if sector <= 4.0f32 { tab3 } else { tab0 }
+    (vb, vg, vr)
+}
+
+priv fn hls_to_bgr_8u(src: cv.MatView, mut dst: cv.Mat, dcn: i32, sw: bool, hrange: i32) fails { cv.Error } {
+    dst.create(src.rows, src.cols, cv.make_type(cv.CV_8U, dcn))?
+    let hscale: f32 = 6.0f32 / hrange.to_f32()
+    let inv255: f32 = 1.0f32 / 255.0f32
+    let dcn_u = dcn.to_u64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    let cols = src.cols
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64() * 3u64]
+        let drow = dm.span_mut(r)
+        let base: i32 = 0
+        while base < cols {
+            let dn = if cols - base < 256 { cols - base } else { 256 }
+            let nsimd = (dn / 8) * 8
+            for k in 0..dn {
+                let ku = (base + k).to_u64()
+                let so = ku * 3u64
+                let h = srow[so].to_f32()
+                let l = srow[so + 1u64].to_f32() * inv255
+                let s = srow[so + 2u64].to_f32() * inv255
+                let (fb, fg, fr) = if k < nsimd { hls2rgb_simd(h, l, s, hscale) } else { hls2rgb_native(h, l, s, hscale) }
+                let vb = cv.sat_u8_f32(fb * 255.0f32)
+                let vg = cv.sat_u8_f32(fg * 255.0f32)
+                let vr = cv.sat_u8_f32(fr * 255.0f32)
+                let doff = ku * dcn_u
+                drow[doff] = if sw { vr } else { vb }
+                drow[doff + 1u64] = vg
+                drow[doff + 2u64] = if sw { vb } else { vr }
+                if dcn == 4 {
+                    drow[doff + 3u64] = 255u8
+                }
+            }
+            base += 256
+        }
+    }
+}
+
+priv fn hls_to_bgr_32f(src: cv.MatView, mut dst: cv.Mat, dcn: i32, sw: bool) fails { cv.Error } {
+    dst.create(src.rows, src.cols, cv.make_type(cv.CV_32F, dcn))?
+    let hscale: f32 = 6.0f32 / 360.0f32
+    let dcn_u = dcn.to_u64()
+    let sbytes = src.bytes_view()
+    let sstep = src.step()
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let srow = sbytes[r * sstep .. r * sstep + src.cols.to_u64() * 12u64]
+        let drow = dm.span_mut(r)
+        for x in 0u64..src.cols.to_u64() {
+            let so = x * 12u64
+            let h = std.f32.from_bits(std.bytes.load_u32_le(srow, so))
+            let l = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 4u64))
+            let s = std.f32.from_bits(std.bytes.load_u32_le(srow, so + 8u64))
+            let (fb, fg, fr) = if src.cols >= 8 { hls2rgb_simd(h, l, s, hscale) } else { hls2rgb_native(h, l, s, hscale) }
+            let doff = x * dcn_u * 4u64
+            std.bytes.store_u32_le_slice(mut drow, doff, (if sw { fr } else { fb }).to_bits())
+            std.bytes.store_u32_le_slice(mut drow, doff + 4u64, fg.to_bits())
+            std.bytes.store_u32_le_slice(mut drow, doff + 8u64, (if sw { fb } else { fr }).to_bits())
+            if dcn == 4 {
+                std.bytes.store_u32_le_slice(mut drow, doff + 12u64, 1.0f32.to_bits())
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Top-level dispatch (`cv::cvtColor` in `modules/imgproc/src/color.cpp`)
+// ---------------------------------------------------------------------------------------------
+
+/// `cv::cvtColor(src, dst, code, dstCn)` with default `dstCn = 0`.
+pub fn cvt_color(src: cv.MatView, mut dst: cv.Mat, code: i32) fails { cv.Error } {
+    cvt_color_cn(src, mut dst, code, 0)?
+}
+
+/// `cv::cvtColor(src, dst, code, dstCn)` (`modules/imgproc/src/color.cpp:192`).
+/// Unsupported/unimplemented codes fail with `StsBadFlag` (`-206`) exactly as `color.cpp` default branch.
+pub fn cvt_color_cn(src: cv.MatView, mut dst: cv.Mat, code: i32, dst_cn: i32) fails { cv.Error } {
+    cv.cv_assert(!src.is_empty(), "cvtColor source must not be empty")?
+    let mut_dcn: i32 = if dst_cn <= 0 { dst_channels_default(code) } else { dst_cn }
+    let scn = src.channels()
+    let d = src.depth()
+
+    match code {
+        0 | 1 | 2 | 3 | 4 | 5 => {
+            if scn == 1 {
+                let dcn = if mut_dcn <= 0 { 3 } else { mut_dcn }
+                gray_to_bgr(src, mut dst, dcn)?
+            } else {
+                bgr_to_bgr(src, mut dst, mut_dcn, swap_blue_for_code(code))?
+            }
+        },
+        6 | 7 | 10 | 11 => {
+            let bi: i32 = if swap_blue_for_code(code) { 2 } else { 0 }
+            bgr_to_gray(src, mut dst, bi)?
+        },
+        8 | 9 => {
+            let dcn = if mut_dcn <= 0 { 3 } else { mut_dcn }
+            gray_to_bgr(src, mut dst, dcn)?
+        },
+        12 | 13 | 16 | 17 => {
+            bgr_to_5x5(src, mut dst, 6, swap_blue_for_code(code))?
+        },
+        22 | 23 | 26 | 27 => {
+            bgr_to_5x5(src, mut dst, 5, swap_blue_for_code(code))?
+        },
+        14 | 15 | 18 | 19 => {
+            bgr_to_5x5_to_bgr_dispatch(src, mut dst, mut_dcn, 6, code)?
+        },
+        24 | 25 | 28 | 29 => {
+            bgr_to_5x5_to_bgr_dispatch(src, mut dst, mut_dcn, 5, code)?
+        },
+        21 => {
+            fivex5_to_gray(src, mut dst, 6)?
+        },
+        31 => {
+            fivex5_to_gray(src, mut dst, 5)?
+        },
+        20 => {
+            gray_to_5x5(src, mut dst, 6)?
+        },
+        30 => {
+            gray_to_5x5(src, mut dst, 5)?
+        },
+        32 | 33 => {
+            let bi: i32 = if swap_blue_for_code(code) { 2 } else { 0 }
+            bgr_to_xyz(src, mut dst, bi)?
+        },
+        34 | 35 => {
+            let dcn = if mut_dcn <= 0 { 3 } else { mut_dcn }
+            let bi: i32 = if swap_blue_for_code(code) { 2 } else { 0 }
+            xyz_to_bgr(src, mut dst, dcn, bi)?
+        },
+        36 | 37 | 82 | 83 => {
+            let crcb = code == 36 || code == 37
+            let bi: i32 = if swap_blue_for_code(code) { 2 } else { 0 }
+            bgr_to_yuv_family(src, mut dst, bi, crcb)?
+        },
+        38 | 39 | 84 | 85 => {
+            let crcb = code == 38 || code == 39
+            let dcn = if mut_dcn <= 0 { 3 } else { mut_dcn }
+            let bi: i32 = if swap_blue_for_code(code) { 2 } else { 0 }
+            yuv_to_bgr_family(src, mut dst, dcn, bi, crcb)?
+        },
+        40 | 41 | 66 | 67 => {
+            check_scn_34(scn)?
+            check_hsv_depth(d)?
+            let bidx: u64 = if code == 41 || code == 67 { 2u64 } else { 0u64 }
+            let hrange: i32 = if d == cv.CV_32F { 360 } else if code == 66 || code == 67 { 256 } else { 180 }
+            if d == cv.CV_8U {
+                bgr_to_hsv_8u(src, mut dst, bidx, hrange)?
+            } else {
+                bgr_to_hsv_32f(src, mut dst, bidx)?
+            }
+        },
+        54 | 55 | 70 | 71 => {
+            check_scn_3(scn)?
+            let dcn = if mut_dcn <= 0 { 3 } else { mut_dcn }
+            check_dcn_34(dcn)?
+            check_hsv_depth(d)?
+            // bidx in HSV2RGB is destination blue channel index: 0 for BGR, 2 for RGB.
+            let dbidx: u64 = if code == 54 || code == 70 { 0u64 } else { 2u64 }
+            if d == cv.CV_8U {
+                let hrange: i32 = if code == 70 || code == 71 { 255 } else { 180 }
+                hsv_to_bgr_8u(src, mut dst, dcn, dbidx, hrange)?
+            } else {
+                hsv_to_bgr_32f(src, mut dst, dcn, dbidx)?
+            }
+        },
+        52 | 53 | 68 | 69 => {
+            check_scn_34(scn)?
+            check_hsv_depth(d)?
+            let bidx: u64 = if code == 53 || code == 69 { 2u64 } else { 0u64 }
+            if d == cv.CV_8U {
+                let hrange: i32 = if code == 68 || code == 69 { 256 } else { 180 }
+                bgr_to_hls_8u(src, mut dst, bidx, hrange)?
+            } else {
+                bgr_to_hls_32f(src, mut dst, bidx)?
+            }
+        },
+        60 | 61 | 72 | 73 => {
+            check_scn_3(scn)?
+            let dcn = if mut_dcn <= 0 { 3 } else { mut_dcn }
+            check_dcn_34(dcn)?
+            check_hsv_depth(d)?
+            let sw = code == 61 || code == 73
+            if d == cv.CV_8U {
+                let hrange: i32 = if code == 72 || code == 73 { 255 } else { 180 }
+                hls_to_bgr_8u(src, mut dst, dcn, sw, hrange)?
+            } else {
+                hls_to_bgr_32f(src, mut dst, dcn, sw)?
+            }
+        },
+        _ => {
+            cv.fail_code(cv.ERR_STS_BAD_FLAG, "Unknown/unsupported color conversion code")?
+        },
+    }
+}
+
+priv fn bgr_to_5x5_to_bgr_dispatch(src: cv.MatView, mut dst: cv.Mat, mut_dcn: i32, gb: i32, code: i32) fails { cv.Error } {
+    let dcn = if mut_dcn <= 0 { 3 } else { mut_dcn }
+    // 5x52BGR codes: 14/15/18/19 and 24/25/28/29; blueIdx=2 (no swap of decoded b/r) for BGR dst (14, 18, 24, 28).
+    // Upstream `swapBlue(code)` is false for 14,18,24,28 -> blueIdx = 0 -> dst[blueIdx] = b.
+    let sw = code == 15 || code == 19 || code == 25 || code == 29
+    fivex5_to_bgr(src, mut dst, dcn, gb, sw)?
+}

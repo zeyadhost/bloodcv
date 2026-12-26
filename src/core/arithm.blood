@@ -1,0 +1,1567 @@
+namespace cv
+
+// Arithmetic and logical operations (`modules/core/src/arithm.cpp`, `arithm.simd.hpp`,
+// `modules/core/src/mathfuncs.cpp`, `matmul.dispatch.cpp`). Pure native BloodCV, no FFI.
+//
+// Masked operations write only pixels where a 1-channel `CV_8U`/`CV_8S` mask byte is non-zero.
+// Outside-mask pixels are left untouched when `dst` is preallocated and reused, matching OpenCV
+// `arithm_op`/`binary_op` (which call `_dst.setTo(0)` only when `_dst` had to be reallocated).
+
+priv const AK_ADD: i32 = 0
+priv const AK_SUB: i32 = 1
+priv const AK_MUL: i32 = 2
+priv const AK_DIV: i32 = 3
+priv const AK_ABSDIFF: i32 = 4
+priv const AK_ADDW: i32 = 5
+
+priv const DBL_EPS: f64 = 2.220446049250313e-16
+priv const FLT_EPS_D: f64 = 1.1920928955078125e-7
+priv const FLT_EPS_F: f32 = 1.1920929e-7f32
+
+priv fn i_max(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
+priv fn i_min(a: i32, b: i32) -> i32 { if a < b { a } else { b } }
+
+@overflow(wrap)
+priv fn wrap_mul_i32(a: i32, b: i32) -> i32 {
+    a * b
+}
+
+@inline
+priv fn sat_w_i64(depth: i32, v: i64) -> f64 {
+    if depth == CV_8U {
+        sat_u8_i64(v).to_f64()
+    } else if depth == CV_8S {
+        if v < -128 { -128.0 } else if v > 127 { 127.0 } else { v.to_f64() }
+    } else if depth == CV_16U {
+        if v < 0 { 0.0 } else if v > 65535 { 65535.0 } else { v.to_f64() }
+    } else if depth == CV_16S {
+        if v < -32768 { -32768.0 } else if v > 32767 { 32767.0 } else { v.to_f64() }
+    } else if depth == CV_32S {
+        sat_i32_i64(v).to_f64()
+    } else {
+        v.to_f64()
+    }
+}
+
+/// `actualScalarDepth` (`arithm.cpp:446`): smallest integer depth holding rounded values, or `CV_64F`.
+priv fn actual_scalar_depth(s: Scalar, n: i32) -> i32 {
+    let n_u = n.to_u64()
+    let mn: i32 = 2147483647
+    let mx: i32 = -2147483648
+    for i in 0..n_u {
+        let v = s.at(if i < 4u64 { i } else { 0u64 })
+        let iv = cv_round_f64(v)
+        if iv.to_f64() != v {
+            return CV_64F
+        }
+        mn = i_min(mn, iv)
+        mx = i_max(mx, iv)
+    }
+    if mn >= 0 && mx <= 255 {
+        CV_8U
+    } else if mn >= -128 && mx <= 127 {
+        CV_8S
+    } else if mn >= 0 && mx <= 65535 {
+        CV_16U
+    } else if mn >= -32768 && mx <= 32767 {
+        CV_16S
+    } else {
+        CV_32S
+    }
+}
+
+priv fn addsub_wdepth(d1: i32, d2: i32, dd: i32) -> i32 {
+    if d1 == d2 && dd == d1 {
+        return dd
+    }
+    let w: i32 = if d1 <= CV_8S && d2 <= CV_8S {
+        CV_16S
+    } else if d1 <= CV_32S && d2 <= CV_32S {
+        CV_32S
+    } else {
+        i_max(d1, d2)
+    }
+    let w2 = i_max(w, dd)
+    if dd < CV_32F && (d1 < CV_32F || d2 < CV_32F) {
+        CV_32S
+    } else {
+        w2
+    }
+}
+
+/// Computes one sample of `op` from values `x`, `y` already converted to `wdepth` precision.
+/// Result is rounded/saturated to `wdepth` (returned as exact `f64` representation of that value).
+priv fn arith_sample(op: i32, x: f64, y: f64, wdepth: i32, scale: f64, alpha: f64, beta: f64, gamma: f64) -> f64 {
+    if op == AK_ADD {
+        if wdepth == CV_32F {
+            return (x.to_f32() + y.to_f32()).to_f64()
+        }
+        if wdepth == CV_64F {
+            return x + y
+        }
+        return sat_w_i64(wdepth, x.to_i64() + y.to_i64())
+    }
+    if op == AK_SUB {
+        if wdepth == CV_32F {
+            return (x.to_f32() - y.to_f32()).to_f64()
+        }
+        if wdepth == CV_64F {
+            return x - y
+        }
+        return sat_w_i64(wdepth, x.to_i64() - y.to_i64())
+    }
+    if op == AK_ABSDIFF {
+        if wdepth == CV_32F {
+            return (x.to_f32() - y.to_f32()).abs().to_f64()
+        }
+        if wdepth == CV_64F {
+            return (x - y).abs()
+        }
+        let xi = x.to_i64()
+        let yi = y.to_i64()
+        let d = if xi > yi { xi - yi } else { yi - xi }
+        return sat_w_i64(wdepth, d)
+    }
+    if op == AK_MUL {
+        if wdepth <= CV_16S {
+            let fs = scale.to_f32()
+            if (fs - 1.0f32).abs() <= FLT_EPS_F {
+                return sat_w_i64(wdepth, x.to_i64() * y.to_i64())
+            }
+            let r32 = (fs * x.to_f32()) * y.to_f32()
+            return saturate_depth_f64(wdepth, r32.to_f64())
+        }
+        if wdepth == CV_32S {
+            if (scale - 1.0).abs() <= FLT_EPS_D {
+                let prod = x.to_i64() * y.to_i64()
+                return prod.to_i32().to_f64()
+            }
+            return saturate_depth_f64(wdepth, (scale * x) * y)
+        }
+        if wdepth == CV_32F {
+            let fs = scale.to_f32()
+            let x32 = x.to_f32()
+            let y32 = y.to_f32()
+            if (fs - 1.0f32).abs() <= FLT_EPS_F {
+                return (x32 * y32).to_f64()
+            }
+            return ((fs * x32) * y32).to_f64()
+        }
+        if scale == 1.0 {
+            return x * y
+        }
+        return (scale * x) * y
+    }
+    if op == AK_DIV {
+        if wdepth <= CV_32S {
+            if y == 0.0 {
+                return 0.0
+            }
+            let fs = scale.to_f32()
+            let r32 = (fs * x.to_f32()) / y.to_f32()
+            return saturate_depth_f64(wdepth, r32.to_f64())
+        }
+        if wdepth == CV_32F {
+            let fs = scale.to_f32()
+            let x32 = x.to_f32()
+            let y32 = y.to_f32()
+            if (fs - 1.0f32).abs() <= FLT_EPS_F {
+                return (x32 / y32).to_f64()
+            }
+            return ((x32 * fs) / y32).to_f64()
+        }
+        if scale == 1.0 {
+            return x / y
+        }
+        return (x * scale) / y
+    }
+    // AK_ADDW: weighted sum (OpenCV promotes `wtype` to at least `CV_32F` on general path).
+    if wdepth == CV_32F || wdepth <= CV_16S {
+        let fa = alpha.to_f32()
+        let fb = beta.to_f32()
+        let fg = gamma.to_f32()
+        let x32 = x.to_f32()
+        let y32 = y.to_f32()
+        let r32 = if fb == 1.0f32 && fg == 0.0f32 {
+            std.f32.fma(x32, fa, y32)
+        } else {
+            std.f32.fma(x32, fa, std.f32.fma(y32, fb, fg))
+        }
+        if wdepth <= CV_16S {
+            return sat_w_i64(wdepth, cv_round_f32(r32).to_i64())
+        }
+        return r32.to_f64()
+    }
+    let rd = if beta == 1.0 && gamma == 0.0 {
+        std.f64.fma(x, alpha, y)
+    } else {
+        std.f64.fma(x, alpha, std.f64.fma(y, beta, gamma))
+    }
+    if wdepth == CV_32S {
+        return sat_i32_f64(rd).to_f64()
+    }
+    rd
+}
+
+priv fn validate_mask_arith(mask: MatView, rows: i32, cols: i32) fails { Error } {
+    if mask.is_empty() {
+        return
+    }
+    cv_assert(mask.typ() == CV_8UC1 || mask.typ() == CV_8SC1, "arithm mask must be CV_8UC1 or CV_8SC1")?
+    cv_assert(mask.rows == rows && mask.cols == cols, "arithm mask size must match src1")?
+}
+
+priv fn dst_reuse_needed(dst: Mat, rows: i32, cols: i32, typ: i32) -> bool {
+    !dst.is_empty() && dst.dims() <= 2 && dst.rows == rows && dst.cols == cols && dst.type() == typ
+}
+
+/// `checkScalar` (`modules/core/src/precomp.hpp:314`) for `Mat` operands (`kind` = MAT, not MATX).
+pub fn check_scalar_mat(v: MatView, atype: i32) -> bool {
+    if v.dims() > 2 || !v.is_continuous() || v.is_empty() {
+        return false
+    }
+    if v.cols != 1 && v.rows != 1 {
+        return false
+    }
+    let cn = type_channels(atype)
+    if (v.cols == 1 && v.rows == 1) || (v.cols == 1 && v.rows == cn) || (v.rows == 1 && v.cols == cn) {
+        return true
+    }
+    v.rows == 4 && v.cols == 1 && v.typ() == CV_64F && cn <= 4
+}
+
+pub fn view_scalar_at(v: MatView, j: u64) -> f64 {
+    let cn_u = v.channels().to_u64()
+    let row_scalars = v.cols.to_u64() * cn_u
+    let r = j / row_scalars
+    let k = j % row_scalars
+    load_num_at(v.row(r), k * v.elem_size1(), v.depth())
+}
+
+priv fn actual_scalar_depth_view(v: MatView, n: i32) -> i32 {
+    let mn: i32 = 2147483647
+    let mx: i32 = -2147483648
+    for i in 0..n.to_u64() {
+        let raw = view_scalar_at(v, i)
+        let iv = cv_round_f64(raw)
+        if iv.to_f64() != raw {
+            return CV_64F
+        }
+        mn = i_min(mn, iv)
+        mx = i_max(mx, iv)
+    }
+    if mn >= 0 && mx <= 255 { CV_8U }
+    else if mn >= -128 && mx <= 127 { CV_8S }
+    else if mn >= 0 && mx <= 65535 { CV_16U }
+    else if mn >= -32768 && mx <= 32767 { CV_16S }
+    else { CV_32S }
+}
+
+/// Unified arithmetic core matching `arithm_op` (`modules/core/src/arithm.cpp:597-916`) plus the
+/// public wrappers' empty-input handling (`add`/`subtract`/`absdiff`/`divide`/`multiply` lines
+/// 1107-1320). Handles both explicit Scalar operands (`has_s`) and Mat operands (`src1`/`src2`).
+priv fn arithm_op(
+    src1: MatView,
+    src2: MatView,
+    s: Scalar,
+    has_s: bool,
+    rev_s: bool,
+    mut dst: Mat,
+    mask: MatView,
+    dtype: i32,
+    op: i32,
+    scale: f64,
+    alpha: f64,
+    beta: f64,
+    gamma: f64
+) fails { Error } {
+    let muldiv = op == AK_MUL || op == AK_DIV || op == AK_ADDW
+
+    // Public wrapper empty-source checks (`src2` is never empty for a `Scalar` operand).
+    if has_s {
+        if op != AK_MUL && src1.is_empty() {
+            cv_assert(false, "src1.empty() == src2.empty()")?
+        }
+    } else if op != AK_MUL {
+        cv_assert(src1.is_empty() == src2.is_empty(), "src1.empty() == src2.empty()")?
+        if src1.is_empty() {
+            dst.release()
+            if (op == AK_ADD || op == AK_SUB) && dtype >= 0 {
+                dst.create(0, 0, dtype)?
+            }
+            return
+        }
+    }
+
+    let s1 = src1
+    let s2 = src2
+    let cn = s1.channels()
+    let cn2 = s2.channels()
+    let t1 = s1.typ()
+    let t2 = s2.typ()
+    let d1 = s1.depth()
+    let d2 = s2.depth()
+    let internal_scalar = false
+    let swapped12 = false
+
+    if !has_s {
+        let src1_scalar = check_scalar_mat(s1, t2)
+        let src2_scalar = check_scalar_mat(s2, t1)
+        let mismatch = s1.dims() != s2.dims() || s1.rows != s2.rows || s1.cols != s2.cols || cn != cn2
+        if mismatch {
+            if t1 == CV_64F && (s1.rows == 1 || s1.rows == 4) && src1_scalar {
+                // src1 is scalar-like: swap with src2 (`arithm.cpp:646-660`).
+                let tmp_v = s1
+                s1 = s2
+                s2 = tmp_v
+                cn = s1.channels()
+                cn2 = s2.channels()
+                t1 = s1.typ()
+                t2 = s2.typ()
+                d1 = s1.depth()
+                d2 = s2.depth()
+                swapped12 = true
+            } else if !src2_scalar {
+                fail_code(ERR_STS_UNMATCHED_SIZES, "The operation is neither 'array op array' nor 'array op scalar'")?
+            }
+            internal_scalar = true
+        }
+
+        if internal_scalar {
+            // Upstream `arithm.cpp:667`: `CV_Assert(type2 == CV_64F && (sz2.height == 1 || sz2.height == 4))`.
+            cv_assert(t2 == CV_64F && (s2.rows == 1 || s2.rows == 4), "type2 == CV_64F and sz2 height 1 or 4")?
+            if !muldiv {
+                let nvals = if s2.cols == 1 && s2.rows == 1 { cn2 } else { cn }
+                let d2s = actual_scalar_depth_view(s2, nvals)
+                d2 = d2s
+                if d2 == CV_64F && (d1 < CV_32S || d1 == CV_32F) {
+                    d2 = CV_32F
+                }
+            } else {
+                d2 = CV_64F
+            }
+        }
+    } else {
+        // Explicit Scalar operand (`Scalar` MATX in OpenCV).
+        internal_scalar = true
+        if muldiv {
+            d2 = CV_64F
+        } else {
+            let d2s = actual_scalar_depth(s, cn)
+            d2 = if d2s == CV_64F && (d1 < CV_32S || d1 == CV_32F) { CV_32F } else { d2s }
+        }
+    }
+
+    // `dtype` normalization (`arithm.cpp:680-693`).
+    let ddepth: i32 = 0
+    if dtype < 0 {
+        if !internal_scalar && t1 != t2 {
+            fail_code(ERR_STS_BAD_ARG, "When the input arrays have different types, specify dtype explicitly")?
+        }
+        ddepth = d1
+    } else {
+        ddepth = type_depth(dtype)
+    }
+
+    // Working depth `wtype` (`arithm.cpp:695-713`) and line-617 fast path.
+    let fast_path = !internal_scalar && mask.is_empty() && s1.typ() == s2.typ() &&
+        s1.rows == s2.rows && s1.cols == s2.cols && (dtype < 0 || type_depth(dtype) == d1)
+    let wdepth: i32 = ddepth
+    if fast_path {
+        wdepth = d1
+        ddepth = d1
+    } else if d1 == d2 && ddepth == d1 {
+        wdepth = ddepth
+    } else if !muldiv {
+        let w = if d1 <= CV_8S && d2 <= CV_8S {
+            CV_16S
+        } else if d1 <= CV_32S && d2 <= CV_32S {
+            CV_32S
+        } else {
+            i_max(d1, d2)
+        }
+        let w2 = i_max(w, ddepth)
+        wdepth = if ddepth < CV_32F && (d1 < CV_32F || d2 < CV_32F) { CV_32S } else { w2 }
+    } else {
+        wdepth = i_max(i_max(d1, i_max(d2, CV_32F)), ddepth)
+    }
+    cv_assert(wdepth <= CV_64F, "unsupported working depth")?
+
+    // Mask validation and preallocation (`arithm.cpp:718-727`).
+    let have_mask = !mask.is_empty()
+    validate_mask_arith(mask, s1.rows, s1.cols)?
+    let out_typ = make_type(ddepth, cn)
+    let dst_same_size = dst.dims() <= 2 && dst.rows == s1.rows && dst.cols == s1.cols
+    let realloc_exact = have_mask && (!dst_same_size || dst.typ() != out_typ)
+    dst.create(s1.rows, s1.cols, out_typ)?
+    if realloc_exact {
+        let tdm = dst.mut_view()
+        set_to_mut(mut tdm, scalar_zero(), MatView.empty())?
+    }
+
+    // Scalar values converted into `wtype` (`convertAndUnrollScalar`).
+    let sw: Vec<f64> = []
+    for ch in 0..cn.to_u64() {
+        let sv = if has_s {
+            s.at(if ch < 4u64 { ch } else { 0u64 })
+        } else if internal_scalar {
+            view_scalar_at(s2, ch)
+        } else {
+            0.0
+        }
+        sw.push(saturate_depth_f64(wdepth, sv))
+    }
+
+    let sdepth1 = s1.depth()
+    let sdepth2 = s2.depth()
+    let esz1_s1 = s1.elem_size1()
+    let esz1_s2 = s2.elem_size1()
+    let esz1_d = elem_size1(ddepth)
+    let rows_u = s1.rows.to_u64()
+    let cols_u = s1.cols.to_u64()
+    let cn_u = cn.to_u64()
+    let dm = dst.mut_view()
+
+    for r in 0..rows_u {
+        let r1 = s1.row(r)
+        let r2 = if has_s || internal_scalar { r1 } else { s2.row(r) }
+        let mrow = mask.row(r)
+        let drow = dm.row_mut(r)
+        for c in 0..cols_u {
+            if have_mask && mrow[c] == 0u8 {
+                continue
+            }
+            let px_base = c * cn_u
+            for ch in 0..cn_u {
+                let k = px_base + ch
+                let raw_x = load_num_at(r1, k * esz1_s1, sdepth1)
+                let x = if wdepth == sdepth1 { raw_x } else { saturate_depth_f64(wdepth, raw_x) }
+                let y: f64 = if has_s || internal_scalar {
+                    sw[ch]
+                } else {
+                    let raw_y = load_num_at(r2, k * esz1_s2, sdepth2)
+                    if wdepth == sdepth2 { raw_y } else { saturate_depth_f64(wdepth, raw_y) }
+                }
+                let xv: f64 = if swapped12 || rev_s { y } else { x }
+                let yv: f64 = if swapped12 || rev_s { x } else { y }
+                let res = arith_sample(op, xv, yv, wdepth, scale, alpha, beta, gamma)
+                store_num_at(mut drow, k * esz1_d, ddepth, res)
+            }
+        }
+    }
+}
+
+/// `cv::add(src1, src2, dst, mask, dtype)` — `dtype < 0` keeps `src1` depth; channels = `src1` channels.
+pub fn add(src1: MatView, src2: MatView, mut dst: Mat, mask: MatView, dtype: i32) fails { Error } {
+    arithm_op(src1, src2, scalar_zero(), false, false, mut dst, mask, dtype, AK_ADD, 1.0, 1.0, 1.0, 0.0)?
+}
+
+/// `cv::add(src1, Scalar, dst, mask, dtype)`.
+pub fn add_scalar(src1: MatView, s: Scalar, mut dst: Mat, mask: MatView, dtype: i32) fails { Error } {
+    arithm_op(src1, src1, s, true, false, mut dst, mask, dtype, AK_ADD, 1.0, 1.0, 1.0, 0.0)?
+}
+
+/// `cv::subtract(src1, src2, dst, mask, dtype)`.
+pub fn subtract(src1: MatView, src2: MatView, mut dst: Mat, mask: MatView, dtype: i32) fails { Error } {
+    arithm_op(src1, src2, scalar_zero(), false, false, mut dst, mask, dtype, AK_SUB, 1.0, 1.0, 1.0, 0.0)?
+}
+
+/// `cv::subtract(src1, Scalar, dst, mask, dtype)` (`src1 - s`).
+pub fn subtract_scalar(src1: MatView, s: Scalar, mut dst: Mat, mask: MatView, dtype: i32) fails { Error } {
+    arithm_op(src1, src1, s, true, false, mut dst, mask, dtype, AK_SUB, 1.0, 1.0, 1.0, 0.0)?
+}
+
+/// `cv::subtract(Scalar, src1, dst, mask, dtype)` (`s - src1`), matching oracle `core.subtractScalarFrom`.
+pub fn subtract_from_scalar(src1: MatView, s: Scalar, mut dst: Mat, mask: MatView, dtype: i32) fails { Error } {
+    arithm_op(src1, src1, s, true, true, mut dst, mask, dtype, AK_SUB, 1.0, 1.0, 1.0, 0.0)?
+}
+
+/// `cv::multiply(src1, src2, dst, scale, dtype)` — no mask in OpenCV signature.
+pub fn multiply(src1: MatView, src2: MatView, mut dst: Mat, scale: f64, dtype: i32) fails { Error } {
+    arithm_op(src1, src2, scalar_zero(), false, false, mut dst, MatView.empty(), dtype, AK_MUL, scale, 1.0, 1.0, 0.0)?
+}
+
+/// `cv::multiply(src1, Scalar, dst, scale, dtype)` — `scale * src1 * s` in `CV_64F` working depth.
+pub fn multiply_scalar(src1: MatView, s: Scalar, mut dst: Mat, scale: f64, dtype: i32) fails { Error } {
+    arithm_op(src1, src1, s, true, false, mut dst, MatView.empty(), dtype, AK_MUL, scale, 1.0, 1.0, 0.0)?
+}
+
+/// `cv::divide(src1, src2, dst, scale, dtype)` — integer dtype: `denom == 0` gives `0`; float: IEEE `inf`/`nan`.
+pub fn divide(src1: MatView, src2: MatView, mut dst: Mat, scale: f64, dtype: i32) fails { Error } {
+    arithm_op(src1, src2, scalar_zero(), false, false, mut dst, MatView.empty(), dtype, AK_DIV, scale, 1.0, 1.0, 0.0)?
+}
+
+/// `cv::divide(src1, Scalar, dst, scale, dtype)` (`src1 / s * scale` with per-channel scalar values).
+pub fn divide_scalar(src1: MatView, s: Scalar, mut dst: Mat, scale: f64, dtype: i32) fails { Error } {
+    arithm_op(src1, src1, s, true, false, mut dst, MatView.empty(), dtype, AK_DIV, scale, 1.0, 1.0, 0.0)?
+}
+
+/// `cv::addWeighted(src1, alpha, src2, beta, gamma, dst, dtype)` — no mask in OpenCV signature.
+pub fn add_weighted(src1: MatView, alpha: f64, src2: MatView, beta: f64, gamma: f64, mut dst: Mat, dtype: i32) fails { Error } {
+    arithm_op(src1, src2, scalar_zero(), false, false, mut dst, MatView.empty(), dtype, AK_ADDW, 1.0, alpha, beta, gamma)?
+}
+
+/// `cv::scaleAdd(src1, scale, src2, dst)` — requires identical types (`-215`), output type = `src1.type()`.
+pub fn scale_add(src1: MatView, scale: f64, src2: MatView, mut dst: Mat) fails { Error } {
+    cv_assert(src1.typ() == src2.typ(), "scaleAdd requires identical src1 and src2 types")?
+    let depth = src1.depth()
+    cv_assert(depth != CV_16F, "scaleAdd does not support CV_16F")?
+    if src1.rows != src2.rows || src1.cols != src2.cols {
+        fail_code(ERR_STS_UNMATCHED_SIZES, "scaleAdd src size mismatch")?
+    }
+    if depth < CV_32F {
+        add_weighted(src1, scale, src2, 1.0, 0.0, mut dst, depth)?
+        return
+    }
+    dst.create(src1.rows, src1.cols, src1.type())?
+    let cn_u = src1.channels().to_u64()
+    let cols_u = src1.cols.to_u64()
+    let rows_u = src1.rows.to_u64()
+    let esz1 = src1.elem_size1()
+    let dm = dst.mut_view()
+    for r in 0..rows_u {
+        let r1 = src1.row(r)
+        let r2 = src2.row(r)
+        let drow = dm.row_mut(r)
+        let n = cols_u * cn_u
+        for k in 0..n {
+            let off = k * esz1
+            if depth == CV_32F {
+                let v = std.f32.fma(load_num_at(r1, off, depth).to_f32(), scale.to_f32(), load_num_at(r2, off, depth).to_f32())
+                store_num_at(mut drow, off, depth, v.to_f64())
+            } else {
+                let v = std.f64.fma(load_num_at(r1, off, depth), scale, load_num_at(r2, off, depth))
+                store_num_at(mut drow, off, depth, v)
+            }
+        }
+    }
+}
+
+/// `cv::absdiff(src1, src2, dst)` (with optional explicit output depth `dtype`, `-1` = `src1` depth).
+pub fn absdiff(src1: MatView, src2: MatView, mut dst: Mat, dtype: i32) fails { Error } {
+    arithm_op(src1, src2, scalar_zero(), false, false, mut dst, MatView.empty(), dtype, AK_ABSDIFF, 1.0, 1.0, 1.0, 0.0)?
+}
+
+/// `cv::absdiff(src1, Scalar, dst)` — oracle `core.absdiffScalar` uses `dst` depth = `src1` depth (`dtype` `-1`).
+pub fn absdiff_scalar(src1: MatView, s: Scalar, mut dst: Mat, dtype: i32) fails { Error } {
+    arithm_op(src1, src1, s, true, false, mut dst, MatView.empty(), dtype, AK_ABSDIFF, 1.0, 1.0, 1.0, 0.0)?
+}
+
+priv fn bitwise_op(kind: i32, src1: MatView, src2: MatView, mut dst: Mat, mask: MatView) fails { Error } {
+    if kind < 3 {
+        if src1.typ() != src2.typ() || src1.rows != src2.rows || src1.cols != src2.cols {
+            fail_code(ERR_STS_UNMATCHED_SIZES, "bitwise operands must have identical size and type")?
+        }
+    }
+    if !mask.is_empty() {
+        cv_assert(mask.typ() == CV_8UC1 || mask.typ() == CV_8SC1, "bitwise mask must be CV_8UC1 or CV_8SC1")?
+        cv_assert(mask.rows == src1.rows && mask.cols == src1.cols, "bitwise mask size must match src")?
+    }
+    let typ = src1.type()
+    let reused = dst_reuse_needed(dst, src1.rows, src1.cols, typ)
+    dst.create(src1.rows, src1.cols, typ)?
+    if !mask.is_empty() && !reused {
+        let tdm = dst.mut_view()
+        set_to_mut(mut tdm, scalar_zero(), MatView.empty())?
+    }
+    let esz = src1.elem_size()
+    let cols_u = src1.cols.to_u64()
+    let rows_u = src1.rows.to_u64()
+    let have_m = !mask.is_empty()
+    let dm = dst.mut_view()
+    for r in 0..rows_u {
+        let r1 = src1.row(r)
+        let r2 = src2.row(r)
+        let mrow = mask.row(r)
+        let drow = dm.row_mut(r)
+        for c in 0..cols_u {
+            if have_m && mrow[c] == 0u8 {
+                continue
+            }
+            let base = c * esz
+            for b in 0..esz {
+                let a = r1[base + b]
+                let v = if kind == 0 {
+                    a & r2[base + b]
+                } else if kind == 1 {
+                    a | r2[base + b]
+                } else if kind == 2 {
+                    a ^ r2[base + b]
+                } else {
+                    ~a
+                }
+                drow[base + b] = v
+            }
+        }
+    }
+}
+
+/// `cv::bitwise_and(src1, src2, dst, mask)` — raw byte operation on any depth.
+pub fn bitwise_and(src1: MatView, src2: MatView, mut dst: Mat, mask: MatView) fails { Error } {
+    bitwise_op(0, src1, src2, mut dst, mask)?
+}
+
+/// `cv::bitwise_or(src1, src2, dst, mask)`.
+pub fn bitwise_or(src1: MatView, src2: MatView, mut dst: Mat, mask: MatView) fails { Error } {
+    bitwise_op(1, src1, src2, mut dst, mask)?
+}
+
+/// `cv::bitwise_xor(src1, src2, dst, mask)`.
+pub fn bitwise_xor(src1: MatView, src2: MatView, mut dst: Mat, mask: MatView) fails { Error } {
+    bitwise_op(2, src1, src2, mut dst, mask)?
+}
+
+/// `cv::bitwise_not(src, dst, mask)` — raw byte complement; optional mask (`MatView.empty()` = no mask).
+pub fn bitwise_not(src: MatView, mut dst: Mat, mask: MatView) fails { Error } {
+    bitwise_op(3, src, src, mut dst, mask)?
+}
+
+/// `min`/`max` via `binary_op` (`arithm.cpp:169-327`, `392-404`): supports `checkScalar` swap when
+/// `src1`/`src2` sizes or types differ (with `binary_op` scalar broadcast rules).
+priv fn minmax_op(is_min: bool, src1: MatView, src2: MatView, s: Scalar, has_s: bool, mut dst: Mat) fails { Error } {
+    cv_assert(src1.depth() != CV_16F, "min/max does not support CV_16F")?
+    let s1 = src1
+    let s2 = src2
+    let have_scalar = false
+    if !has_s {
+        if s1.typ() != s2.typ() || s1.rows != s2.rows || s1.cols != s2.cols || s1.dims() != s2.dims() {
+            let is1s = check_scalar_mat(s1, s2.typ())
+            let is2s = check_scalar_mat(s2, s1.typ())
+            if is1s {
+                let tmpv = s1
+                s1 = s2
+                s2 = tmpv
+            } else if !is2s {
+                fail_code(ERR_STS_UNMATCHED_SIZES, "min/max operands must have identical size and type")?
+            }
+            have_scalar = true
+        }
+    }
+    let typ = if has_s { src1.typ() } else { s1.typ() }
+    let sdepth = type_depth(typ)
+    cv_assert(sdepth != CV_16F, "min/max does not support CV_16F")?
+    let rows_u = s1.rows.to_u64()
+    let cols_u = s1.cols.to_u64()
+    let cn_u = s1.channels().to_u64()
+    dst.create(s1.rows, s1.cols, typ)?
+
+    let sw: Vec<f64> = []
+    if has_s {
+        for ch in 0..cn_u {
+            sw.push(saturate_depth_f64(sdepth, s.at(if ch < 4u64 { ch } else { 0u64 })))
+        }
+    } else if have_scalar {
+        // `convertAndUnrollScalar(src2, type1, scbuf, blocksize)` (`copy.cpp:104`).
+        let scn = s2.total()
+        let take_elems = if scn < cn_u { scn } else { cn_u }
+        let cn2_u = s2.channels().to_u64()
+        let vlist: Vec<f64> = []
+        for j in 0..(take_elems * cn2_u) {
+            vlist.push(saturate_depth_f64(sdepth, view_scalar_at(s2, j)))
+        }
+        for ch in 0..cn_u {
+            if scn < cn_u {
+                sw.push(vlist[0u64])
+            } else {
+                sw.push(vlist[ch])
+            }
+        }
+    }
+
+    let esz1 = s1.elem_size1()
+    let dm = dst.mut_view()
+    for r in 0..rows_u {
+        let r1 = s1.row(r)
+        let r2 = if has_s || have_scalar { r1 } else { s2.row(r) }
+        let drow = dm.row_mut(r)
+        for c in 0..cols_u {
+            for ch in 0..cn_u {
+                let k = c * cn_u + ch
+                let off = k * esz1
+                let a = load_num_at(r1, off, sdepth)
+                let b = if has_s || have_scalar { sw[ch] } else { load_num_at(r2, off, sdepth) }
+                let v = if is_min {
+                    if b < a { b } else { a }
+                } else {
+                    if a < b { b } else { a }
+                }
+                store_num_at(mut drow, off, sdepth, v)
+            }
+        }
+    }
+}
+
+/// `cv::min(src1, src2, dst)` — requires identical size and type (`-209` otherwise), output = `src1` type.
+pub fn min(src1: MatView, src2: MatView, mut dst: Mat) fails { Error } {
+    minmax_op(true, src1, src2, scalar_zero(), false, mut dst)?
+}
+
+/// `cv::min(src, Scalar, dst)` — scalar saturated to `src` depth first.
+pub fn min_scalar(src: MatView, s: Scalar, mut dst: Mat) fails { Error } {
+    minmax_op(true, src, src, s, true, mut dst)?
+}
+
+/// `cv::max(src1, src2, dst)`.
+pub fn max(src1: MatView, src2: MatView, mut dst: Mat) fails { Error } {
+    minmax_op(false, src1, src2, scalar_zero(), false, mut dst)?
+}
+
+/// `cv::max(src, Scalar, dst)`.
+pub fn max_scalar(src: MatView, s: Scalar, mut dst: Mat) fails { Error } {
+    minmax_op(false, src, src, s, true, mut dst)?
+}
+
+/// `cv::compare(src1, src2, dst, cmpop)` — `cmpop` in `CMP_EQ..CMP_NE` (`0..5`, else `-215`); output `CV_8UC(cn)`.
+/// `cv::compare(src1, src2, dst, cmpop)` — `modules/core/src/arithm.cpp:1499` including
+/// `checkScalar` swap rules, `dst.release()` on empty inputs, and scalar-tail handling.
+pub fn compare(src1: MatView, src2: MatView, mut dst: Mat, cmpop: i32) fails { Error } {
+    cv_assert(cmpop == CMP_EQ || cmpop == CMP_GT || cmpop == CMP_GE || cmpop == CMP_LT || cmpop == CMP_LE || cmpop == CMP_NE, "invalid cmpop")?
+    cv_assert(src1.is_empty() == src2.is_empty(), "src1 and src2 emptiness must match")?
+    if src1.is_empty() {
+        dst.release()
+        return
+    }
+
+    let s1 = src1
+    let s2 = src2
+    let have_scalar = false
+    if (s1.rows != s2.rows || s1.cols != s2.cols || s1.typ() != s2.typ() || s1.dims() > 2 || s2.dims() > 2) {
+        let is1s = check_scalar_mat(s1, s2.typ())
+        let is2s = check_scalar_mat(s2, s1.typ())
+        if is1s && !is2s {
+            // Swap: compare(_src2, _src1, op_flipped) — flip LT<->GT, LE<->GE (`arithm.cpp:1524`).
+            let flop = if cmpop == CMP_LT { CMP_GT } else if cmpop == CMP_LE { CMP_GE } else if cmpop == CMP_GE { CMP_LE } else if cmpop == CMP_GT { CMP_LT } else { cmpop }
+            compare(s2, s1, mut dst, flop)?
+            return
+        } else if is1s == is2s {
+            fail_code(ERR_STS_UNMATCHED_SIZES, "The operation is neither 'array op array' nor 'array op scalar'")?
+        }
+        have_scalar = true
+    }
+
+    let d1 = s1.depth()
+    let d2 = s2.depth()
+    if d1 == CV_16F || d2 == CV_16F {
+        fail_code(ERR_STS_NOT_IMPLEMENTED, "Unsupported depth value CV_16F")?
+    }
+
+    let cn = s1.channels()
+    let cn_u = cn.to_u64()
+    let rows_u = s1.rows.to_u64()
+    let cols_u = s1.cols.to_u64()
+    dst.create(s1.rows, s1.cols, make_type(CV_8U, cn))?
+    let dm = dst.mut_view()
+
+    if !have_scalar {
+        for r in 0..rows_u {
+            let r1 = s1.row(r)
+            let r2 = s2.row(r)
+            let drow = dm.row_mut(r)
+            for k in 0..(cols_u * cn_u) {
+                let off = k * s1.elem_size1()
+                let a = load_num_at(r1, off, d1)
+                let b = load_num_at(r2, off, d2)
+                let ok = if cmpop == CMP_EQ { a == b } else if cmpop == CMP_GT { a > b } else if cmpop == CMP_GE { a >= b } else if cmpop == CMP_LT { a < b } else if cmpop == CMP_LE { a <= b } else { a != b }
+                drow[k] = if ok { 255u8 } else { 0u8 }
+            }
+        }
+        return
+    }
+
+    // `haveScalar` (`arithm.cpp:1582-1637`): `src1` is matrix, `src2` is scalar-like Mat reshaped to 1ch.
+    if d1 > CV_32S {
+        // `convertAndUnrollScalar(src2, depth1, buf, blocksize)`: `scn = src2.reshape(1).total()`
+        // = number of scalar elements in `src2` (rows*cols*cn2).
+        let scn = s2.total() * s2.channels().to_u64()
+        let take_n = if scn < cn_u { scn } else { cn_u }
+        let sv: Vec<f64> = []
+        for j in 0..take_n {
+            sv.push(saturate_depth_f64(d1, view_scalar_at(s2, j)))
+        }
+        for r in 0..rows_u {
+            let r1 = s1.row(r)
+            let drow = dm.row_mut(r)
+            for k in 0..(cols_u * cn_u) {
+                let gidx = r * cols_u * cn_u + k
+                let b = if scn < cn_u { sv[0] } else { sv[gidx % cn_u] }
+                let a = load_num_at(r1, k * s1.elem_size1(), d1)
+                let ok = if cmpop == CMP_EQ { a == b } else if cmpop == CMP_GT { a > b } else if cmpop == CMP_GE { a >= b } else if cmpop == CMP_LT { a < b } else if cmpop == CMP_LE { a <= b } else { a != b }
+                drow[k] = if ok { 255u8 } else { 0u8 }
+            }
+        }
+    } else {
+        // Integer `depth1 <= CV_32S`: upstream reads only `src2`'s FIRST scalar into `fval` and
+        // applies the exact min/max/cvRound/ceil/floor guard (`arithm.cpp:1595-1625`).
+        let fval = view_scalar_at(s2, 0)
+        let minv = if d1 == CV_8U { 0.0 } else if d1 == CV_8S { -128.0 } else if d1 == CV_16U { 0.0 } else if d1 == CV_16S { -32768.0 } else { -2147483648.0 }
+        let maxv = if d1 == CV_8U { 255.0 } else if d1 == CV_8S { 127.0 } else if d1 == CV_16U { 65535.0 } else if d1 == CV_16S { 32767.0 } else { 2147483647.0 }
+        if fval < minv {
+            fill_all_u8(mut dst, if cmpop == CMP_GT || cmpop == CMP_GE || cmpop == CMP_NE { 255u8 } else { 0u8 })
+            return
+        }
+        if fval > maxv {
+            fill_all_u8(mut dst, if cmpop == CMP_LT || cmpop == CMP_LE || cmpop == CMP_NE { 255u8 } else { 0u8 })
+            return
+        }
+        let iv0i = cv_round_f64(fval)
+        let iv0 = iv0i.to_f64()
+        if fval != iv0 {
+            if cmpop == CMP_LT || cmpop == CMP_GE {
+                // cvCeil(fval)
+                let cvv = fval.ceil()
+                emit_uniform_cmp(s1, mut dst, cvv, d1, cmpop)
+                return
+            } else if cmpop == CMP_LE || cmpop == CMP_GT {
+                let cvv = fval.floor()
+                emit_uniform_cmp(s1, mut dst, cvv, d1, cmpop)
+                return
+            } else {
+                fill_all_u8(mut dst, if cmpop == CMP_NE { 255u8 } else { 0u8 })
+                return
+            }
+        }
+        emit_uniform_cmp(s1, mut dst, iv0, d1, cmpop)
+    }
+}
+
+priv fn fill_all_u8(mut dst: Mat, v: u8) {
+    let dm = dst.mut_view()
+    for r in 0..dm.rows.to_u64() {
+        let rowb = dm.row_mut(r)
+        for xb in mut rowb {
+            xb = v
+        }
+    }
+}
+
+priv fn emit_uniform_cmp(s1: MatView, mut dst: Mat, scalar_v: f64, d1: i32, cmpop: i32) {
+    let b = saturate_depth_f64(d1, scalar_v)
+    let dm = dst.mut_view()
+    for r in 0..s1.rows.to_u64() {
+        let r1 = s1.row(r)
+        let drow = dm.row_mut(r)
+        let nelem = s1.cols.to_u64() * s1.channels().to_u64()
+        let esz1 = s1.elem_size1()
+        for e in 0..nelem {
+            let a = load_num_at(r1, e * esz1, d1)
+            let ok = if cmpop == CMP_EQ { a == b } else if cmpop == CMP_GT { a > b } else if cmpop == CMP_GE { a >= b } else if cmpop == CMP_LT { a < b } else if cmpop == CMP_LE { a <= b } else { a != b }
+            drow[e] = if ok { 255u8 } else { 0u8 }
+        }
+    }
+}
+
+/// `cv::inRange(src, lowerb: Scalar, upperb: Scalar, dst)` — inclusive per-channel bounds, `CV_8UC1` output.
+pub fn in_range(src: MatView, lowerb: Scalar, upperb: Scalar, mut dst: Mat) fails { Error } {
+    cv_assert(!src.is_empty(), "inRange src must not be empty")?
+    let sdepth = src.depth()
+    let cn = src.channels()
+    let cn_u = cn.to_u64()
+    let los: Vec<f64> = []
+    let his: Vec<f64> = []
+    for ch in 0..cn_u {
+        let lr = lowerb.at(if ch < 4u64 { ch } else { 0u64 })
+        let ur = upperb.at(if ch < 4u64 { ch } else { 0u64 })
+        if sdepth < CV_32S {
+            let ilb = cv_round_f64(lr)
+            let iub = cv_round_f64(ur)
+            let minval = if sdepth == CV_8U { 0 } else if sdepth == CV_8S { -128 } else if sdepth == CV_16U { 0 } else { -32768 }
+            let maxval = if sdepth == CV_8U { 255 } else if sdepth == CV_8S { 127 } else if sdepth == CV_16U { 65535 } else { 32767 }
+            if ilb > iub || ilb > maxval || iub < minval {
+                ilb = minval + 1
+                iub = minval
+            }
+            los.push(saturate_depth_f64(sdepth, ilb.to_f64()))
+            his.push(saturate_depth_f64(sdepth, iub.to_f64()))
+        } else {
+            los.push(saturate_depth_f64(sdepth, lr))
+            his.push(saturate_depth_f64(sdepth, ur))
+        }
+    }
+    dst.create(src.rows, src.cols, CV_8UC1)?
+    let cols_u = src.cols.to_u64()
+    let rows_u = src.rows.to_u64()
+    let esz1 = src.elem_size1()
+    let dm = dst.mut_view()
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        let drow = dm.row_mut(r)
+        for c in 0..cols_u {
+            let inside = true
+            for ch in 0..cn_u {
+                let v = load_num_at(srow, (c * cn_u + ch) * esz1, sdepth)
+                if !(v >= los[ch] && v <= his[ch]) {
+                    inside = false
+                }
+            }
+            drow[c] = if inside { 255u8 } else { 0u8 }
+        }
+    }
+}
+
+/// `cv::abs(src)` -> `Mat` (`abs_mat`): output has identical size and type to `src`.
+pub fn abs_mat(src: MatView, mut dst: Mat) fails { Error } {
+    let sdepth = src.depth()
+    let typ = src.type()
+    dst.create(src.rows, src.cols, typ)?
+    let cn_u = src.channels().to_u64()
+    let n = src.cols.to_u64() * cn_u
+    let rows_u = src.rows.to_u64()
+    let esz1 = src.elem_size1()
+    let dm = dst.mut_view()
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        let drow = dm.row_mut(r)
+        for k in 0..n {
+            let off = k * esz1
+            let v = load_num_at(srow, off, sdepth)
+            if sdepth == CV_32S {
+                let vi = v.to_i64()
+                let av = if vi < 0 { (-vi).to_i32().to_f64() } else { v }
+                store_num_at(mut drow, off, sdepth, av)
+            } else if sdepth <= CV_16S {
+                store_num_at(mut drow, off, sdepth, v.abs())
+            } else if sdepth == CV_8U || sdepth == CV_16U {
+                for b in 0..esz1 {
+                    drow[off + b] = srow[off + b]
+                }
+            } else {
+                store_num_at(mut drow, off, sdepth, v.abs())
+            }
+        }
+    }
+}
+
+priv fn log_f64_value(x: f64) -> f64 {
+    let ax = x.abs()
+    if ax < 1.112538680493302e-308 {
+        return -709.0895657128241
+    }
+    std.f64.ln(ax)
+}
+
+priv fn log_f32_value(x: f32) -> f32 {
+    let ax = x.abs()
+    if ax < 5.877472e-39f32 {
+        return -88.02969360351562f32
+    }
+    std.f32.ln(ax)
+}
+
+/// `cv::pow(src, power, dst)` — output type = `src.type()`. Integer powers use binary exponentiation
+/// (`iPow`) on all depths except `CV_16F` (`-215`); non-integer powers follow upstream `log*exp` path on
+/// `CV_32F`/`CV_64F`. Note: for non-integer `power` OpenCV only cleanly supports `CV_32F`/`CV_64F`
+/// (integer inputs hit raw-pointer reinterpretation upstream; here computed numerically and saturated).
+pub fn pow(src: MatView, power: f64, mut dst: Mat) fails { Error } {
+    let depth = src.depth()
+    let typ = src.type()
+    let ipower = cv_round_f64(power)
+    let is_ipower = (ipower.to_f64() - power).abs() < DBL_EPS
+
+    dst.create(src.rows, src.cols, typ)?
+    if src.is_empty() {
+        return
+    }
+    let cn_u = src.channels().to_u64()
+    let n = src.cols.to_u64() * cn_u
+    let rows_u = src.rows.to_u64()
+    let esz1 = src.elem_size1()
+
+    if is_ipower {
+        if ipower == 0 {
+            let dm = dst.mut_view()
+            for r in 0..rows_u {
+                let drow = dm.row_mut(r)
+                for k in 0..n {
+                    store_num_at(mut drow, k * esz1, depth, 1.0)
+                }
+            }
+            return
+        }
+        if ipower == 1 {
+            copy_to(src, mut dst)?
+            return
+        }
+        if ipower == 2 {
+            multiply(src, src, mut dst, 1.0, -1)?
+            return
+        }
+        cv_assert(depth != CV_16F, "iPow not implemented for CV_16F")?
+
+        if depth == CV_32F || depth == CV_64F {
+            let dm = dst.mut_view()
+            let neg = ipower < 0
+            let p_abs: i64 = if neg { -(ipower.to_i64()) } else { ipower.to_i64() }
+            for r in 0..rows_u {
+                let srow = src.row(r)
+                let drow = dm.row_mut(r)
+                for k in 0..n {
+                    let off = k * esz1
+                    if depth == CV_32F {
+                        let b = load_num_at(srow, off, CV_32F).to_f32()
+                        if neg {
+                            b = 1.0f32 / b
+                        }
+                        let a = 1.0f32
+                        let p = p_abs
+                        while p > 1 {
+                            if (p & 1) != 0 {
+                                a = a * b
+                            }
+                            b = b * b
+                            p = p >> 1
+                        }
+                        a = a * b
+                        store_num_at(mut drow, off, CV_32F, a.to_f64())
+                    } else {
+                        let b = load_num_at(srow, off, CV_64F)
+                        if neg {
+                            b = 1.0 / b
+                        }
+                        let a = 1.0
+                        let p = p_abs
+                        while p > 1 {
+                            if (p & 1) != 0 {
+                                a = a * b
+                            }
+                            b = b * b
+                            p = p >> 1
+                        }
+                        a = a * b
+                        store_num_at(mut drow, off, CV_64F, a)
+                    }
+                }
+            }
+            return
+        }
+
+        // Integer depths (`iPow_i`).
+        let dm = dst.mut_view()
+        let tab0 = if ipower == -1 { saturate_depth_f64(depth, -1.0) } else { 0.0 }
+        let tab1 = if (ipower % 2) != 0 { saturate_depth_f64(depth, -1.0) } else { saturate_depth_f64(depth, 1.0) }
+        let maxv = if depth == CV_8U { 255.0 } else if depth == CV_8S { 127.0 } else if depth == CV_16U { 65535.0 } else if depth == CV_16S { 32767.0 } else { 2147483647.0 }
+        let tab4 = if ipower == -1 { 1.0 } else { 0.0 }
+        for r in 0..rows_u {
+            let srow = src.row(r)
+            let drow = dm.row_mut(r)
+            for k in 0..n {
+                let off = k * esz1
+                let v = load_num_at(srow, off, depth)
+                if ipower < 0 {
+                    let iv = v.to_i64()
+                    let outv = 0.0
+                    if iv == -2 {
+                        outv = tab0
+                    } else if iv == -1 {
+                        outv = tab1
+                    } else if iv == 0 {
+                        outv = maxv
+                    } else if iv == 1 {
+                        outv = 1.0
+                    } else if iv == 2 {
+                        outv = tab4
+                    }
+                    store_num_at(mut drow, off, depth, outv)
+                } else {
+                    // Non-negative power >= 3 here (0,1,2 handled above).
+                    if depth == CV_8U || depth == CV_16U {
+                        let a: u32 = 1u32
+                        let b: u32 = v.to_u32()
+                        let p = ipower.to_i64()
+                        while p > 1 {
+                            if (p & 1) != 0 {
+                                a = wrap_mul_u32(a, b)
+                            }
+                            b = wrap_mul_u32(b, b)
+                            p = p >> 1
+                        }
+                        a = wrap_mul_u32(a, b)
+                        // `saturate_cast<uchar/ushort>(unsigned)` clips u32 directly (not via cvRound int).
+                        let lim = if depth == CV_8U { 255u32 } else { 65535u32 }
+                        let clipped = if a > lim { lim } else { a }
+                        store_num_at(mut drow, off, depth, clipped.to_f64())
+                    } else {
+                        let a: i32 = 1i32
+                        let b: i32 = v.to_i32()
+                        let p = ipower.to_i64()
+                        while p > 1 {
+                            if (p & 1) != 0 {
+                                a = wrap_mul_i32(a, b)
+                            }
+                            b = wrap_mul_i32(b, b)
+                            p = p >> 1
+                        }
+                        a = wrap_mul_i32(a, b)
+                        store_num_at(mut drow, off, depth, a.to_f64())
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // Non-integer power (`mathfuncs.cpp:1053-1160`).
+    let is_sqrt = (power.abs() - 0.5).abs() < DBL_EPS
+    let cont = src.is_continuous() && dst.is_continuous()
+    let plane_scalars: u64 = if cont { rows_u * n } else { n }
+    let nplanes: u64 = if cont { 1u64 } else { rows_u }
+    let dm = dst.mut_view()
+
+    if is_sqrt {
+        for r in 0..rows_u {
+            let srow = src.row(r)
+            let drow = dm.row_mut(r)
+            for k in 0..n {
+                let off = k * esz1
+                let x = load_num_at(srow, off, depth)
+                if depth == CV_32F {
+                    let xb = u32_bits_at(srow, off)
+                    let neg_sign = (xb & 2147483648u32) != 0u32
+                    let outv: f32 = if x != x {
+                        std.f32.from_bits(0x7fc00000u32)
+                    } else if power < 0.0 && plane_scalars >= 16u64 {
+                        // AVX2 `v_invsqrt` (`_mm256_rsqrt_ps` + Newton-Raphson, `intrin_avx.hpp:1428`):
+                        // on zeros, negatives, infinities and NaNs NR yields `NaN` on SIMD blocks.
+                        if x <= 0.0 || (u32_bits_at(srow, off) & 2139095040u32) == 2139095040u32 {
+                            std.f32.from_bits(0x7fc00000u32)
+                        } else {
+                            1.0f32 / x.to_f32().sqrt()
+                        }
+                    } else if x == 0.0 {
+                        if power < 0.0 {
+                            if neg_sign { -std.f32.from_bits(0x7f800000u32) } else { std.f32.from_bits(0x7f800000u32) }
+                        } else {
+                            std.f32.from_bits(if neg_sign { 0x80000000u32 } else { 0u32 })
+                        }
+                    } else if x < 0.0 {
+                        std.f32.from_bits(0x7fc00000u32)
+                    } else {
+                        if power < 0.0 { 1.0f32 / x.to_f32().sqrt() } else { x.to_f32().sqrt() }
+                    }
+                    store_num_at(mut drow, off, CV_32F, outv.to_f64())
+                } else if depth == CV_64F {
+                    let xb = u64_bits_at(srow, off)
+                    let neg_sign = (xb & 9223372036854775808u64) != 0u64
+                    let outv: f64 = if x != x {
+                        std.f64.from_bits(0x7ff8000000000000u64)
+                    } else if x == 0.0 {
+                        if power < 0.0 {
+                            if neg_sign { -std.f64.from_bits(0x7ff0000000000000u64) } else { std.f64.from_bits(0x7ff0000000000000u64) }
+                        } else {
+                            std.f64.from_bits(if neg_sign { 9223372036854775808u64 } else { 0u64 })
+                        }
+                    } else if x < 0.0 {
+                        std.f64.from_bits(0x7ff8000000000000u64)
+                    } else {
+                        if power < 0.0 { 1.0 / x.sqrt() } else { x.sqrt() }
+                    }
+                    store_num_at(mut drow, off, CV_64F, outv)
+                } else {
+                    let y = if power < 0.0 { 1.0 / x.abs().sqrt() } else { x.abs().sqrt() }
+                    store_num_at(mut drow, off, depth, y)
+                }
+            }
+        }
+        return
+    }
+
+    // Non-integer, non-sqrt power: upstream runs `hal::log32f`/`log64f` into `dst` (x != y buffers),
+    // multiplies by `power` into float/double, then `hal::exp32f`/`exp64f` IN PLACE (`_x == y` breaks
+    // the SIMD loop immediately -> scalar tail evaluates all `bsz` elements!), then applies the
+    // `x0 <= 0` fixup (`mathfuncs.cpp:1105-1155`). Block size = `min(len, ((1024+cn-1)/cn)*cn)`.
+    let block_scalars: u64 = (if ((1024u64 + cn_u - 1u64) / cn_u) * cn_u < plane_scalars { ((1024u64 + cn_u - 1u64) / cn_u) * cn_u } else { plane_scalars })
+    for p in 0..nplanes {
+        let j = 0u64
+        while j < plane_scalars {
+            let rem = plane_scalars - j
+            let bsz = if rem < block_scalars { rem } else { block_scalars }
+            let use_simd_log = if depth == CV_32F { bsz >= 8u64 } else { bsz >= 4u64 }
+            // Buffer the block results in logical order, then write back (mirrors `x`/`y` arrays).
+            let vals: Vec<f64> = []
+            for t in 0..bsz {
+                let loc = j + t
+                let r = if cont { (p * plane_scalars + loc) / n } else { p }
+                let k = if cont { (p * plane_scalars + loc) % n } else { loc }
+                let srow = src.row(r)
+                let off = k * esz1
+                let x = load_num_at(srow, off, depth)
+                let ye: f64 = if depth == CV_32F {
+                    let xb = std.f32.from_bits(u32_bits_at(srow, off))
+                    let lg = if use_simd_log { log32_simd(xb) } else { log32_scalar(xb) }
+                    let ym = (lg.to_f64() * power).to_f32()
+                    let ex = exp32_scalar(ym)
+                    if x <= 0.0 {
+                        if x == 0.0 {
+                            if power < 0.0 { std.f32.from_bits(0x7f800000u32) } else { ex }
+                        } else {
+                            std.f32.from_bits(0x7fffffffu32)
+                        }
+                    } else {
+                        ex
+                    }.to_f64()
+                } else if depth == CV_64F {
+                    let xd = std.f64.from_bits(u64_bits_at(srow, off))
+                    let lg = if use_simd_log { log64_simd(xd) } else { log64_scalar(xd) }
+                    let ym = lg * power
+                    let ex = exp64_scalar(ym)
+                    if x <= 0.0 {
+                        if x == 0.0 {
+                            if power < 0.0 { std.f64.from_bits(0x7ff0000000000000u64) } else { ex }
+                        } else {
+                            std.f64.from_bits(0x7fffffffffffffffu64)
+                        }
+                    } else {
+                        ex
+                    }
+                } else {
+                    std.f64.pow(x.abs(), power)
+                }
+                vals.push(ye)
+            }
+            for t in 0..bsz {
+                let loc = j + t
+                let r = if cont { (p * plane_scalars + loc) / n } else { p }
+                let k = if cont { (p * plane_scalars + loc) % n } else { loc }
+                store_num_at(mut dm.row_mut(r), k * esz1, depth, vals[t])
+            }
+            j = j + bsz
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn wrap_mul_u32(a: u32, b: u32) -> u32 {
+    a * b
+}
+
+/// `cv::sqrt(src, dst)` — `cv::pow(src, 0.5, dst)` upstream.
+pub fn sqrt(src: MatView, mut dst: Mat) fails { Error } {
+    pow(src, 0.5, mut dst)?
+}
+
+// ---------------------------------------------------------------------------
+// `exp` / `log` — exact upstream `mathfuncs_core.simd.hpp` models (AVX2 dispatch: 32F VECSZ=8,
+// 64F VECSZ=4; `v_max(a, b)` = `(a > b) ? a : b` and `v_min(a, b)` = `(a < b) ? a : b` matching
+// x86 `maxps`/`minps` second-operand NaN semantics; `v_round` = round-to-nearest-even).
+// Loop block step is `2*VECSZ` for exp and `VECSZ` for log: when block length `len < step`,
+// SIMD loop breaks at i=0 and scalar tail evaluates ALL `len` elements; when `len >= step`
+// SIMD loop finishes with i=len and scalar tail runs 0 times (upstream loop re-overlaps last block).
+// Plane length follows `NAryMatIterator` (`mathfuncs.cpp:455,488`): 1 plane of `rows*cols*cn`
+// when `src` and `dst` are continuous, else 1 row per plane of `cols*cn`.
+// ---------------------------------------------------------------------------
+
+priv fn u32_bits_at(b: [u8], off: u64) -> u32 {
+    (b[off].to_u32()) | (b[off + 1u64].to_u32() << 8) | (b[off + 2u64].to_u32() << 16) | (b[off + 3u64].to_u32() << 24)
+}
+
+priv fn u64_bits_at(b: [u8], off: u64) -> u64 {
+    b[off].to_u64() | (b[off + 1u64].to_u64() << 8) | (b[off + 2u64].to_u64() << 16) | (b[off + 3u64].to_u64() << 24) |
+    (b[off + 4u64].to_u64() << 32) | (b[off + 5u64].to_u64() << 40) | (b[off + 6u64].to_u64() << 48) | (b[off + 7u64].to_u64() << 56)
+}
+
+priv fn exp32_simd(x: f32) -> f32 {
+    let pd: f64 = 1.4426950408889634073599246810019 * 64.0
+    let prescale: f32 = pd.to_f32()
+    let mind: f64 = (-3000.0 * 64.0) / pd
+    let maxd: f64 = (3000.0 * 64.0) / pd
+    let minval: f32 = mind.to_f32()
+    let maxval: f32 = maxd.to_f32()
+    let a1: f32 = (0.5550339366753125211915322047004666939128e-1 / EXPPOLY_32F_A0).to_f32()
+    let a2: f32 = (0.2402265109513301490103372422686535526573 / EXPPOLY_32F_A0).to_f32()
+    let a3: f32 = (0.6931471805521448196800669615864773144641 / EXPPOLY_32F_A0).to_f32()
+    let a4: f32 = (1.000000000000002438532970795181890933776 / EXPPOLY_32F_A0).to_f32()
+    let c1 = if x > minval { x } else { minval }
+    let xc = if c1 < maxval { c1 } else { maxval }
+    let xp = xc * prescale
+    let xi = xp.round_ties_even().to_i32()
+    let xf = (xp - xi.to_f32()) * 0.015625f32
+    let yf = EXP_TAB_64[(xi & 63).to_u64()].to_f32()
+    let t0 = (xi >> 6) + 127
+    let t = if t0 < 0 { 0 } else if t0 > 255 { 255 } else { t0 }
+    let sf = std.f32.from_bits(t.to_u32() << 23)
+    let z1 = std.f32.fma(xf + a1, xf, a2)
+    let z2 = std.f32.fma(z1, xf, a3)
+    let z3 = std.f32.fma(z2, xf, a4)
+    return z3 * (yf * sf)
+}
+
+priv fn exp32_scalar(x: f32) -> f32 {
+    let pd: f64 = 1.4426950408889634073599246810019 * 64.0
+    let prescale: f32 = pd.to_f32()
+    let mind: f64 = (-3000.0 * 64.0) / pd
+    let maxd: f64 = (3000.0 * 64.0) / pd
+    let minval: f32 = mind.to_f32()
+    let maxval: f32 = maxd.to_f32()
+    let a1: f32 = (0.5550339366753125211915322047004666939128e-1 / EXPPOLY_32F_A0).to_f32()
+    let a2: f32 = (0.2402265109513301490103372422686535526573 / EXPPOLY_32F_A0).to_f32()
+    let a3: f32 = (0.6931471805521448196800669615864773144641 / EXPPOLY_32F_A0).to_f32()
+    let a4: f32 = (1.000000000000002438532970795181890933776 / EXPPOLY_32F_A0).to_f32()
+    let t1 = if x < minval { minval } else { x }
+    let xc = if maxval < t1 { maxval } else { t1 }
+    let x0p = xc * prescale
+    let xi: i32 = if x0p != x0p { 0 } else { x0p.round_ties_even().to_i32() }
+    let xf = (x0p - xi.to_f32()) * 0.015625f32
+    let t0 = (xi >> 6) + 127
+    let t = if t0 < 0 { 0 } else if t0 > 255 { 255 } else { t0 }
+    let sf = std.f32.from_bits(t.to_u32() << 23)
+    let yf = EXP_TAB_64[(xi & 63).to_u64()].to_f32()
+    let p = ((((xf + a1) * xf + a2) * xf + a3) * xf + a4)
+    return (sf * yf) * p
+}
+
+priv fn exp64_simd(x: f64) -> f64 {
+    let prescale = 1.4426950408889634073599246810019 * 64.0
+    let minval = (-3000.0 * 64.0) / prescale
+    let maxval = (3000.0 * 64.0) / prescale
+    let a5 = 0.99999999999999999998285227504999 / EXPPOLY_32F_A0
+    let a4 = 0.69314718055994546743029643825322 / EXPPOLY_32F_A0
+    let a3 = 0.24022650695886477918181338054308 / EXPPOLY_32F_A0
+    let a2 = 0.55504108793649567998466049042729e-1 / EXPPOLY_32F_A0
+    let a1 = 0.96180973140732918010002372686186e-2 / EXPPOLY_32F_A0
+    let c1 = if x > minval { x } else { minval }
+    let xc = if c1 < maxval { c1 } else { maxval }
+    let xp = xc * prescale
+    let xi = xp.round_ties_even().to_i32()
+    let xf = (xp - xi.to_f64()) * 0.015625
+    let yf = EXP_TAB_64[(xi & 63).to_u64()]
+    let t0 = (xi >> 6) + 1023
+    let t = if t0 < 0 { 0 } else if t0 > 2047 { 2047 } else { t0 }
+    let sf = std.f64.from_bits(t.to_u64() << 52)
+    let z1 = std.f64.fma(xf + a1, xf, a2)
+    let z2 = std.f64.fma(z1, xf, a3)
+    let z3 = std.f64.fma(z2, xf, a4)
+    let z4 = std.f64.fma(z3, xf, a5)
+    return z4 * (yf * sf)
+}
+
+priv fn exp64_scalar(x: f64) -> f64 {
+    let prescale = 1.4426950408889634073599246810019 * 64.0
+    let minval = (-3000.0 * 64.0) / prescale
+    let maxval = (3000.0 * 64.0) / prescale
+    let a5 = 0.99999999999999999998285227504999 / EXPPOLY_32F_A0
+    let a4 = 0.69314718055994546743029643825322 / EXPPOLY_32F_A0
+    let a3 = 0.24022650695886477918181338054308 / EXPPOLY_32F_A0
+    let a2 = 0.55504108793649567998466049042729e-1 / EXPPOLY_32F_A0
+    let a1 = 0.96180973140732918010002372686186e-2 / EXPPOLY_32F_A0
+    let a0 = 0.13369713757180123244806654839424e-2 / EXPPOLY_32F_A0
+    let t1 = if x < minval { minval } else { x }
+    let xc = if maxval < t1 { maxval } else { t1 }
+    let x0p = xc * prescale
+    let xi: i32 = if x0p != x0p { 0 } else { x0p.round_ties_even().to_i32() }
+    let xf = (x0p - xi.to_f64()) * 0.015625
+    let t0 = (xi >> 6) + 1023
+    let t = if t0 < 0 { 0 } else if t0 > 2047 { 2047 } else { t0 }
+    let sf = std.f64.from_bits(t.to_u64() << 52)
+    let yf = EXP_TAB_64[(xi & 63).to_u64()]
+    // Upstream scalar `exp64f` (`mathfuncs_core.simd.hpp:888`) uses the 6-term polynomial A0..A5.
+    let p1 = (a0 * xf + a1) * xf + a2
+    let p2 = p1 * xf + a3
+    let p3 = p2 * xf + a4
+    let p = p3 * xf + a5
+    return (sf * yf) * p
+}
+
+priv fn log32_simd(x: f32) -> f32 {
+    let lnd: f64 = 0.69314718055994530941723212145818
+    let ln2: f32 = lnd.to_f32()
+    let a0 = 0.3333333333333333333333333f32
+    let a1 = -0.5f32
+    let a2 = 1.0f32
+    let h0 = x.to_bits().to_i32()
+    let yi0 = ((h0 >> 23) & 255) - 127
+    let xi_bits = (h0 & 32767) | 1065353216
+    let xf_raw = std.f32.from_bits(xi_bits.to_u32())
+    let idx = ((h0 >> 14) & 510).to_u64()
+    let yf0 = LOG_TAB_64[idx].to_f32()
+    let xs = LOG_TAB_64[idx + 1u64].to_f32()
+    let yf = std.f32.fma(yi0.to_f32(), ln2, yf0)
+    let delta = if idx == 510u64 { -1.0f32 / 512.0f32 } else { 0.0f32 }
+    let xf = std.f32.fma(xf_raw - 1.0f32, xs, delta)
+    let z1 = std.f32.fma(xf, a0, a1)
+    let z2 = std.f32.fma(z1, xf, a2)
+    return std.f32.fma(z2, xf, yf)
+}
+
+priv fn log32_scalar(x: f32) -> f32 {
+    let lnd: f64 = 0.69314718055994530941723212145818
+    let ln2: f32 = lnd.to_f32()
+    let a0 = 0.3333333333333333333333333f32
+    let a1 = -0.5f32
+    let a2 = 1.0f32
+    let i0 = x.to_bits().to_i32()
+    let xi_bits = (i0 & 32767) | 1065353216
+    let bfu = std.f32.from_bits(xi_bits.to_u32())
+    let idx = ((i0 >> 14) & 510).to_u64()
+    let y0 = (((i0 >> 23) & 255) - 127).to_f32() * ln2 + LOG_TAB_64[idx].to_f32()
+    let d = if idx == 510u64 { -1.0f32 / 512.0f32 } else { 0.0f32 }
+    let x0 = (bfu - 1.0f32) * LOG_TAB_64[idx + 1u64].to_f32() + d
+    return ((a0 * x0 + a1) * x0 + a2) * x0 + y0
+}
+
+priv fn log64_simd(x: f64) -> f64 {
+    let ln2 = 0.69314718055994530941723212145818
+    let a7 = 1.0
+    let a6 = -0.5
+    let a5 = 0.333333333333333314829616256247390992939472198486328125
+    let a4 = -0.25
+    let a3 = 0.2
+    let a2 = -0.1666666666666666574148081281236954964697360992431640625
+    let a1 = 0.1428571428571428769682682968777953647077083587646484375
+    let a0 = -0.125
+    let h0 = x.to_bits().to_i64()
+    let yi0 = ((h0 >> 52) & 2047) - 1023
+    let xi_bits = (h0 & 17592186044415) | 4607182418800017408
+    let xi_f = std.f64.from_bits(xi_bits.to_u64())
+    let idx = ((h0 >> 43) & 510).to_u64()
+    let yf = std.f64.fma(yi0.to_f64(), ln2, LOG_TAB_64[idx])
+    // Upstream SIMD `log64f` (`mathfuncs_core.simd.hpp:1025`) uses `+ 1./512` (scalar uses `- 1./512`).
+    let delta = if idx == 510u64 { -1.0 / 512.0 } else { 0.0 }
+    let xf = std.f64.fma(xi_f - 1.0, LOG_TAB_64[idx + 1u64], delta)
+    let xq = xf * xf
+    let zf0a = std.f64.fma(xq, a0, a2)
+    let zf1a = std.f64.fma(xq, a1, a3)
+    let zf0b = std.f64.fma(zf0a, xq, a4)
+    let zf1b = std.f64.fma(zf1a, xq, a5)
+    let zf0c = std.f64.fma(zf0b, xq, a6)
+    let zf1c = std.f64.fma(zf1b, xq, a7)
+    let zf1d = std.f64.fma(zf1c, xf, yf)
+    return std.f64.fma(zf0c, xq, zf1d)
+}
+
+priv fn log64_scalar(x: f64) -> f64 {
+    let ln2 = 0.69314718055994530941723212145818
+    let a7 = 1.0
+    let a6 = -0.5
+    let a5 = 0.333333333333333314829616256247390992939472198486328125
+    let a4 = -0.25
+    let a3 = 0.2
+    let a2 = -0.1666666666666666574148081281236954964697360992431640625
+    let a1 = 0.1428571428571428769682682968777953647077083587646484375
+    let a0 = -0.125
+    let i0 = x.to_bits().to_i64()
+    let xi_bits = (i0 & 17592186044415) | 4607182418800017408
+    let bfu = std.f64.from_bits(xi_bits.to_u64())
+    let idx = ((i0 >> 43) & 510).to_u64()
+    let y0 = (((i0 >> 52) & 2047) - 1023).to_f64() * ln2 + LOG_TAB_64[idx]
+    let d = if idx == 510u64 { -1.0 / 512.0 } else { 0.0 }
+    let x0 = (bfu - 1.0) * LOG_TAB_64[idx + 1u64] + d
+    let xq = x0 * x0
+    let t1 = (((a0 * xq + a2) * xq + a4) * xq + a6) * xq
+    let t2 = (((a1 * xq + a3) * xq + a5) * xq + a7) * x0
+    return (t1 + t2) + y0
+}
+
+/// `cv::exp(src, dst)` — `src` must be `CV_32F` or `CV_64F` (`-215` otherwise); output same type.
+/// Matches `hal::exp32f`/`exp64f` (`mathfuncs_core.simd.hpp:657-890`) including SIMD NaN clamp and
+/// scalar/SIMD tail split (measured on OpenCV 4.14.0 AVX2 dispatch).
+pub fn exp(src: MatView, mut dst: Mat) fails { Error } {
+    let depth = src.depth()
+    cv_assert(depth == CV_32F || depth == CV_64F, "exp requires CV_32F or CV_64F")?
+    let typ = src.type()
+    dst.create(src.rows, src.cols, typ)?
+    let cn_u = src.channels().to_u64()
+    let row_elems = src.cols.to_u64() * cn_u
+    let rows_u = src.rows.to_u64()
+    let esz1 = src.elem_size1()
+    let cont = src.is_continuous() && dst.is_continuous()
+    let plane_len: u64 = if cont { rows_u * row_elems } else { row_elems }
+    let step = if depth == CV_32F { 16u64 } else { 8u64 }
+    let simd = plane_len >= step
+    let dm = dst.mut_view()
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        let drow = dm.row_mut(r)
+        for k in 0..row_elems {
+            let off = k * esz1
+            if depth == CV_32F {
+                let xv = std.f32.from_bits(u32_bits_at(srow, off))
+                let v = if simd { exp32_simd(xv) } else { exp32_scalar(xv) }
+                store_num_at(mut drow, off, CV_32F, v.to_f64())
+            } else {
+                let xv = std.f64.from_bits(u64_bits_at(srow, off))
+                let v = if simd { exp64_simd(xv) } else { exp64_scalar(xv) }
+                store_num_at(mut drow, off, CV_64F, v)
+            }
+        }
+    }
+}
+
+/// `cv::log(src, dst)` — `src` must be `CV_32F` or `CV_64F` (`-215`); computes upstream
+/// table+polynomial `hal::log32f`/`log64f` (`mathfuncs_core.simd.hpp:904-1056`) on raw IEEE bits
+/// (hence upstream's exact behavior on negative, zero, subnormal, Inf and NaN inputs).
+pub fn log(src: MatView, mut dst: Mat) fails { Error } {
+    let depth = src.depth()
+    cv_assert(depth == CV_32F || depth == CV_64F, "log requires CV_32F or CV_64F")?
+    let typ = src.type()
+    dst.create(src.rows, src.cols, typ)?
+    let cn_u = src.channels().to_u64()
+    let row_elems = src.cols.to_u64() * cn_u
+    let rows_u = src.rows.to_u64()
+    let esz1 = src.elem_size1()
+    let cont = src.is_continuous() && dst.is_continuous()
+    let plane_len: u64 = if cont { rows_u * row_elems } else { row_elems }
+    let step = if depth == CV_32F { 8u64 } else { 4u64 }
+    let simd = plane_len >= step
+    let dm = dst.mut_view()
+    for r in 0..rows_u {
+        let srow = src.row(r)
+        let drow = dm.row_mut(r)
+        for k in 0..row_elems {
+            let off = k * esz1
+            if depth == CV_32F {
+                let xv = std.f32.from_bits(u32_bits_at(srow, off))
+                let v = if simd { log32_simd(xv) } else { log32_scalar(xv) }
+                store_num_at(mut drow, off, CV_32F, v.to_f64())
+            } else {
+                let xv = std.f64.from_bits(u64_bits_at(srow, off))
+                let v = if simd { log64_simd(xv) } else { log64_scalar(xv) }
+                store_num_at(mut drow, off, CV_64F, v)
+            }
+        }
+    }
+}
+
+/// `cv::patchNaNs(a, val)` on a copy (`patch_nans(src, dst, val)` mirrors oracle `core.patchNaNs`
+/// which clones `src` into `dst` then patches in place). Only `CV_32F` is supported (`-215` otherwise).
+pub fn patch_nans(src: MatView, mut dst: Mat, val: f64) fails { Error } {
+    cv_assert(src.depth() == CV_32F, "patchNaNs requires CV_32F input")?
+    copy_to(src, mut dst)?
+    let val_bits = val.to_f32().to_bits()
+    let n = src.cols.to_u64() * src.channels().to_u64()
+    let rows_u = src.rows.to_u64()
+    let dm = dst.mut_view()
+    for r in 0..rows_u {
+        let drow = dm.row_mut(r)
+        for k in 0..n {
+            let off = k * 4u64
+            let bits = std.bytes.load_u32_le(drow, off)
+            if (bits & 0x7fffffffu32) > 0x7f800000u32 {
+                std.bytes.store_u32_le_slice(mut drow, off, val_bits)
+            }
+        }
+    }
+}
+
+/// `m.add_to(b, dst, dtype)` convenience wrapper for `add`.
+pub fn Mat.add_to(m: Mat, b: MatView, mut dst: Mat, dtype: i32) fails { Error } {
+    add(m.view_of(), b, mut dst, MatView.empty(), dtype)?
+}
+
+/// `m.subtract_to(b, dst, dtype)` convenience wrapper for `subtract`.
+pub fn Mat.subtract_to(m: Mat, b: MatView, mut dst: Mat, dtype: i32) fails { Error } {
+    subtract(m.view_of(), b, mut dst, MatView.empty(), dtype)?
+}
+
+/// `m.multiply_to(b, dst, scale, dtype)` convenience wrapper for `multiply`.
+pub fn Mat.multiply_to(m: Mat, b: MatView, mut dst: Mat, scale: f64, dtype: i32) fails { Error } {
+    multiply(m.view_of(), b, mut dst, scale, dtype)?
+}
+
+/// `m.divide_to(b, dst, scale, dtype)` convenience wrapper for `divide`.
+pub fn Mat.divide_to(m: Mat, b: MatView, mut dst: Mat, scale: f64, dtype: i32) fails { Error } {
+    divide(m.view_of(), b, mut dst, scale, dtype)?
+}
+
+/// `m.absdiff_to(b, dst)` convenience wrapper for `absdiff` (`dtype = -1`).
+pub fn Mat.absdiff_to(m: Mat, b: MatView, mut dst: Mat) fails { Error } {
+    absdiff(m.view_of(), b, mut dst, -1)?
+}

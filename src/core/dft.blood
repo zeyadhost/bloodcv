@@ -1,0 +1,641 @@
+namespace cv
+
+// Discrete Fourier transform (`cv::dft`, `cv::idft`), spectrum multiplication (`cv::mulSpectrums`) and
+// `cv::getOptimalDFTSize` (`modules/core/src/dxt.cpp`). Native Blood O(N log N) FFT engine (iterative
+// radix-2 for powers of two, Bluestein chirp-z for all other lengths) in `f64` complex arithmetic, with
+// exact OpenCV flags/type creation rules and IPL CCS format verified against the C++ oracle.
+
+priv fn is_pow2(n: u64) -> bool {
+    n != 0u64 && (n & (n - 1u64)) == 0u64
+}
+
+priv fn next_pow2(n: u64) -> u64 {
+    let v: u64 = 1u64
+    loop (cur: u64 = v) {
+        if cur >= n { break cur }
+        continue(cur << 1u64)
+    }
+}
+
+priv fn fft_radix2(move re: Vec<f64>, move im: Vec<f64>, inverse: bool) -> (Vec<f64>, Vec<f64>) {
+    let n = re.len()
+    if n <= 1u64 {
+        return (move re, move im)
+    }
+    let log2n: u64 = loop (cnt: u64 = 0u64, val: u64 = n) {
+        if val <= 1u64 { break cnt }
+        continue(cnt + 1u64, val >> 1u64)
+    }
+    for i in 0..n {
+        let rev: u64 = loop (b: u64 = 0u64, acc: u64 = 0u64) {
+            if b >= log2n { break acc }
+            continue(b + 1u64, (acc << 1u64) | ((i >> b) & 1u64))
+        }
+        if rev > i {
+            let tr = re[i]
+            re[i] = re[rev]
+            re[rev] = tr
+            let ti = im[i]
+            im[i] = im[rev]
+            im[rev] = ti
+        }
+    }
+    loop (m: u64 = 2u64) {
+        if m > n {
+            break
+        }
+        let half = m >> 1u64
+        let ang_base = (if inverse { 2.0 } else { -2.0 }) * std.f64.PI / m.to_f64()
+        for k in 0..half {
+            let (s, c) = std.f64.sin_cos(ang_base * k.to_f64())
+            loop (i: u64 = 0u64) {
+                if i >= n { break }
+                let i2 = i + k
+                let j2 = i2 + half
+                let xr = re[j2]
+                let xi = im[j2]
+                let tr = c * xr - s * xi
+                let ti = s * xr + c * xi
+                let ur = re[i2]
+                let ui = im[i2]
+                re[j2] = ur - tr
+                im[j2] = ui - ti
+                re[i2] = ur + tr
+                im[i2] = ui + ti
+                continue(i + m)
+            }
+        }
+        continue(m << 1u64)
+    }
+    (move re, move im)
+}
+
+/// Complex 1D DFT of arbitrary length (`inverse` uses `+2pi` sign, unscaled).
+priv fn fft_complex_1d(re_in: [f64], im_in: [f64], inverse: bool) -> (Vec<f64>, Vec<f64>) {
+    let n = re_in.len()
+    if n == 0u64 {
+        return (Vec.new<f64>(), Vec.new<f64>())
+    }
+    if is_pow2(n) {
+        return fft_radix2(re_in.to_vec(), im_in.to_vec(), inverse)
+    }
+    // Bluestein chirp-z algorithm.
+    let m = next_pow2(2u64 * n - 1u64)
+    let ar: Vec<f64> = Vec.filled<f64>(m, 0.0)
+    let ai: Vec<f64> = Vec.filled<f64>(m, 0.0)
+    let br: Vec<f64> = Vec.filled<f64>(m, 0.0)
+    let bi: Vec<f64> = Vec.filled<f64>(m, 0.0)
+    let sgn: f64 = if inverse { 1.0 } else { -1.0 }
+    let two_n = 2u64 * n
+    for j in 0..n {
+        let jm = j % two_n
+        let j2m = (jm * jm) % two_n
+        let ang = std.f64.PI * j2m.to_f64() / n.to_f64()
+        let (s, c) = std.f64.sin_cos(ang)
+        let ci = sgn * s
+        ar[j] = re_in[j] * c - im_in[j] * ci
+        ai[j] = re_in[j] * ci + im_in[j] * c
+        br[j] = c
+        bi[j] = -ci
+        if j > 0u64 {
+            br[m - j] = c
+            bi[m - j] = -ci
+        }
+    }
+    let (ra, ia) = fft_radix2(move ar, move ai, false)
+    let (rb, ib) = fft_radix2(move br, move bi, false)
+    let cr: Vec<f64> = Vec.filled<f64>(m, 0.0)
+    let ci: Vec<f64> = Vec.filled<f64>(m, 0.0)
+    for i in 0..m {
+        cr[i] = ra[i] * rb[i] - ia[i] * ib[i]
+        ci[i] = ra[i] * ib[i] + ia[i] * rb[i]
+    }
+    let (conv_re, conv_im) = fft_radix2(move cr, move ci, true)
+    let mf = m.to_f64()
+    let out_re: Vec<f64> = Vec.filled<f64>(n, 0.0)
+    let out_im: Vec<f64> = Vec.filled<f64>(n, 0.0)
+    for k in 0..n {
+        let jm = k % two_n
+        let j2m = (jm * jm) % two_n
+        let ang = std.f64.PI * j2m.to_f64() / n.to_f64()
+        let (s, c) = std.f64.sin_cos(ang)
+        let ci_ch = sgn * s
+        let vr = conv_re[k] / mf
+        let vi = conv_im[k] / mf
+        out_re[k] = vr * c - vi * ci_ch
+        out_im[k] = vr * ci_ch + vi * c
+    }
+    (move out_re, move out_im)
+}
+
+/// Full complex 2D (or per-row / 1D) forward/inverse transform of a `rows x cols` complex grid.
+priv fn fft_complex_grid(in_re: [f64], in_im: [f64], rows: u64, cols: u64, inverse: bool, rows_mode: bool, one_d_col: bool) -> (Vec<f64>, Vec<f64>) {
+    if rows == 0u64 || cols == 0u64 {
+        return (Vec.new<f64>(), Vec.new<f64>())
+    }
+    if rows_mode {
+        // Independent row transforms of width `cols`.
+        let out_r: Vec<f64> = Vec.filled<f64>(rows * cols, 0.0)
+        let out_i: Vec<f64> = Vec.filled<f64>(rows * cols, 0.0)
+        for r in 0..rows {
+            let off = r * cols
+            let (rr, ri) = fft_complex_1d(in_re[off..off + cols], in_im[off..off + cols], inverse)
+            for k in 0..cols {
+                out_r[off + k] = rr[k]
+                out_i[off + k] = ri[k]
+            }
+        }
+        return (move out_r, move out_i)
+    }
+    if one_d_col {
+        // Single column of height `rows` -> 1D along column, stored in `rows x 1` grid.
+        let re_v: Vec<f64> = in_re.to_vec()
+        let im_v: Vec<f64> = in_im.to_vec()
+        return fft_complex_1d(re_v.view_of(), im_v.view_of(), inverse)
+    }
+    // Separable 2D: row transforms then column transforms.
+    let (row_re, row_im) = fft_complex_grid(in_re, in_im, rows, cols, inverse, true, false)
+    let out_re: Vec<f64> = Vec.filled<f64>(rows * cols, 0.0)
+    let out_im: Vec<f64> = Vec.filled<f64>(rows * cols, 0.0)
+    let col_in_r: Vec<f64> = Vec.filled<f64>(rows, 0.0)
+    let col_in_i: Vec<f64> = Vec.filled<f64>(rows, 0.0)
+    for kx in 0..cols {
+        for ky in 0..rows {
+            col_in_r[ky] = row_re[ky * cols + kx]
+            col_in_i[ky] = row_im[ky * cols + kx]
+        }
+        let (cr, ci) = fft_complex_1d(col_in_r.view_of(), col_in_i.view_of(), inverse)
+        for ky in 0..rows {
+            out_re[ky * cols + kx] = cr[ky]
+            out_im[ky * cols + kx] = ci[ky]
+        }
+    }
+    (move out_re, move out_im)
+}
+
+priv fn ccs1_from_complex(yre: [f64], yim: [f64]) -> Vec<f64> {
+    let n = yre.len()
+    let dst: Vec<f64> = Vec.filled<f64>(n, 0.0)
+    if n == 0u64 { return dst }
+    dst[0] = yre[0]
+    let half = (n - 1u64) / 2u64
+    for k in 1..(half + 1u64) {
+        dst[2u64 * k - 1u64] = yre[k]
+        dst[2u64 * k] = yim[k]
+    }
+    if n >= 2u64 && n % 2u64 == 0u64 {
+        dst[n - 1u64] = yre[n >> 1u64]
+    }
+    dst
+}
+
+/// Inverse of 1D CCS for a Hermitian real-sequence spectrum of length `n`.
+priv fn ccs1_unpack_real_spec(c: [f64]) -> (Vec<f64>, Vec<f64>) {
+    let n = c.len()
+    let re: Vec<f64> = Vec.filled<f64>(n, 0.0)
+    let im: Vec<f64> = Vec.filled<f64>(n, 0.0)
+    if n == 0u64 { return (move re, move im) }
+    re[0] = c[0]
+    im[0] = 0.0
+    let half = (n - 1u64) / 2u64
+    for k in 1..(half + 1u64) {
+        let rk = c[2u64 * k - 1u64]
+        let ik = c[2u64 * k]
+        re[k] = rk
+        im[k] = ik
+        let opp = n - k
+        re[opp] = rk
+        im[opp] = -ik
+    }
+    if n >= 2u64 && n % 2u64 == 0u64 {
+        re[n >> 1u64] = c[n - 1u64]
+        im[n >> 1u64] = 0.0
+    }
+    (move re, move im)
+}
+
+priv fn read_mat_logical(src: cv.MatView) -> Vec<f64> {
+    // Returns all `rows*cols*cn` channel values in tight logical row-major order as f64.
+    let rows = src.rows.to_u64()
+    let cols = src.cols.to_u64()
+    let cn = src.channels().to_u64()
+    let esz = src.elem_size()
+    let esz1 = src.elem_size1()
+    let depth = src.depth()
+    let nch = cols * cn
+    let out: Vec<f64> = Vec.filled<f64>(rows * nch, 0.0)
+    for r in 0..rows {
+        let srow = src.row(r)
+        for k in 0..nch {
+            out[r * nch + k] = cv.load_num_at(srow, k * esz1, depth)
+        }
+    }
+    let _ = esz
+    out
+}
+
+priv fn unpack_ccs_to_full(src_vals: [f64], rows: u64, cols: u64) -> (Vec<f64>, Vec<f64>) {
+    let n = rows * cols
+    let yre: Vec<f64> = Vec.filled<f64>(n, 0.0)
+    let yim: Vec<f64> = Vec.filled<f64>(n, 0.0)
+    if n == 0u64 { return (move yre, move yim) }
+
+    let c0: Vec<f64> = Vec.filled<f64>(rows, 0.0)
+    for r in 0..rows {
+        c0[r] = src_vals[r * cols]
+    }
+    let (zre, zim) = ccs1_unpack_real_spec(c0.view_of())
+    for r in 0..rows {
+        yre[r * cols] = zre[r]
+        yim[r * cols] = zim[r]
+    }
+
+    if cols == 1u64 {
+        return (move yre, move yim)
+    }
+    if rows == 1u64 {
+        let (re1, im1) = ccs1_unpack_real_spec(src_vals[0u64..cols])
+        for x in 0..cols {
+            yre[x] = re1[x]
+            yim[x] = im1[x]
+        }
+        return (move yre, move yim)
+    }
+
+    let max_kx_pair: u64 = if cols % 2u64 == 1u64 { (cols - 1u64) / 2u64 } else { (cols / 2u64) - 1u64 }
+    for kx in 1..(max_kx_pair + 1u64) {
+        for r in 0..rows {
+            let vr = src_vals[r * cols + 2u64 * kx - 1u64]
+            let vi = src_vals[r * cols + 2u64 * kx]
+            yre[r * cols + kx] = vr
+            yim[r * cols + kx] = vi
+            let mr = (rows - r) % rows
+            let mkx = cols - kx
+            yre[mr * cols + mkx] = vr
+            yim[mr * cols + mkx] = -vi
+        }
+    }
+    if cols % 2u64 == 0u64 {
+        let lc: Vec<f64> = Vec.filled<f64>(rows, 0.0)
+        for r in 0..rows {
+            lc[r] = src_vals[r * cols + cols - 1u64]
+        }
+        let (wre, wim) = ccs1_unpack_real_spec(lc.view_of())
+        for r in 0..rows {
+            yre[r * cols + cols / 2u64] = wre[r]
+            yim[r * cols + cols / 2u64] = wim[r]
+        }
+    }
+    (move yre, move yim)
+}
+
+priv fn pack_1d_rows_into(yre: [f64], yim: [f64], rows: u64, cols: u64, depth: i32, scale: f64, mut out: [u8], dstep: u64) {
+    let d_esz1 = cv.elem_size1(cv.make_type(depth, 1))
+    for r in 0..rows {
+        let off = r * cols
+        let c1 = ccs1_from_complex(yre[off..off + cols], yim[off..off + cols])
+        for x in 0..cols {
+            store_num_at(mut out, r * dstep + x * d_esz1, depth, c1[x] * scale)
+        }
+    }
+}
+
+priv fn unpack_1d_rows_to_complex(src_vals: [f64], rows: u64, cols: u64) -> (Vec<f64>, Vec<f64>) {
+    let n = rows * cols
+    let yre: Vec<f64> = Vec.filled<f64>(n, 0.0)
+    let yim: Vec<f64> = Vec.filled<f64>(n, 0.0)
+    for r in 0..rows {
+        let off = r * cols
+        let (re1, im1) = ccs1_unpack_real_spec(src_vals[off..off + cols])
+        for x in 0..cols {
+            yre[off + x] = re1[x]
+            yim[off + x] = im1[x]
+        }
+    }
+    (move yre, move yim)
+}
+
+priv fn pack_ccs_dst(yre: [f64], yim: [f64], rows: u64, cols: u64, rows_mode: bool, one_d_col: bool, depth: i32, scale: f64, mut dbytes: [u8], dstep: u64) {
+    let esz1 = cv.elem_size1(cv.make_type(depth, 1))
+    if rows_mode {
+        pack_1d_rows_into(yre, yim, rows, cols, depth, scale, mut dbytes, dstep)
+        return
+    }
+    if rows == 1u64 {
+        let c1 = ccs1_from_complex(yre[0u64..cols], yim[0u64..cols])
+        for x in 0..cols {
+            store_num_at(mut dbytes, x * esz1, depth, c1[x] * scale)
+        }
+        return
+    }
+    if one_d_col || cols == 1u64 {
+        let c1 = ccs1_from_complex(yre[0u64..rows], yim[0u64..rows])
+        for r in 0..rows {
+            store_num_at(mut dbytes, r * dstep, depth, c1[r] * scale)
+        }
+        return
+    }
+    let col0_c: Vec<f64> = Vec.filled<f64>(rows, 0.0)
+    let col0_i: Vec<f64> = Vec.filled<f64>(rows, 0.0)
+    for r in 0..rows {
+        col0_c[r] = yre[r * cols]
+        col0_i[r] = yim[r * cols]
+    }
+    let col0_ccs = ccs1_from_complex(col0_c.view_of(), col0_i.view_of())
+    let max_kx_pair: u64 = if cols % 2u64 == 1u64 { (cols - 1u64) / 2u64 } else { (cols / 2u64) - 1u64 }
+    for r in 0..rows {
+        let base = r * dstep
+        store_num_at(mut dbytes, base, depth, col0_ccs[r] * scale)
+        for kx in 1..(max_kx_pair + 1u64) {
+            store_num_at(mut dbytes, base + (2u64 * kx - 1u64) * esz1, depth, yre[r * cols + kx] * scale)
+            store_num_at(mut dbytes, base + (2u64 * kx) * esz1, depth, yim[r * cols + kx] * scale)
+        }
+    }
+    if cols % 2u64 == 0u64 && cols >= 2u64 {
+        let lc: Vec<f64> = Vec.filled<f64>(rows, 0.0)
+        let li: Vec<f64> = Vec.filled<f64>(rows, 0.0)
+        for r in 0..rows {
+            lc[r] = yre[r * cols + cols / 2u64]
+            li[r] = yim[r * cols + cols / 2u64]
+        }
+        let last_ccs = ccs1_from_complex(lc.view_of(), li.view_of())
+        for r in 0..rows {
+            store_num_at(mut dbytes, r * dstep + (cols - 1u64) * esz1, depth, last_ccs[r] * scale)
+        }
+    }
+}
+
+/// `cv::dft(src, dst, flags = 0, nonzeroRows = 0)` (`modules/core/src/dxt.cpp:3505`).
+pub fn dft(src: cv.MatView, mut dst: cv.Mat, flags: i32, nonzero_rows: i32) fails { cv.Error } {
+    let typ = src.type()
+    let depth = src.depth()
+    cv.cv_assert(depth == cv.CV_32F || depth == cv.CV_64F, "dft only supports CV_32F or CV_64F")?
+    cv.cv_assert(typ == cv.make_type(depth, 1) || typ == cv.make_type(depth, 2), "dft only supports 1 or 2 channel input")?
+    cv.cv_assert((flags & cv.DFT_COMPLEX_INPUT) == 0 || src.channels() == 2, "DFT_COMPLEX_INPUT requires 2-channel src")?
+
+    let src_cn = src.channels()
+    let inv = (flags & cv.DFT_INVERSE) != 0
+    let dst_cn: i32 = if !inv && src_cn == 1 && (flags & cv.DFT_COMPLEX_OUTPUT) != 0 {
+        2
+    } else if inv && src_cn == 2 && (flags & cv.DFT_REAL_OUTPUT) != 0 {
+        1
+    } else {
+        src_cn
+    }
+    if src.cols == 1 && nonzero_rows > 0 {
+        cv.fail_code(cv.ERR_STS_NOT_IMPLEMENTED, "nonzero_rows with single-column matrix prohibited (dxt.cpp:3491)")?
+    }
+    let dst_typ = cv.make_type(depth, dst_cn)
+    let rows = src.rows.to_u64()
+    let cols = src.cols.to_u64()
+    cv.cv_assert((flags & cv.DFT_COMPLEX_INPUT) == 0 || src_cn == 2, "DFT_COMPLEX_INPUT requires 2-channel src")?
+    dst.create(src.rows, src.cols, dst_typ)?
+    let dstep = dst.step()
+
+    if src.is_empty() {
+        return
+    }
+
+    let rows_flag = (flags & cv.DFT_ROWS) != 0
+    let mode_1d_single = !rows_flag && (rows == 1u64 || cols == 1u64)
+    let one_d_col = mode_1d_single && cols == 1u64 && rows > 1u64
+
+    let vals = read_mat_logical(src)
+    let n_grid = rows * cols
+    let grid_re: Vec<f64> = Vec.filled<f64>(n_grid, 0.0)
+    let grid_im: Vec<f64> = Vec.filled<f64>(n_grid, 0.0)
+    if src_cn == 2 {
+        for i in 0..n_grid {
+            grid_re[i] = vals[2u64 * i]
+            grid_im[i] = vals[2u64 * i + 1u64]
+        }
+    } else {
+        for i in 0..n_grid {
+            grid_re[i] = vals[i]
+        }
+    }
+
+    // Exact `nonzero_rows` handling follows `rowDft` (`dxt.cpp:3073-3098`) and stage order (`init`):
+    // - `count` = rows for `DFT_ROWS` or 2D (`width > 1`), else 1 (single-column already rejected for nz>0).
+    // - Single-stage `rowDft` (`DFT_ROWS` / `OneDim`) and 2D last `rowDft` (`inv && dst_cn == 1`, stages [1,0]):
+    //   zero output rows >= nz (and for forward only transform rows < nz, equivalent for zero rows).
+    // - 2D first `rowDft` (all other 2D modes, stages [0,1]): zero intermediate rows >= nz, i.e. zero
+    //   input rows >= nz before row transform; final `colDft` writes all output rows.
+    let count_nz: u64 = if rows_flag || (rows > 1u64 && cols > 1u64) { rows } else { 1u64 }
+    let nz_eff: u64 = if nonzero_rows <= 0 || nonzero_rows.to_u64() > count_nz { count_nz } else { nonzero_rows.to_u64() }
+    let rowdft_is_last_stage = rows_flag || (inv && dst_cn == 1)
+    if nz_eff < count_nz && (!rowdft_is_last_stage || !inv) {
+        for r in nz_eff..rows {
+            for x in 0..cols {
+                let idx = r * cols + x
+                grid_re[idx] = 0.0
+                grid_im[idx] = 0.0
+            }
+        }
+    }
+
+    if inv && src_cn == 1 {
+        if rows_flag {
+            let (ure, uim) = unpack_1d_rows_to_complex(vals.view_of(), rows, cols)
+            grid_re = move ure
+            grid_im = move uim
+        } else if rows == 1u64 || cols == 1u64 {
+            let (ure, uim) = ccs1_unpack_real_spec(vals.view_of())
+            for i in 0..n_grid {
+                grid_re[i] = ure[i]
+                grid_im[i] = uim[i]
+            }
+        } else {
+            let (ure, uim) = unpack_ccs_to_full(vals.view_of(), rows, cols)
+            grid_re = move ure
+            grid_im = move uim
+        }
+    }
+
+    let (out_re, out_im) = fft_complex_grid(grid_re.view_of(), grid_im.view_of(), rows, cols, inv, rows_flag, one_d_col)
+
+    let scale: f64 = if (flags & cv.DFT_SCALE) != 0 {
+        if rows_flag {
+            1.0 / cols.to_f64()
+        } else if mode_1d_single {
+            if rows == 1u64 { 1.0 / cols.to_f64() } else { 1.0 / rows.to_f64() }
+        } else {
+            1.0 / (rows * cols).to_f64()
+        }
+    } else {
+        1.0
+    }
+
+    let dbytes = dst.buf_mut()
+    if !inv && src_cn == 1 && dst_cn == 1 {
+        pack_ccs_dst(out_re.view_of(), out_im.view_of(), rows, cols, rows_flag, one_d_col, depth, scale, mut dbytes, dstep)
+        return
+    }
+
+    let d_esz1 = cv.elem_size1(depth)
+    let nz_out = nz_eff
+    if dst_cn == 2 && !rows_flag {
+        // 2D FwdRealToComplex / FwdComplexToComplex (and single-row vectors): full interleaved
+        // complex output (verified empirically 100% position match vs oracle on 16..36/36 points).
+        for r in 0..rows {
+            for x in 0..cols {
+                let idx = r * cols + x
+                let base = r * dstep + x * d_esz1 * 2
+                store_num_at(mut dbytes, base, depth, out_re[idx] * scale)
+                store_num_at(mut dbytes, base + d_esz1, depth, out_im[idx] * scale)
+            }
+        }
+        return
+    }
+    if dst_cn == 2 && rows_flag && src_cn == 1 {
+        // `rowDft` single stage (`DFT_ROWS`, `dxt.cpp:3081-3102`): rows i < nz_eff get lower-half
+        // complex pairs written then `complementComplex` fills conjugate upper half (= full Y row).
+        // Rows i >= nz_eff: memset `dst_full_len` bytes = cols + ((cols&1) ? 1 : 2) floats to zero and
+        // leave remaining row-tail bytes untouched (preserving preallocated dst contents).
+        let zero_floats = cols + (if cols % 2u64 == 1u64 { 1u64 } else { 2u64 })
+        for r in 0..rows {
+            for x in 0..cols {
+                let idx = r * cols + x
+                let base = r * dstep + x * d_esz1 * 2
+                if r < nz_out {
+                    store_num_at(mut dbytes, base, depth, out_re[idx] * scale)
+                    store_num_at(mut dbytes, base + d_esz1, depth, out_im[idx] * scale)
+                } else if x * 2u64 < zero_floats {
+                    store_num_at(mut dbytes, base, depth, 0.0)
+                    if x * 2u64 + 1u64 < zero_floats {
+                        store_num_at(mut dbytes, base + d_esz1, depth, 0.0)
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // Real output (inverse CCSToReal / ComplexToReal) and complex-to-complex 2D/1D paths.
+    for r in 0..rows {
+        let block_idx: u64 = if count_nz == rows && (rows_flag || (rows > 1u64 && cols > 1u64)) { r } else { 0u64 }
+        let row_zero = rowdft_is_last_stage && block_idx >= nz_out
+        for x in 0..cols {
+            let idx = r * cols + x
+            let base = r * dstep + x * d_esz1 * dst_cn.to_u64()
+            let vr = if row_zero { 0.0 } else { out_re[idx] * scale }
+            store_num_at(mut dbytes, base, depth, vr)
+            if dst_cn == 2 {
+                let vi = if row_zero { 0.0 } else { out_im[idx] * scale }
+                store_num_at(mut dbytes, base + d_esz1, depth, vi)
+            }
+        }
+    }
+}
+
+/// `cv::idft(src, dst, flags = 0, nonzeroRows = 0)` — `dft` with `DFT_INVERSE` (`dxt.cpp:3555`).
+pub fn idft(src: cv.MatView, mut dst: cv.Mat, flags: i32, nonzero_rows: i32) fails { cv.Error } {
+    dft(src, mut dst, flags | cv.DFT_INVERSE, nonzero_rows)?
+}
+
+/// `cv::getOptimalDFTSize(vecsize)` — exact binary search on `optimalDFTSizeTab` (`dxt.cpp:4644`).
+pub fn get_optimal_dft_size(vecsize: i32) -> i32 {
+    optimal_dft_size_tab_lookup(vecsize)
+}
+
+priv fn cmul_val(a_re: f64, a_im: f64, b_re0: f64, b_im0: f64, conj_b: bool) -> (f64, f64) {
+    let b_im = if conj_b { -b_im0 } else { b_im0 }
+    (a_re * b_re0 - a_im * b_im, a_re * b_im + a_im * b_re0)
+}
+
+/// `cv::mulSpectrums(a, b, c, flags, conjB)` (`modules/core/src/dxt.cpp:3719` and
+/// `MUL_SPECTRUMS_ROW`/`MUL_SPECTRUMS_COL` macros).
+pub fn mul_spectrums(a: cv.MatView, b: cv.MatView, mut dst: cv.Mat, flags: i32, conj_b: bool) fails { cv.Error } {
+    let typ = a.type()
+    cv.cv_assert(typ == b.type() && a.rows == b.rows && a.cols == b.cols, "mulSpectrums type or size mismatch")?
+    let depth = a.depth()
+    let cn = a.channels()
+    cv.cv_assert(typ == cv.make_type(depth, 1) || typ == cv.make_type(depth, 2), "mulSpectrums type must be 32F/64F 1 or 2 channels")?
+    dst.create(a.rows, a.cols, typ)?
+    if a.is_empty() {
+        return
+    }
+
+    let rows0 = a.rows.to_u64()
+    let cols0 = a.cols.to_u64()
+    let a_cont = a.is_continuous()
+    let b_cont = b.is_continuous()
+    let d_cont = dst.is_continuous()
+    let is_1d = (flags & cv.DFT_ROWS) != 0 || rows0 == 1u64 || (cols0 == 1u64 && a_cont && b_cont && d_cont)
+    let (rows_eff, cols_eff) = if is_1d && (flags & cv.DFT_ROWS) == 0 {
+        (1u64, cols0 + rows0 - 1u64)
+    } else {
+        (rows0, cols0)
+    }
+
+    let is_cn1 = cn == 1
+    let j0: u64 = if is_cn1 { 1u64 } else { 0u64 }
+    let j1 = cols_eff * cn.to_u64() - (if cols_eff % 2u64 == 0u64 && is_cn1 { 1u64 } else { 0u64 })
+
+    let esz1 = a.elem_size1()
+    let sa = a.step()
+    let sb = b.step()
+    let sd = dst.step()
+
+    let ab = a.bytes_view()
+    let bb = b.bytes_view()
+    let dbytes = dst.buf_mut()
+
+    if !is_1d && is_cn1 {
+        // Column special columns (col 0 and Nyquist col when cols even): `MUL_SPECTRUMS_COL` with
+        // `#define VAL(buf, elem) (((T*)((char*)data ## buf + (step ## buf * (elem))))[0])` (`dxt.cpp:3602`):
+        // `elem` is the ROW index `r` scaled by byte row stride `step`, paired consecutive rows (j, j+1)
+        // hold (re, im) of vertical CCS spectrum; `data` base offset is column byte offset `c_col * esz1`.
+        for c_col in 0..cols_eff {
+            let is_special = c_col == 0u64 || ((cols_eff % 2u64 == 0u64) && c_col == cols_eff - 1u64)
+            if is_special {
+                let cbase = c_col * esz1
+                let v0 = load_num_at(ab, cbase, depth) * load_num_at(bb, cbase, depth)
+                store_num_at(mut dbytes, cbase, depth, v0)
+                let jmax = if rows0 >= 2u64 { rows0 - 2u64 } else { 0u64 }
+                loop (j: u64 = 1u64) {
+                    if j > jmax { break }
+                    let oa = j * sa + cbase
+                    let ob = j * sb + cbase
+                    let od = j * sd + cbase
+                    let (cr, ci) = cmul_val(load_num_at(ab, oa, depth), load_num_at(ab, oa + sa, depth), load_num_at(bb, ob, depth), load_num_at(bb, ob + sb, depth), conj_b)
+                    store_num_at(mut dbytes, od, depth, cr)
+                    store_num_at(mut dbytes, od + sd, depth, ci)
+                    continue(j + 2u64)
+                }
+                if rows0 % 2u64 == 0u64 && rows0 > 0u64 {
+                    let last = (rows0 - 1u64) * sa + cbase
+                    let last_b = (rows0 - 1u64) * sb + cbase
+                    let last_d = (rows0 - 1u64) * sd + cbase
+                    let vl = load_num_at(ab, last, depth) * load_num_at(bb, last_b, depth)
+                    store_num_at(mut dbytes, last_d, depth, vl)
+                }
+            }
+        }
+    }
+
+    for r in 0..rows_eff {
+        let ra = r * sa
+        let rb = r * sb
+        let rd = r * sd
+        if is_1d && is_cn1 {
+            let v0 = load_num_at(ab, ra, depth) * load_num_at(bb, rb, depth)
+            store_num_at(mut dbytes, rd, depth, v0)
+        }
+        loop (j: u64 = j0) {
+            if j >= j1 { break }
+            let oa = ra + j * esz1
+            let ob = rb + j * esz1
+            let od = rd + j * esz1
+            let (cr, ci) = cmul_val(load_num_at(ab, oa, depth), load_num_at(ab, oa + esz1, depth), load_num_at(bb, ob, depth), load_num_at(bb, ob + esz1, depth), conj_b)
+            store_num_at(mut dbytes, od, depth, cr)
+            store_num_at(mut dbytes, od + esz1, depth, ci)
+            continue(j + 2u64)
+        }
+        if is_1d && is_cn1 && cols_eff % 2u64 == 0u64 {
+            let off = cols_eff - 1u64
+            let vn = load_num_at(ab, ra + off * esz1, depth) * load_num_at(bb, rb + off * esz1, depth)
+            store_num_at(mut dbytes, rd + off * esz1, depth, vn)
+        }
+    }
+}

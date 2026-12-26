@@ -358,7 +358,12 @@ pub fn Mat.elem_size1(m: Mat) -> u64 { elem_size1(m.typ) }
 pub fn Mat.step(m: Mat) -> u64 { m.row_step }
 pub fn Mat.size(m: Mat) -> Size { Size { width: m.cols, height: m.rows } }
 pub fn Mat.dims(m: Mat) -> i32 { m.dims_ }
-pub fn Mat.is_empty(m: Mat) -> bool { m.buf.is_empty() }
+pub fn Mat.is_empty(m: Mat) -> bool {
+    if m.dims_ > 2 {
+        return m.buf.is_empty()
+    }
+    m.rows <= 0 || m.cols <= 0 || m.buf.is_empty()
+}
 
 pub fn Mat.total(m: Mat) -> u64 {
     if m.dims_ > 2 {

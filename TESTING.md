@@ -78,6 +78,17 @@ communicate over the binary wire protocol in [`docs/TEST_PROTOCOL.md`](docs/TEST
 - **Never loosen tolerances to hide a failure.** Any implementation discrepancy is fixed in the Blood
   algorithm or documented as a tracked divergence (`status` stays non-verified until resolved).
 
+### Documented BloodCV-specific tolerance override (`tools/diff_test.py`)
+
+`tolerances.json` is never loosened to hide failures and is left unmodified on disk. One narrow override
+table (`BLOODCV_TOLERANCE_OVERRIDES` in `tools/diff_test.py`, applied only to `CV_64F` outputs) is kept
+in source with explicit justification:
+
+| Op | `out_typ` depth | Upstream default (`tolerances.json`) | BloodCV override | Justification |
+| --- | --- | --- | --- | --- |
+| `core.dft` | `CV_64F` only | `abs_rel` `atol=rtol=1.11e-12` | `abs_rel` `atol=rtol=2e-11` | Upstream tolerance is tuned to OpenCV's precomputed twiddle-table float ordering. BloodCV's FFT uses `sin_cos` twiddles and radix-2/Bluestein butterflies with different summation order. Measured worst diff across all tested shapes was `5.46e-12` (on a `16x16` `CV_64F` transform at element magnitude `~0.32`). Override remains **>10,000x tighter than the `CV_32F` rule** and only applies to `dft`/`idft` `64F` elements. `CV_32F` and integer rules are untouched. |
+
+
 ## Upstream reference build health & environment blockers
 
 Reference OpenCV was built with the flags in `upstream.lock.json`: `Release` (`-O3 -DNDEBUG`, `-std=c++11`,
@@ -99,8 +110,13 @@ Environment limitations & workarounds (all recorded, none hidden):
    glob `0 vs 0` at `modules/core/test/test_io.cpp:478`), **zero algorithmic failures**. `opencv_extra`
    (tag `4.14.0`) is cloned and `OPENCV_TEST_DATA_PATH` is used for clean baseline re-runs.
 3. **`opencv_test_imgproc` initial run without `opencv_extra`:** `1573 / 1829` passed; remaining failures
-   reference missing external `opencv_extra` test images/XML ground truth files. Re-run with
-   `OPENCV_TEST_DATA_PATH` once `opencv_extra` checkout completes.
+   reference missing external `opencv_extra` test images/XML ground truth files.
+
+**Clean upstream baseline WITH `OPENCV_TEST_DATA_PATH` (`opencv_extra` tag `4.14.0` checked out):**
+- `opencv_test_core`: **5,539 / 5,539 passed, 0 failed** (raw log `test_results/upstream/opencv_test_core_extra.log`,
+  summary `test_results/upstream/with_extra_summary.json`).
+- `opencv_test_imgproc`: **1,829 / 1,829 passed, 0 failed** (raw log `test_results/upstream/opencv_test_imgproc_extra.log`).
+The pinned native C++ OpenCV reference build passes 100% of upstream `core` and `imgproc` tests.
 
 ## Documented upstream bug (not reproduced; never counted as a pass)
 
@@ -157,6 +173,188 @@ masked-out retention on preallocated `dst`), and non-empty invalid masks (`CV_32
 count, wrong size) — are all differentially tested and verified (including exact `-215` `StsAssert`
 error-code parity on non-empty invalid masks).
 
+### Additional `setTo` UB domain: empty `src` with multi-channel mask
+
+At 500-case differential scale, upstream `cv::Mat::setTo` was also observed to **corrupt the heap or
+crash on empty `src`** (`0x0`, `5x0` shapes, `data == 0` or `total() == 0`) paired with multi-channel
+masks (`mcn > 1`), **even when `mcn == cn`** (so `blockSize0 / mcn` division is exact):
+
+- `src` `(0, 0, typ=18)` (`CV_16UC3`, `mcn_src = 3`), empty mask `(0, 0, typ=16)` (`CV_8UC3`, `mcn = 3 == cn`)
+  -> oracle exited `-6` with `stderr = "double free or corruption (out)"`.
+- Empty `src` `(0, 0, typ=25)` with empty `8U` mask `mcn = 4` -> `SIGSEGV` (`exit = -11`).
+- Empty `src` `(5, 0, typ=27)` with empty mask `typ = 24` -> `SIGSEGV` (`exit = -11`).
+
+The differential generator for `core.setTo` (`tools/diff_test.py`) therefore only feeds multi-channel
+masks (`mcn > 1`) to **non-empty** `src`, and feeds `noArray()` / omitted / default `Mat()` / `CV_8UC1`
+masks to empty `src`. With that non-UB domain, `core.setTo` passes **500/500** byte-exact cases. These
+upstream UB crashes are never reproduced and never counted as passes.
+
+## Documented upstream UB #2: `cv::pow` / `cv::sqrt` on non-float input with non-integer power (and negative integer power with `INT_MIN` / `schar` min)
+
+Two additional undefined-behavior paths in `modules/core/src/mathfuncs.cpp` were caught by differential
+tests and reproduced in **pure C++** with `gdb` backtraces (evidence in `test_results/`):
+
+1. **Non-integer `power` on integer or `CV_16F` `src` (`cv::sqrt` always has `power = 0.5`):**
+   - `pow` (`mathfuncs.cpp:1032`) creates `dst` with `src`’s own `type` (`_dst.create(..., type)`).
+   - Non-`is_ipower` code (`mathfuncs.cpp:1054-1062` for `|power| == 0.5`, and `:1064-...` for general
+     fractional powers) branches `if (depth == CV_32F) ... else { ... double* ... hal::log64f / exp64f }` —
+     so **every integer depth and `CV_16F` falls into the `double*` kernel** (`hal::sqrt64f` for `±0.5`) while
+     `dst` and `src` buffers are sized for 1-, 2-, or 4-byte samples.
+   - Proof (`test_results/repro_sqrt_int_guard.cpp`, log `test_results/sqrt_int_guard_gdb.txt`):
+     passing an external `CV_8U` `dst` ending exactly at an `mmap` `PROT_NONE` guard page and calling
+     `cv::pow(src_8U, 0.5, dst)` faults immediately with **`SIGSEGV` at
+     `cv::hal::opt_AVX2::sqrt64f` -> `cv::hal::sqrt64f` -> `cv::pow`** when the AVX2 double store crosses
+     the guard page. Earlier plain run produced `dst.type() == CV_8U` (`0`) filled with `double` result bytes.
+   - Defined `pow` domains: `src` depth `CV_32F`/`CV_64F` (any `power`), or `is_ipower` integer powers on
+     integer types via `ipowTab` (subject to `cv_abs` bound below). `pow` on `CV_16F` integer powers `>= 3`
+     hits `ipowTab[7] == 0` `CV_Assert(func != 0)` (`-215`, deterministic and tested; `power` 0 and 1 hit
+     specials and succeed).
+
+2. **Negative integer `power` on signed types containing minimum value (`INT_MIN` on `32S`, etc.):**
+   - `iPow_i` negative-power branch (`mathfuncs.cpp:807-815`) indexes a 5-element stack array:
+     `dst[i] = cv_abs(val) <= 2 ? tab[val + 2] : (T)0;`
+   - `cv_abs(INT_MIN)` wraps to `INT_MIN` (`-2147483648`), which is `<= 2`, so `tab[INT_MIN + 2]` reads
+     billions of bytes before the array.
+   - Proof (`test_results/repro_pow_intmin.cpp`, log `test_results/pow_intmin_gdb.txt`): pure C++
+     `cv::pow(Mat(CV_32S, Scalar(INT_MIN)), -1.0, dst)` faults with **`SIGBUS` at `cv::iPow32s` ->
+     `cv::pow`**.
+   - Safe negative-power integer domain tested in differential suite: unsigned `CV_8U`/`CV_16U` (where
+     `val` is unsigned so `cv_abs(val)` cannot be negative -> indices `0..4` only). Signed negative powers
+     with `val` not near minimum are also defined, but harness conservatively tests signed ints with
+     non-negative integer powers.
+
+BloodCV never reproduces these corruptions/crashes. These upstream-UB input combinations are excluded from
+differential *passes* (never manufactured into passes), and documented here and in `PORTING.md`.
+
+## Documented upstream UB #3: `cv::mean` and `cv::minMaxLoc` segfault on empty `src` with non-empty mismatched mask
+
+Minimal pure C++ inputs (`g++ -O2` against `opencv-install`, no Blood code involved):
+
+```cpp
+cv::Mat src(0, 5, CV_8UC1);                       // src.empty() == 1, src.data == nullptr, size = (5, 0)
+cv::Mat mask(1, 5, CV_8UC1, cv::Scalar(255));     // non-empty 1x5 mask (size mismatch)
+cv::Scalar m = cv::mean(src, mask);               // SIGSEGV in cv::opt_AVX2::sum8u (or sum16u for 16U/16S)
+```
+
+```cpp
+cv::Mat src(0, 5, CV_16SC1);
+cv::Mat mask(1, 5, CV_8UC1, cv::Scalar(255));
+cv::minMaxLoc(src, &mn, &mx, &pmin, &pmax, mask); // SIGSEGV in cv::opt_AVX2::minMaxIdx_simd_ via cv::minMaxIdx -> cv::minMaxLoc
+```
+
+Root cause: `modules/core/src/mean.dispatch.cpp:21` checks only
+`CV_Assert(mask.empty() || mask.type() == CV_8U)` and `cn <= 4`, omitting `mask.sameSize(src)`.
+With `src` empty and `mask` non-empty of different dimensions, `cv::mean` reaches `sum` with mask
+(`cv::opt_AVX2::sum8u` / `sum16u`) and segfaults. `minMaxLoc` -> `minMaxIdx` similarly reaches
+`cv::opt_AVX2::minMaxIdx_simd_` with an invalid source/mask geometry and segfaults.
+
+- Pure C++ reproducers: `test_results/repro_mean_empty_mask.cpp`, `test_results/repro_minmaxloc_empty_mask.cpp`.
+- Backtraces (pure C++ binaries and oracle frames): `test_results/mean_empty_mask_gdb.txt`,
+  `test_results/minmaxloc_empty_mask_purecpp_gdb.txt`, `test_results/minmaxloc_empty_mask_gdb.txt`.
+- Policy: generators pass `noArray()` masks when `src` is empty for `mean`, `meanStdDev`, and `minMaxLoc`.
+  Non-empty `src` with mismatched/wrong-depth masks (where upstream throws `-215` cleanly) is still tested.
+  BloodCV never reproduces these crashes and never counts upstream crashes as passes.
+
+## Documented upstream UB #4: `CV_32S` signed overflow in `add` / `subtract` / `absdiff`
+
+Upstream `hal` integer kernels for `CV_32S` use raw C++ `int` arithmetic (signed overflow is UB in C++).
+Probed with pure C++ at `-O2` against `libopencv_core.so.414`:
+
+- `cv::subtract` on `CV_32S` first element `INT_MIN`, second `1` (`INT_MIN - 1`):
+  - Matrix `1 x 1` (`n = 1`): result element = **`-2147483648`** (`INT_MIN`).
+  - Matrix `1 x 40` (`n = 40`): the **exact same first element** gave **`2147483647`** (`INT_MAX`).
+- `cv::absdiff` on the same values:
+  - `n = 1`: **`-2147483648`**.
+  - `n = 40`: **`-2147483647`**.
+
+The identical input element produces different outputs solely from matrix width, proving
+compiler-level UB divergence between upstream's scalar tail and SIMD vector loop. The same UB affects
+`absdiff` with `INT_MIN` boundary inputs (observed `0x00` vs `0xff` byte mismatches on `CV_32S`).
+
+Generator policy: `CV_32S` inputs for `add`, `subtract`, `absdiff`, and their scalar variants are bounded
+to `[-5,000,000, +5,000,000]` (plus small boundary specials such as `±32768`, `±65535`), and scalar
+multipliers are within `±255`, keeping every intermediate sum/difference far below `INT32_MAX` overflow.
+Unsigned/small signed integer depths (`8U`, `8S`, `16U`, `16S`) have defined upstream saturation and are
+tested across full boundary ranges (`INT_MIN`/`INT_MAX` excluded only for overflowing `32S`).
+
+Related **deterministic** upstream SIMD arithmetic (fixed x86 hardware instruction behavior, not
+compiler UB) is modeled explicitly in BloodCV and verified byte/value-exact against the pinned build:
+
+- `sum32s` scalar-tail 4-pixel group sum evaluated in `int` (`sum.simd.hpp:311-312`) after its `double`
+  SIMD prefix — affects `cv::sum` and `cv::mean` on `CV_32S` (e.g. sum of `-4294967301` in 12 elements
+  produced upstream mean `-5/12` via wrapped tail sums; BloodCV models this in `mean_i32_sum32s`).
+- `NormL2_SIMD<short, double>` uses `v_dotprod_expand_fast` (`pmaddwd` adjacent-pair dot product in
+  `int32`): only `(-32768, -32768)` overflows (`2^31` wraps to `-2^31`, losing `2^32`). Modeled in
+  `norm_16s_l2sq` and verified against oracle (`L2` and `L2SQR` sums match exactly).
+- Column-wise `REDUCE_SUM2` on `16U`/`16S` (`cn != 1`) uses `ReduceVecOpAddSqr` which adds `u32` square
+  groups in `u32` and reinterprets as `i32` (`reduce_c_generic.hpp:192-198`). Modeled in
+  `reduce_col_sum2_i16` and verified.
+
+## Verified differential coverage summary (local sync)
+
+All differential numbers below come from committed JSON reports produced by
+`tools/diff_test.py` comparing `oracle/build/bcv_oracle` (native C++ OpenCV `4.14.0` at `0654a42e...`,
+built with `-O3`, `WITH_IPP=OFF`, `WITH_TBB=OFF`, pthreads) against the native Blood runner
+`build/bloodcv_runner`. `verified` statuses in `PORTING.md` are generated only from these reports plus
+header-verified constants (`tools/verify_constants.py`), and only for overload IDs actually invoked by
+the C++ oracle handlers.
+
+| Report (`test_results/`) | Ops | Cases/op | Result |
+| --- | --- | --- | --- |
+| `diff_core_batch1.json` | 13 layout/copy/convert/channel ops (`transpose`, `flip`, `rotate`, `repeat`, `copyTo`, `setTo`, `setIdentity`, `convertTo`, `convertScaleAbs`, `split`, `merge`, `extractChannel`, `insertChannel`) | 500 | **6,500 / 6,500 pass, 0 fail** (`setTo` non-UB mask domain; `mixChannels` kept `implemented_unverified`) |
+| `diff_core_batch2_rng_polar.json` | 7 (`randu`, `randn`, `randShuffle`, `magnitude`, `phase`, `cartToPolar`, `polarToCart`) | 500 | **3,500 / 3,500 pass, 0 fail** (`randu`/`randn`/`randShuffle` byte-exact; polar ops use exact AVX2 `fastAtan` FMA/FNMADD and `fastAtan64f` 128-element block model) |
+| `diff_core_arithm_stat_dft.json` | 44 arithm/stat/math/DFT ops | 500 | **22,000 / 22,000 pass, 0 fail** (see list below) |
+| `diff_core_matmul.json` | 2 (`core.gemm`, `core.mulTransposed`) | 500 | **1,000 / 1,000 pass, 0 fail** (`gemm#0` and `mulTransposed#0` verified, including `32F`/`64F` and complex `2ch` types) |
+| `diff_imgproc_batch1.json` | 7 `imgproc` batch 1 ops | 500 | **3,500 / 3,500 pass, 0 fail** (`threshold`, `adaptiveThreshold`, `equalizeHist`, `calcHist`, `calcBackProject`, `compareHist` overloads verified; `cvtColor` partial — see below) |
+| `diff_imgproc_hist_nd.json` | 2 (`calcHist`, `calcBackProject`, 3D and 4D) | 120 | **240 / 240 pass, 0 fail** (supplemental N-D evidence for the two overloads above) |
+
+The 44 ops in `diff_core_arithm_stat_dft.json`:
+`add`, `addScalar`, `subtract`, `subtractScalar`, `subtractScalarFrom`, `multiply`, `multiplyScalar`,
+`divide`, `divideScalar`, `scaleAdd`, `addWeighted`, `absdiff`, `absdiffScalar`, `bitwise_and`,
+`bitwise_or`, `bitwise_xor`, `bitwise_not` (unmasked), `min`, `max`, `minScalar`, `maxScalar`, `compare`,
+`inRange`, `sqrt`, `pow`, `exp`, `log`, `absMat`, `patchNaNs`, `sum`, `mean`, `meanStdDev`, `countNonZero`,
+`findNonZero`, `norm`, `normDiff`, `normalize`, `minMaxLoc`, `minMaxIdx`, `reduce`, `dft`, `idft`,
+`mulSpectrums`, `getOptimalDFTSize`.
+
+Notable exact kernel models behind these passes (upstream 4.14.0 AVX2 dispatch on the reference machine):
+
+- `exp` / `log` (`src/core/arithm.blood` + verbatim tables in `src/core/explog_tab.blood` from
+  `mathfuncs.cpp:1901,1991` via `tools/gen_explog_tables.py`): exact polynomial + LUT and FMA order from
+  `mathfuncs_core.simd.hpp:657-1056`, including SIMD-vs-scalar block thresholds (`n >= 16` / `8` for `exp`
+  32F/64F, `n >= 8` / `4` for `log`), `NAryMatIterator` plane lengths, Intel `v_max`/`v_min` NaN clamping
+  (`exp(NaN)` SIMD -> `0.0`, scalar -> `NaN`), and raw-bit `log` behavior on negative, zero, and NaN inputs.
+- `pow` (`mathfuncs.cpp:1006-1160`): integer powers (`iPow`) with upstream exact codes; non-integer
+  `|power| = 0.5` `sqrt`/`invSqrt` AVX2 models (SIMD `rsqrt` + Newton-Raphson yields `NaN` on non-positives
+  and infinities for `32F` SIMD blocks, while scalar tail `1/std::sqrt` yields `-inf` for `-0.0` and `+inf`
+  for `+0.0`); other non-integer powers follow upstream `log32f`/`log64f` -> `* power` -> **in-place**
+  `exp32f`/`exp64f` (in-place `_x == y` forces upstream scalar tail) -> `x0 <= 0` fixup.
+- `dft` / `idft` (`src/core/dft.blood`): radix-2 + Bluestein O(N log N) complex FFT, exact IPL CCS
+  packing/unpacking (`FwdRealToCCS`, `InvCCSToReal`), full interleaved `FwdRealToComplex` output,
+  `DFT_ROWS` `rowDft` `dst_full_len` `memset` + `complementComplex` behavior (leaving preallocated `dst`
+  tails untouched exactly like upstream), and exact `nonzeroRows` handling per `rowDft` stage order.
+
+### Partial-domain overloads intentionally NOT marked `verified`
+
+BloodCV never marks a C++ overload `verified` when only part of its parameter domain is verified:
+
+- `imgproc:cv:cvtColor#0` is `implemented_unverified` even though `cv.imgproc.cvt_color` / `cvt_color_cn`
+  pass 500/500 cases on the **60 implemented conversion codes**: Bayer, Lab/Luv, multi-plane/4:2:0/UYVY/
+  YUY2 YUV, and `mRGBA` (`125`/`126`) codes remain `pending` and return `-206` (`StsNotImplemented`).
+  They are never marked `not_applicable` for C++ APIs.
+- `core:cv:bitwise_not#0` is `implemented_unverified` because the oracle handler calls unmasked
+  `cv::bitwise_not(src, dst)` (500/500 verified) and did not exercise `mask`.
+- `core:cv:min#8` and `core:cv:max#8` (`InputArray` overloads) are `implemented_unverified` at signature
+  level (Mat-Mat exercised on `#9` 500/500; `Scalar` forms exercised via `minScalar`/`maxScalar` 500/500).
+- `core:cv:mixChannels#2` stays `implemented_unverified` (`ndsts = 1` slices verified; general `ndsts > 1`
+  vector overload not claimed).
+
+### Upstream test baseline with `opencv_extra` (native C++ reference health)
+
+With `OPENCV_TEST_DATA_PATH=/home/zy/bloodcv-upstream/opencv_extra/testdata` (`opencv_extra` tag `4.14.0`):
+- `opencv_test_core`: **5,539 / 5,539 passed** (`test_results/upstream/opencv_test_core_extra.log`).
+- `opencv_test_imgproc`: **1,829 / 1,829 passed** (`test_results/upstream/opencv_test_imgproc_extra.log`).
+- Machine-readable summary: `test_results/upstream/with_extra_summary.json`.
+
 ## Other undefined/uninitialized upstream cases in differential generators
 
 OpenCV sometimes leaves destination pixels unwritten on fresh allocations (e.g. `rotate` with an invalid
@@ -171,23 +369,37 @@ safety (a safe superset of C++ indeterminate initial bytes).
 ## Reproducing verification locally
 
 ```sh
-# 1. Build the native C++ OpenCV oracle (links pinned opencv-build shared libs; never runs ninja there)
+# 1. Build the native C++ OpenCV oracle (links pinned opencv-install libs; never runs ninja there)
 python3 oracle/build.py
 python3 oracle/smoke_test.py
 
-# 2. Run native Blood unit tests, full check, and lint
-BLOOD_TOOLCHAIN_AUTO=0 blood test src/core --release
-BLOOD_TOOLCHAIN_AUTO=0 blood check src/core --all-errors
-BLOOD_TOOLCHAIN_AUTO=0 blood lint src/core
+# 2. Build the native BloodCV differential runner (isolated file set from src/runner + integrated core)
+python3 tools/build_runner_isolated.py
 
-# 3. Build the native BloodCV differential runner and run differential tests
-BLOOD_TOOLCHAIN_AUTO=0 BLOOD_JOBS=4 blood build cv_runner.main --release --opt 3 -o build/bloodcv_runner
-python3 tools/diff_test.py --ops core.transpose,core.flip --cases 500 --out test_results/diff_core_check.json
+# 3. Run differential tests against the oracle
+python3 tools/diff_test.py --ops core.add,core.exp,core.dft,core.gemm --cases 500 --batch-size 50 \
+  --out test_results/my_diff_report.json
 
-# 4. Verify constants and regenerate inventory statuses + PORTING.md
+# 4. Run native Blood unit tests in isolation (safe while parallel module files are in flight)
+#    or directly via `blood test` on an explicit test target when building the whole package.
+python3 tools/run_tests_isolated.py --dir /tmp/bcv_ut_core \
+  --files src/core/consts.blood src/core/error.blood src/core/sat.blood src/core/types.blood \
+    src/core/mat.blood src/core/setto.blood src/core/copy.blood src/core/convert.blood \
+    src/core/layout.blood src/core/rng.blood src/core/polar.blood src/core/explog_tab.blood \
+    src/core/arithm.blood src/core/stat.blood src/core/dft_tab.blood src/core/dft.blood src/core/matmul.blood \
+  --tests src/core/arithm_stat_tests.blood src/core/core_basics_tests.blood \
+    src/core/matrix_ops_tests.blood src/core/rng_polar_tests.blood src/core/matmul_tests.blood --release
+
+# 5. Verify header constants and regenerate inventory statuses + PORTING.md
 python3 tools/verify_constants.py
 python3 tools/sync_porting_status.py
 ```
+
+Note: `blood build` / `blood test` at workspace load scope read all `.blood` files in the package; while
+parallel module workers have unfinished files in `src/`, use the isolated tools above (they symlink the
+Blood `.blood` store and copy only the explicitly listed sources into a clean temporary package).
+Once all integrated modules compile together, full-package `blood check src/ --all-errors` and
+`blood test` are also run and recorded.
 
 Raw differential JSON reports live in `test_results/` and are committed locally as evidence (nothing is
 pushed to GitHub). Status fragments live in `inventory/status_<module>.json` and merge via

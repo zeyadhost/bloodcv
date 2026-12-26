@@ -1,0 +1,17 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+  <https://debuginfod.cachyos.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/libthread_db.so.1".
+src.empty()=1 mask.empty()=0
+
+Program received signal SIGSEGV, Segmentation fault.
+0x00007ffff7c08a87 in void cv::opt_AVX2::minMaxIdx_simd_<short, cv::hal_AVX2::v_int16x16, cv::hal_AVX2::v_uint16x16, unsigned short, int>(short const*, unsigned char const*, int*, int*, unsigned long*, unsigned long*, int, unsigned long, int, int) [clone .constprop.0] () from /home/zy/bloodcv-upstream/opencv-install/lib/libopencv_core.so.414
+#0  0x00007ffff7c08a87 in void cv::opt_AVX2::minMaxIdx_simd_<short, cv::hal_AVX2::v_int16x16, cv::hal_AVX2::v_uint16x16, unsigned short, int>(short const*, unsigned char const*, int*, int*, unsigned long*, unsigned long*, int, unsigned long, int, int) [clone .constprop.0] () from /home/zy/bloodcv-upstream/opencv-install/lib/libopencv_core.so.414
+#1  0x00007ffff7a59841 in cv::minMaxIdx(cv::_InputArray const&, double*, double*, int*, int*, cv::_InputArray const&) () from /home/zy/bloodcv-upstream/opencv-install/lib/libopencv_core.so.414
+#2  0x00007ffff7a59fc3 in cv::minMaxLoc(cv::_InputArray const&, double*, double*, cv::Point_<int>*, cv::Point_<int>*, cv::_InputArray const&) () from /home/zy/bloodcv-upstream/opencv-install/lib/libopencv_core.so.414
+#3  0x0000555555555203 in main ()

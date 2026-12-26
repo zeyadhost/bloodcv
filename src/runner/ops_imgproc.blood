@@ -1,0 +1,51 @@
+namespace cv_runner
+
+priv fn ensure_slots_ip(mut pre: Vec<cv.Mat>, n: u64) {
+    loop (i: u64 = pre.len()) {
+        if i >= n {
+            break
+        }
+        pre.push(cv.Mat.empty())
+        continue(i + 1u64)
+    }
+}
+
+/// Dispatches `imgproc.*` oracle ops to native Blood `cv.imgproc.*` implementations.
+pub fn dispatch_imgproc(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pre: Vec<cv.Mat>) -> OpOut fails { cv.Error } {
+    let out = OpOut { status: 0, mats: move pre, scalars: Vec.new<f64>(), ints: Vec.new<i64>() }
+
+    if op == "imgproc.cvtColor" {
+        ensure_slots_ip(mut out.mats, 1u64)
+        cv.imgproc.cvt_color_cn(in_view(ins, 0u64), mut out.mats[0], p_i64(params, 0u64, 6).to_i32(), p_i64(params, 1u64, 0).to_i32())?
+    } else if op == "imgproc.threshold" {
+        ensure_slots_ip(mut out.mats, 1u64)
+        let t = cv.imgproc.threshold(in_view(ins, 0u64), mut out.mats[0], p_f64(params, 0u64, 128.0), p_f64(params, 1u64, 255.0), p_i64(params, 2u64, 0).to_i32())?
+        out.scalars.clear()
+        out.scalars.push(t)
+    } else if op == "imgproc.adaptiveThreshold" {
+        ensure_slots_ip(mut out.mats, 1u64)
+        cv.imgproc.adaptive_threshold(in_view(ins, 0u64), mut out.mats[0], p_f64(params, 0u64, 255.0), p_i64(params, 1u64, 0).to_i32(), p_i64(params, 2u64, 0).to_i32(), p_i64(params, 3u64, 11).to_i32(), p_f64(params, 4u64, 2.0))?
+    } else if op == "imgproc.equalizeHist" {
+        ensure_slots_ip(mut out.mats, 1u64)
+        cv.imgproc.equalize_hist(in_view(ins, 0u64), mut out.mats[0])?
+    } else if op == "imgproc.calcHist" {
+        ensure_slots_ip(mut out.mats, 1u64)
+        let ch = p_i64vec_d(params, 0u64, [0])
+        let hs = p_i64vec_d(params, 1u64, [256])
+        let rg = p_f64vec_d(params, 2u64, [0.0, 256.0])
+        let acc = p_i64(params, 3u64, 0) != 0
+        cv.imgproc.calc_hist(in_view(ins, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0], ch.view_of(), hs.view_of(), rg.view_of(), acc)?
+    } else if op == "imgproc.calcBackProject" {
+        ensure_slots_ip(mut out.mats, 1u64)
+        let ch = p_i64vec_d(params, 0u64, [0])
+        let rg = p_f64vec_d(params, 1u64, [0.0, 256.0])
+        cv.imgproc.calc_back_project(in_view(ins, 0u64), in_view(ins, 1u64), mut out.mats[0], ch.view_of(), rg.view_of(), p_f64(params, 2u64, 1.0))?
+    } else if op == "imgproc.compareHist" {
+        let v = cv.imgproc.compare_hist(in_view(ins, 0u64), in_view(ins, 1u64), p_i64(params, 0u64, 0).to_i32())?
+        out.scalars.clear()
+        out.scalars.push(v)
+    } else {
+        out.status = STATUS_NOT_IMPLEMENTED_BLOOD
+    }
+    out
+}

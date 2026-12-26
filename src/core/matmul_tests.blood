@@ -1,0 +1,463 @@
+namespace cv
+
+priv fn mm_f32(rows: i32, cols: i32, vals: [f64]) -> Mat fails { Error } {
+    let m = Mat.new2(rows, cols, CV_32FC1)?
+    for i in 0..vals.len() {
+        m.set_val(i / cols.to_u64(), i % cols.to_u64(), 0u64, vals[i])
+    }
+    m
+}
+
+priv fn mm_f64(rows: i32, cols: i32, vals: [f64]) -> Mat fails { Error } {
+    let m = Mat.new2(rows, cols, CV_64FC1)?
+    for i in 0..vals.len() {
+        m.set_val(i / cols.to_u64(), i % cols.to_u64(), 0u64, vals[i])
+    }
+    m
+}
+
+priv fn mm_complex(rows: i32, cols: i32, typ: i32, vals: [f64]) -> Mat fails { Error } {
+    let m = Mat.new2(rows, cols, typ)?
+    for i in 0..(rows * cols).to_u64() {
+        m.set_val(i / cols.to_u64(), i % cols.to_u64(), 0u64, vals[i * 2u64])
+        m.set_val(i / cols.to_u64(), i % cols.to_u64(), 1u64, vals[i * 2u64 + 1u64])
+    }
+    m
+}
+
+priv fn mm_int(rows: i32, cols: i32, typ: i32, vals: [i32]) -> Mat fails { Error } {
+    let m = Mat.new2(rows, cols, typ)?
+    for i in 0..vals.len() {
+        m.set_val(i / cols.to_u64(), i % cols.to_u64(), 0u64, vals[i].to_f64())
+    }
+    m
+}
+
+priv fn mm_check(v: MatView, exp: [f64], tol: f64) {
+    let cn = v.channels().to_u64()
+    assert v.rows.to_u64() * v.cols.to_u64() * cn == exp.len()
+    let idx = 0u64
+    for r in 0..v.rows.to_u64() {
+        for c in 0..v.cols.to_u64() {
+            for ch in 0..cn {
+                let val = v.at(r, c, ch)
+                let d = (val - exp[idx]).abs()
+                assert d <= tol + tol * exp[idx].abs()
+                idx = idx + 1u64
+            }
+        }
+    }
+}
+
+test "gemm 32F basic matrix product and fresh empty dst" {
+    let a = mm_f32(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let b = mm_f32(3, 2, [7.0, 8.0, 9.0, 10.0, 11.0, 12.0])?
+    let d = Mat.empty()
+    gemm(a.view_of(), b.view_of(), 1.0, MatView.empty(), 0.0, mut d, 0)?
+    assert d.rows == 2 && d.cols == 2 && d.type() == CV_32FC1
+    mm_check(d.view_of(), [58.0, 64.0, 139.0, 154.0], 1e-5)
+}
+
+test "gemm 64F alpha beta accumulation with C" {
+    let a = mm_f64(2, 2, [1.0, 2.0, 3.0, 4.0])?
+    let b = mm_f64(2, 2, [5.0, 6.0, 7.0, 8.0])?
+    let c = mm_f64(2, 2, [1.0, 1.0, 2.0, 2.0])?
+    let d = Mat.empty()
+    gemm(a.view_of(), b.view_of(), 2.0, c.view_of(), 0.5, mut d, 0)?
+    mm_check(d.view_of(), [38.5, 44.5, 87.0, 101.0], 1e-12)
+}
+
+test "gemm transposition flags 1, 2 and 3 match expected shapes and values" {
+    let ar = mm_f64(3, 2, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let b = mm_f64(3, 4, [1.0, 0.0, 2.0, 1.0, 0.0, 1.0, 3.0, 2.0, 2.0, 0.0, 1.0, 4.0])?
+    let d1 = Mat.empty()
+    gemm(ar.view_of(), b.view_of(), 1.0, MatView.empty(), 0.0, mut d1, GEMM_1_T)?
+    assert d1.rows == 2 && d1.cols == 4
+    // A^T = [1 3 5; 2 4 6]; b rows (1,0,2,1),(0,1,3,2),(2,0,1,4)
+    // row0 (1,3,5): col0=1+10=11, col1=3+5=8? B^T col1 = (0,1,0) -> 0+3+0=3!
+    // compute directly: A^T row0=(1,3,5): col0(1,0,2)->11, col1(0,1,0)->3, col2(2,3,1)->2+9+5=16, col3(1,2,4)->1+6+20=27
+    // A^T row1=(2,4,6): col0=2+12=14, col1=4, col2=4+12+6=22, col3=2+8+24=34
+    mm_check(d1.view_of(), [11.0, 3.0, 16.0, 27.0, 14.0, 4.0, 22.0, 34.0], 1e-12)
+
+    let a2 = mm_f64(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let b3 = mm_f64(4, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0])?
+    let d2 = Mat.empty()
+    gemm(a2.view_of(), b3.view_of(), 1.0, MatView.empty(), 0.0, mut d2, GEMM_2_T)?
+    assert d2.rows == 2 && d2.cols == 4
+    mm_check(d2.view_of(), [14.0, 32.0, 50.0, 68.0, 32.0, 77.0, 122.0, 167.0], 1e-12)
+
+    let d3 = Mat.empty()
+    gemm(ar.view_of(), b3.view_of(), 1.0, MatView.empty(), 0.0, mut d3, GEMM_1_T | GEMM_2_T)?
+    assert d3.rows == 2 && d3.cols == 4
+    mm_check(d3.view_of(), [22.0, 49.0, 76.0, 103.0, 28.0, 64.0, 100.0, 136.0], 1e-12)
+}
+
+test "gemm GEMM_3_T uses transposed C and validates C shape accordingly" {
+    let a2 = mm_f64(2, 2, [1.0, 0.0, 0.0, 1.0])?
+    let b2 = mm_f64(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let c_raw = mm_f64(3, 2, [10.0, 20.0, 30.0, 40.0, 50.0, 60.0])?
+    let d = Mat.empty()
+    gemm(a2.view_of(), b2.view_of(), 1.0, c_raw.view_of(), 1.0, mut d, GEMM_3_T)?
+    mm_check(d.view_of(), [11.0, 32.0, 53.0, 24.0, 45.0, 66.0], 1e-12)
+
+    let bad_c = mm_f64(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let e = try {
+        let _ = gemm(a2.view_of(), b2.view_of(), 1.0, bad_c.view_of(), 1.0, mut d, GEMM_3_T)?
+        0i32
+    } catch { e => e.code }
+    assert e == -215
+}
+
+test "gemm beta zero ignores invalid src3 completely (oracle verified)" {
+    let a = mm_f32(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let b = mm_f32(3, 2, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let bad_c = mm_int(5, 5, CV_8UC1, [1, 2, 3, 4])?
+    let d = Mat.empty()
+    gemm(a.view_of(), b.view_of(), 1.0, bad_c.view_of(), 0.0, mut d, 0)?
+    mm_check(d.view_of(), [22.0, 28.0, 49.0, 64.0], 1e-5)
+}
+
+test "gemm beta nonzero with empty src3 computes alpha*A*B (oracle verified)" {
+    let a = mm_f32(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let b = mm_f32(3, 2, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let d = Mat.empty()
+    gemm(a.view_of(), b.view_of(), 2.0, MatView.empty(), 3.5, mut d, 0)?
+    mm_check(d.view_of(), [44.0, 56.0, 98.0, 128.0], 1e-5)
+}
+
+test "gemm preallocated dst is reallocated or overwritten cleanly" {
+    let a = mm_f32(2, 2, [2.0, 0.0, 0.0, 2.0])?
+    let b = mm_f32(2, 2, [3.0, 4.0, 5.0, 6.0])?
+    let d = mm_f64(9, 9, [0.0])?
+    gemm(a.view_of(), b.view_of(), 1.0, MatView.empty(), 0.0, mut d, 0)?
+    assert d.rows == 2 && d.cols == 2 && d.type() == CV_32FC1
+    mm_check(d.view_of(), [6.0, 8.0, 10.0, 12.0], 1e-5)
+
+    let d2 = Mat.full(2, 2, CV_32FC1, scalar(999.0))?
+    gemm(a.view_of(), b.view_of(), 1.0, MatView.empty(), 0.0, mut d2, 0)?
+    mm_check(d2.view_of(), [6.0, 8.0, 10.0, 12.0], 1e-5)
+}
+
+test "gemm complex 32FC2 complex multiplication is non-conjugating" {
+    let a = mm_complex(1, 2, CV_32FC2, [1.0, 2.0, 3.0, -1.0])?
+    let b = mm_complex(2, 1, CV_32FC2, [3.0, 4.0, 2.0, 5.0])?
+    let d = Mat.empty()
+    gemm(a.view_of(), b.view_of(), 1.0, MatView.empty(), 0.0, mut d, 0)?
+    assert d.type() == CV_32FC2
+    mm_check(d.view_of(), [6.0, 23.0], 1e-4)
+}
+
+test "gemm complex 64FC2 with alpha beta and flags" {
+    let a = mm_complex(2, 1, CV_64FC2, [1.0, 2.0, 3.0, 4.0])?
+    let b = mm_complex(2, 1, CV_64FC2, [5.0, -1.0, 0.5, 2.0])?
+    let c = mm_complex(2, 2, CV_64FC2, [1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 4.0, 4.0])?
+    let d = Mat.empty()
+    gemm(a.view_of(), b.view_of(), 2.0, c.view_of(), 1.0, mut d, GEMM_2_T)?
+    assert d.rows == 2 && d.cols == 2 && d.type() == CV_64FC2
+    mm_check(d.view_of(), [15.0, 19.0, -5.0, 8.0, 41.0, 37.0, -9.0, 20.0], 1e-11)
+}
+
+test "gemm rejects integer types, mismatched types and bad dimensions with -215" {
+    let ai = mm_int(2, 2, CV_32SC1, [1, 2, 3, 4])?
+    let bi = mm_int(2, 2, CV_32SC1, [1, 2, 3, 4])?
+    let d = Mat.empty()
+    let e1 = try {
+        let _ = gemm(ai.view_of(), bi.view_of(), 1.0, MatView.empty(), 0.0, mut d, 0)?
+        0i32
+    } catch { e => e.code }
+    assert e1 == -215
+
+    let a8 = mm_int(2, 2, CV_8UC1, [1, 2, 3, 4])?
+    let e2 = try {
+        let _ = gemm(a8.view_of(), bi.view_of(), 1.0, MatView.empty(), 0.0, mut d, 0)?
+        0i32
+    } catch { e => e.code }
+    assert e2 == -215
+
+    let a = mm_f32(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let b_wrong = mm_f32(4, 2, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])?
+    let e3 = try {
+        let _ = gemm(a.view_of(), b_wrong.view_of(), 1.0, MatView.empty(), 0.0, mut d, 0)?
+        0i32
+    } catch { e => e.code }
+    assert e3 == -215
+
+    let b = mm_f32(3, 2, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let e4 = try {
+        let _ = gemm(a.view_of(), b.view_of(), 1.0, MatView.empty(), 0.0, mut d, GEMM_1_T)?
+        0i32
+    } catch { e => e.code }
+    assert e4 == -215
+
+    let c64 = mm_f64(2, 2, [1.0, 2.0, 3.0, 4.0])?
+    let e5 = try {
+        let _ = gemm(a.view_of(), b.view_of(), 1.0, c64.view_of(), 1.0, mut d, 0)?
+        0i32
+    } catch { e => e.code }
+    assert e5 == -215
+
+    let c_bad = mm_f32(3, 2, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let e6 = try {
+        let _ = gemm(a.view_of(), b.view_of(), 1.0, c_bad.view_of(), 1.0, mut d, 0)?
+        0i32
+    } catch { e => e.code }
+    assert e6 == -215
+}
+
+test "gemm 32F alpha beta cast to float precision" {
+    let a = mm_f32(1, 1, [1.0])?
+    let b = mm_f32(1, 1, [1.0])?
+    let c = mm_f32(1, 1, [1.0])?
+    let d = Mat.empty()
+    let alpha: f64 = 1.00000006
+    let beta: f64 = 1.00000006
+    gemm(a.view_of(), b.view_of(), alpha, c.view_of(), beta, mut d, 0)?
+    mm_check(d.view_of(), [2.0], 1e-6)
+}
+
+test "mulTransposed aTa true and false without delta" {
+    let src = mm_f64(3, 2, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let dst = Mat.empty()
+    mul_transposed(src.view_of(), mut dst, true, MatView.empty(), 1.0, -1)?
+    assert dst.rows == 2 && dst.cols == 2 && dst.type() == CV_64FC1
+    mm_check(dst.view_of(), [35.0, 44.0, 44.0, 56.0], 1e-12)
+
+    mul_transposed(src.view_of(), mut dst, false, MatView.empty(), 0.5, -1)?
+    assert dst.rows == 3 && dst.cols == 3
+    mm_check(dst.view_of(), [2.5, 5.5, 8.5, 5.5, 12.5, 19.5, 8.5, 19.5, 30.5], 1e-12)
+}
+
+test "mulTransposed delta full, row-vector and column-vector centering" {
+    let src = mm_f64(2, 3, [5.0, 7.0, 9.0, 11.0, 13.0, 15.0])?
+    let drow = mm_f64(1, 3, [4.0, 6.0, 8.0])?
+    let dst = Mat.empty()
+    mul_transposed(src.view_of(), mut dst, true, drow.view_of(), 1.0, -1)?
+    // centered: [1,1,1; 7,7,7] -> col norms: 1+49=50, all pairwise 50
+    mm_check(dst.view_of(), [50.0, 50.0, 50.0, 50.0, 50.0, 50.0, 50.0, 50.0, 50.0], 1e-12)
+
+    let dcol = mm_f64(2, 1, [6.0, 12.0])?
+    mul_transposed(src.view_of(), mut dst, false, dcol.view_of(), 2.0, -1)?
+    // centered rows: [-1,1,3; -1,1,3] -> dot products all 11, *2 = 22 (2x2 not 3x3!)
+    mm_check(dst.view_of(), [22.0, 22.0, 22.0, 22.0], 1e-12)
+
+    let dfull = mm_f64(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    mul_transposed(src.view_of(), mut dst, true, dfull.view_of(), 1.0, -1)?
+    mm_check(dst.view_of(), [65.0, 76.0, 87.0, 76.0, 89.0, 102.0, 87.0, 102.0, 117.0], 1e-12)
+}
+
+test "mulTransposed dtype promotion rules and CV_MAT_DEPTH masking" {
+    let src = mm_int(2, 2, CV_8UC1, [1, 2, 3, 4])?
+    let dst = Mat.empty()
+    mul_transposed(src.view_of(), mut dst, true, MatView.empty(), 1.0, -1)?
+    assert dst.type() == CV_32FC1 && dst.depth() == CV_32F
+    mul_transposed(src.view_of(), mut dst, true, MatView.empty(), 1.0, 0)?
+    assert dst.type() == CV_32FC1
+    mul_transposed(src.view_of(), mut dst, true, MatView.empty(), 1.0, 4)?
+    assert dst.type() == CV_32FC1
+    mul_transposed(src.view_of(), mut dst, true, MatView.empty(), 1.0, 13)?
+    assert dst.type() == CV_32FC1
+    mul_transposed(src.view_of(), mut dst, true, MatView.empty(), 1.0, 6)?
+    assert dst.type() == CV_64FC1 && dst.depth() == CV_64F
+
+    let d64 = mm_f64(1, 2, [0.5, 0.5])?
+    mul_transposed(src.view_of(), mut dst, true, d64.view_of(), 1.0, 5)?
+    assert dst.type() == CV_64FC1
+
+    let s64 = mm_f64(2, 2, [1.0, 2.0, 3.0, 4.0])?
+    mul_transposed(s64.view_of(), mut dst, true, MatView.empty(), 1.0, -1)?
+    assert dst.type() == CV_64FC1
+    let e64 = try {
+        mul_transposed(s64.view_of(), mut dst, true, MatView.empty(), 1.0, 5)?
+        0i32
+    } catch { e => e.code }
+    assert e64 == -215
+}
+
+test "mulTransposed integer 16U and 16S supported for 32F and 64F dtypes" {
+    let s16u = mm_int(2, 2, CV_16UC1, [1, 2, 3, 4])?
+    let s16s = mm_int(2, 2, CV_16SC1, [-1, 2, 3, -4])?
+    let dst = Mat.empty()
+    mul_transposed(s16u.view_of(), mut dst, true, MatView.empty(), 1.0, 5)?
+    assert dst.type() == CV_32FC1
+    // cols (1,3),(2,4) -> 10,14;14,20
+    mm_check(dst.view_of(), [10.0, 14.0, 14.0, 20.0], 1e-5)
+    mul_transposed(s16s.view_of(), mut dst, false, MatView.empty(), 1.0, 6)?
+    assert dst.type() == CV_64FC1
+    // rows (-1,2),(3,-4) -> 5,-11;-11,25
+    mm_check(dst.view_of(), [5.0, -11.0, -11.0, 25.0], 1e-12)
+}
+
+test "mulTransposed exact unsupported dtype pairs raise -215" {
+    let dst = Mat.empty()
+    let empty = MatView.empty()
+    let s8s = mm_int(2, 2, CV_8SC1, [1, 2, 3, 4])?
+    let e1 = try {
+        mul_transposed(s8s.view_of(), mut dst, true, empty, 1.0, 5)?
+        0i32
+    } catch { e => e.code }
+    assert e1 == -215
+    let e2 = try {
+        mul_transposed(s8s.view_of(), mut dst, true, empty, 1.0, 6)?
+        0i32
+    } catch { e => e.code }
+    assert e2 == -215
+    let s32s = mm_int(2, 2, CV_32SC1, [1, 2, 3, 4])?
+    let e3 = try {
+        mul_transposed(s32s.view_of(), mut dst, true, empty, 1.0, 5)?
+        0i32
+    } catch { e => e.code }
+    assert e3 == -215
+    let s64 = mm_f64(2, 2, [1.0, 2.0, 3.0, 4.0])?
+    let e4 = try {
+        mul_transposed(s64.view_of(), mut dst, true, empty, 1.0, 5)?
+        0i32
+    } catch { e => e.code }
+    assert e4 == -215
+    let s8u = mm_int(2, 2, CV_8UC1, [1, 2, 3, 4])?
+    let e5 = try {
+        mul_transposed(s8u.view_of(), mut dst, true, empty, 1.0, 7)?
+        0i32
+    } catch { e => e.code }
+    assert e5 == -215
+}
+
+test "mulTransposed channel and delta shape assertions raise -215" {
+    let dst = Mat.empty()
+    let empty = MatView.empty()
+    let sc2 = mm_complex(2, 2, CV_32FC2, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])?
+    let e1 = try {
+        mul_transposed(sc2.view_of(), mut dst, true, empty, 1.0, 5)?
+        0i32
+    } catch { e => e.code }
+    assert e1 == -215
+
+    let s = mm_f32(3, 2, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let dbad = mm_f32(2, 2, [1.0, 2.0, 3.0, 4.0])?
+    let e2 = try {
+        mul_transposed(s.view_of(), mut dst, true, dbad.view_of(), 1.0, 5)?
+        0i32
+    } catch { e => e.code }
+    assert e2 == -215
+}
+
+test "mulTransposed float32 with fractional 64F delta and scale" {
+    let s = mm_f32(2, 2, [1.5, 2.25, 3.75, 5.0])?
+    let dlt = mm_f64(1, 2, [0.125, 0.5])?
+    let dst = Mat.empty()
+    mul_transposed(s.view_of(), mut dst, true, dlt.view_of(), 2.0, 5)?
+    // delta depth 6 promotes target dtype from 5 to 6 (oracle verified outtyp=6)
+    assert dst.type() == CV_64FC1
+    mm_check(dst.view_of(), [30.0625, 37.4375, 37.4375, 46.625], 1e-12)
+}
+
+test "gemm complex 32FC2 with GEMM_1_T transpose" {
+    let a = mm_complex(3, 2, CV_32FC2, [1.0, 2.0, 10.0, 20.0, 3.0, 4.0, 30.0, 40.0, 5.0, 6.0, 50.0, 60.0])?
+    let b = mm_complex(3, 1, CV_32FC2, [0.5, 1.0, -1.0, 2.0, 2.0, 0.5])?
+    let d = Mat.empty()
+    gemm(a.view_of(), b.view_of(), 1.0, MatView.empty(), 0.0, mut d, GEMM_1_T)?
+    assert d.rows == 2 && d.cols == 1 && d.type() == CV_32FC2
+    mm_check(d.view_of(), [-5.5, 18.5, -55.0, 185.0], 1e-4)
+}
+
+test "gemm with extra high flag bits ignored except low bits" {
+    let a = mm_f64(1, 2, [3.0, 4.0])?
+    let b = mm_f64(2, 1, [1.0, 2.0])?
+    let d = Mat.empty()
+    // flags = 8 (unknown high bit) should behave like flags = 0
+    gemm(a.view_of(), b.view_of(), 1.0, MatView.empty(), 0.0, mut d, 8)?
+    mm_check(d.view_of(), [11.0], 1e-12)
+}
+
+test "mulTransposed zero and negative scale and row vector aTa" {
+    let src = mm_f32(3, 2, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+    let dst = Mat.empty()
+    mul_transposed(src.view_of(), mut dst, true, MatView.empty(), 0.0, -1)?
+    mm_check(dst.view_of(), [0.0, 0.0, 0.0, 0.0], 1e-6)
+    mul_transposed(src.view_of(), mut dst, false, MatView.empty(), -1.0, -1)?
+    mm_check(dst.view_of(), [-5.0, -11.0, -17.0, -11.0, -25.0, -39.0, -17.0, -39.0, -61.0], 1e-5)
+}
+
+test "mulTransposed delta as single element 1x1 broadcasts to all entries" {
+    let src = mm_f64(2, 2, [2.0, 3.0, 4.0, 5.0])?
+    let dlt = mm_f64(1, 1, [1.0])?
+    let dst = Mat.empty()
+    mul_transposed(src.view_of(), mut dst, true, dlt.view_of(), 1.0, -1)?
+    // centered = [1,2; 3,4] -> cols (1,3),(2,4): [10,14;14,20]
+    mm_check(dst.view_of(), [10.0, 14.0, 14.0, 20.0], 1e-12)
+}
+
+test "mulTransposed larger square input symmetric output" {
+    let n = 105
+    let s = Mat.new2(n, 4, CV_32FC1)?
+    for r in 0..n.to_u64() {
+        for c in 0..4u64 {
+            s.set_val(r, c, 0u64, ((r * 13u64 + c * 7u64) % 41u64).to_f64() - 20.0)
+        }
+    }
+    let dst = Mat.empty()
+    mul_transposed(s.view_of(), mut dst, true, MatView.empty(), 1.25, 5)?
+    assert dst.rows == 4 && dst.cols == 4
+    for r in 0..4u64 {
+        for c in 0..4u64 {
+            assert dst.view_of().at(r, c, 0u64) == dst.view_of().at(c, r, 0u64)
+        }
+    }
+}
+
+test "gemm and mulTransposed on strided ROI views" {
+    let p = Mat.new2(6, 8, CV_64FC1)?
+    for r in 0..6u64 {
+        for c in 0..8u64 {
+            p.set_val(r, c, 0u64, (r * 10u64 + c).to_f64())
+        }
+    }
+    let av = p.roi(rect(1, 1, 4, 3))?
+    assert av.rows == 3 && av.cols == 4 && !av.is_continuous()
+    let b = mm_f64(4, 2, [1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0])?
+    let dst = Mat.empty()
+    gemm(av, b.view_of(), 1.0, MatView.empty(), 0.0, mut dst, 0)?
+    mm_check(dst.view_of(), [24.0, 26.0, 44.0, 46.0, 64.0, 66.0], 1e-12)
+
+    mul_transposed(av, mut dst, true, MatView.empty(), 1.0, -1)?
+    assert dst.rows == 4 && dst.cols == 4
+    let v = dst.view_of()
+    assert v.at(0u64, 0u64, 0u64) == 1523.0
+    assert v.at(0u64, 1u64, 0u64) == 1586.0
+    assert v.at(1u64, 1u64, 0u64) == 1652.0
+}
+
+test "mulTransposed preallocated wrong-type dst is recreated" {
+    let s = mm_f64(2, 2, [1.0, 2.0, 3.0, 4.0])?
+    let dst = Mat.full(5, 7, CV_8UC1, scalar(255.0))?
+    mul_transposed(s.view_of(), mut dst, false, MatView.empty(), 1.0, -1)?
+    assert dst.rows == 2 && dst.cols == 2 && dst.type() == CV_64FC1
+    mm_check(dst.view_of(), [5.0, 11.0, 11.0, 25.0], 1e-12)
+}
+
+test "mulTransposed large aTa false with delta matches reference" {
+    let s = Mat.new2(120, 105, CV_32FC1)?
+    for r in 0..120u64 {
+        for c in 0..105u64 {
+            s.set_val(r, c, 0u64, ((r * 7u64 + c * 3u64) % 23u64).to_f64() - 11.0)
+        }
+    }
+    let dl = Mat.new2(1, 105, CV_32FC1)?
+    for c in 0..105u64 {
+        dl.set_val(0u64, c, 0u64, (c % 5u64).to_f64() * 0.5)
+    }
+    let dst = Mat.empty()
+    mul_transposed(s.view_of(), mut dst, false, dl.view_of(), 0.5, 5)?
+    assert dst.rows == 120 && dst.cols == 120 && dst.type() == CV_32FC1
+    // Verify row 0 and column 3 diagonal entries against direct sum
+    let acc0: f64 = 0.0
+    let acc3: f64 = 0.0
+    for k in 0..105u64 {
+        let v0 = s.view_of().at(0u64, k, 0u64) - dl.view_of().at(0u64, k, 0u64)
+        let v3 = s.view_of().at(3u64, k, 0u64) - dl.view_of().at(0u64, k, 0u64)
+        acc0 = acc0 + v0 * v0 * 0.5
+        acc3 = acc3 + v3 * v3 * 0.5
+    }
+    assert (dst.view_of().at(0u64, 0u64, 0u64) - acc0).abs() < 1e-2
+    assert (dst.view_of().at(3u64, 3u64, 0u64) - acc3).abs() < 1e-2
+    assert dst.view_of().at(0u64, 7u64, 0u64) == dst.view_of().at(7u64, 0u64, 0u64)
+}

@@ -1,0 +1,148 @@
+{
+  "imgproc:cv:adaptiveThreshold#0": {
+    "blood_files": [
+      "src/imgproc/threshold.blood"
+    ],
+    "blood_symbol": "cv.imgproc.adaptive_threshold",
+    "notes": "Byte-exact CV_8UC1 adaptive threshold (MEAN_C/GAUSSIAN_C, BINARY/BINARY_INV, invalid method/type/blockSize and non-8U assert parity). Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/batch1_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_imgproc_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.adaptiveThreshold: 500/500 byte-exact pass (cases_per_op=500); seed=20261226); report(s) test_results/diff_imgproc_batch1.json."
+  },
+  "imgproc:cv:calcBackProject#0": {
+    "blood_files": [
+      "src/imgproc/histograms.blood"
+    ],
+    "blood_symbol": "cv.imgproc.calc_back_project",
+    "notes": "Uniform ranges, scale factor, N-D input images and matching histograms, multiple channels/dims 1-4 tested. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/batch1_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_imgproc_batch1.json",
+        "test_results/diff_imgproc_hist_nd.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.calcBackProject dims 1-2: 500/500 pass (cases_per_op=500); dims 3-4: 120/120 pass (test_results/diff_imgproc_hist_nd.json); seed=20261226); report(s) test_results/diff_imgproc_batch1.json, test_results/diff_imgproc_hist_nd.json."
+  },
+  "imgproc:cv:calcHist#0": {
+    "blood_files": [
+      "src/imgproc/histograms.blood"
+    ],
+    "blood_symbol": "cv.imgproc.calc_hist",
+    "notes": "Uniform ranges (calcHist overload #0 default uniform=true), accumulate true/false, masks/noArray, 1-channel and multi-channel inputs. Dims 1-2 and 3-4 both differential-tested; N-D output buffers and strides verified. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/batch1_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_imgproc_batch1.json",
+        "test_results/diff_imgproc_hist_nd.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.calcHist dims 1-2: 500/500 pass (cases_per_op=500); dims 3-4: 120/120 pass (test_results/diff_imgproc_hist_nd.json); seed=20261226); report(s) test_results/diff_imgproc_batch1.json, test_results/diff_imgproc_hist_nd.json."
+  },
+  "imgproc:cv:compareHist#0": {
+    "blood_files": [
+      "src/imgproc/histograms.blood"
+    ],
+    "blood_symbol": "cv.imgproc.compare_hist",
+    "notes": "compareHist(InputArray, InputArray, int) overload; all supported comparison methods and malformed inputs verified. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/batch1_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_imgproc_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.compareHist: 500/500 pass (cases_per_op=500); seed=20261226); report(s) test_results/diff_imgproc_batch1.json."
+  },
+  "imgproc:cv:cvtColor#0": {
+    "blood_files": [
+      "src/imgproc/color.blood"
+    ],
+    "blood_symbol": "cv.imgproc.cvt_color_cn",
+    "notes": "PARTIAL OVERLOAD DOMAIN \u2014 not claimed verified. The 500 implemented conversion codes (COLOR_BGR/RGB/RGBA/BGRA<->GRAY, channel permutations, 565/555, YCrCb/HSV/HLS/XYZ gray/color families among the 60 codes) passed 500/500 differential cases (report test_results/diff_imgproc_batch1.json) with exact pixel output and exact error codes. Other valid cvtColor codes (Bayer, Lab/Luv, multi-plane/4:2:0/UYVY/YUY2 YUV, mRGBA 125/126, etc.) still return -206 (StsNotImplemented) and remain pending in inventory until implemented and verified. Also both cv.imgproc.cvt_color (dstCn default 0) and cv.imgproc.cvt_color_cn are implemented. Default AlgorithmHint only.",
+    "notes_mode": "append",
+    "status": "implemented_unverified",
+    "tests": {
+      "blood": [],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_imgproc_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact"
+  },
+  "imgproc:cv:equalizeHist#0": {
+    "blood_files": [
+      "src/imgproc/histograms.blood"
+    ],
+    "blood_symbol": "cv.imgproc.equalize_hist",
+    "notes": "Byte-exact CV_8UC1 histogram equalization and non-CV_8UC1 assert codes. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/batch1_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_imgproc_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "exact",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.equalizeHist: 500/500 byte-exact pass (cases_per_op=500); seed=20261226); report(s) test_results/diff_imgproc_batch1.json."
+  },
+  "imgproc:cv:threshold#0": {
+    "blood_files": [
+      "src/imgproc/threshold.blood"
+    ],
+    "blood_symbol": "cv.imgproc.threshold",
+    "notes": "Returned threshold scalar checked with float tolerance and thresholded dst byte-exact; types THRESH_BINARY..TRUNC, OTSU, TRIANGLE and upstream type&7 {5,6} edge behavior verified. Includes strided inputs, ROI submatrices, masks/preallocated dst where applicable, and exact error-code parity.",
+    "notes_mode": "append",
+    "status": "verified",
+    "tests": {
+      "blood": [
+        "src/imgproc/batch1_tests.blood"
+      ],
+      "differential": [
+        "tools/diff_test.py",
+        "test_results/diff_imgproc_batch1.json"
+      ],
+      "upstream": []
+    },
+    "tolerance_mode": "float",
+    "verified_evidence": "Differential parity against pinned native C++ OpenCV 4.14.0 oracle (imgproc.threshold: 500/500 pass (cases_per_op=500); seed=20261226); report(s) test_results/diff_imgproc_batch1.json."
+  }
+}

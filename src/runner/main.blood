@@ -31,7 +31,11 @@ priv fn process_frame_body(body: [u8]) -> std.bytes.Bytes {
             pre.push(move dm.0)
         }
 
-        let out = dispatch_op(op, ins.view_of(), kinds.view_of(), params.view_of(), move pre)?
+        let out = if op.starts_with("imgproc.") {
+            dispatch_imgproc(op, ins.view_of(), kinds.view_of(), params.view_of(), move pre)?
+        } else {
+            dispatch_op(op, ins.view_of(), kinds.view_of(), params.view_of(), move pre)?
+        }
         status = out.status
         out_mats.append_move(move out.mats)
         scalars.append_move(move out.scalars)

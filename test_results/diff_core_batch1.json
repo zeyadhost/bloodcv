@@ -3,13 +3,13 @@
   "seed": 20261226,
   "cases_per_op": 500,
   "totals": {
-    "pass": 7000,
+    "pass": 6500,
     "fail": 0,
     "unimplemented_blood": 0,
     "unsupported_oracle": 0
   },
-  "implemented_ops_count": 14,
-  "verified_ops_count": 14,
+  "implemented_ops_count": 13,
+  "verified_ops_count": 13,
   "verified_ops": [
     "core.convertScaleAbs",
     "core.convertTo",
@@ -18,7 +18,6 @@
     "core.flip",
     "core.insertChannel",
     "core.merge",
-    "core.mixChannels",
     "core.repeat",
     "core.rotate",
     "core.setIdentity",
@@ -94,12 +93,6 @@
       "unimplemented_blood": 0,
       "unsupported_oracle": 0
     },
-    "core.mixChannels": {
-      "pass": 500,
-      "fail": 0,
-      "unimplemented_blood": 0,
-      "unsupported_oracle": 0
-    },
     "core.extractChannel": {
       "pass": 500,
       "fail": 0,
@@ -115,7 +108,7 @@
   },
   "failure_samples": [],
   "timing_s": {
-    "oracle": 0.45795583724975586,
-    "blood": 0.18592286109924316
+    "oracle": 0.6158714294433594,
+    "blood": 0.21045804023742676
   }
 }

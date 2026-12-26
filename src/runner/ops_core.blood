@@ -17,16 +17,30 @@ priv fn ensure_pre_slots(mut pre: Vec<cv.Mat>, n: u64) {
     }
 }
 
-fn scalar_to_f64_list(s: cv.Scalar) -> Vec<f64> {
+priv fn scalar_to_f64_list(s: cv.Scalar) -> Vec<f64> {
     let r: Vec<f64> = [s.v0, s.v1, s.v2, s.v3]
     r
 }
 
-/// Dispatches `op` to native BloodCV `cv.*` functions. Mirrors `oracle/` handlers' input and
-/// output slot conventions. Unimplemented ops return `status = STATUS_NOT_IMPLEMENTED_BLOOD`.
+priv fn set_scalar4(mut out: OpOut, s: cv.Scalar) {
+    out.scalars.clear()
+    out.scalars.push(s.v0)
+    out.scalars.push(s.v1)
+    out.scalars.push(s.v2)
+    out.scalars.push(s.v3)
+}
+
+priv fn set_out_single(mut out: OpOut, move m: cv.Mat) {
+    out.mats.clear()
+    out.mats.push(move m)
+}
+
+/// Dispatches `op` to native BloodCV `cv.*` functions, mirroring `oracle/ops_core*.cpp` input,
+/// parameter and output conventions. Unimplemented ops return `STATUS_NOT_IMPLEMENTED_BLOOD` (`-9991`).
 pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pre: Vec<cv.Mat>) -> OpOut fails { cv.Error } {
     let out = OpOut { status: 0, mats: move pre, scalars: Vec.new<f64>(), ints: Vec.new<i64>() }
 
+    // --- Layout / geometry ---
     if op == "core.transpose" {
         ensure_pre_slots(mut out.mats, 1u64)
         cv.transpose(ia_view(ins, kinds, 0u64), mut out.mats[0])?
@@ -56,12 +70,6 @@ pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pr
             out.mats[0] = move cl
         }
         out.mats[0].set_identity(p_scalar(params, 0u64, cv.scalar_all(1.0)))?
-    } else if op == "core.convertTo" {
-        ensure_pre_slots(mut out.mats, 1u64)
-        cv.convert_to(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, -1).to_i32(), p_f64(params, 1u64, 1.0), p_f64(params, 2u64, 0.0))?
-    } else if op == "core.convertScaleAbs" {
-        ensure_pre_slots(mut out.mats, 1u64)
-        cv.convert_scale_abs(ia_view(ins, kinds, 0u64), mut out.mats[0], p_f64(params, 0u64, 1.0), p_f64(params, 1u64, 0.0))?
     } else if op == "core.split" {
         let parts = cv.split(ia_view(ins, kinds, 0u64))?
         out.mats = move parts
@@ -72,8 +80,7 @@ pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pr
         }
         let m = cv.Mat.empty()
         cv.merge(views.view_of(), mut m)?
-        let one: Vec<cv.Mat> = [m]
-        out.mats = move one
+        set_out_single(mut out, move m)
     } else if op == "core.mixChannels" {
         ensure_pre_slots(mut out.mats, 1u64)
         let ft = p_i64vec(params, 0u64)
@@ -96,6 +103,16 @@ pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pr
             out.mats[0] = move cl
         }
         cv.insert_channel(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32())?
+
+    // --- Conversion & scaling ---
+    } else if op == "core.convertTo" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.convert_to(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, -1).to_i32(), p_f64(params, 1u64, 1.0), p_f64(params, 2u64, 0.0))?
+    } else if op == "core.convertScaleAbs" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.convert_scale_abs(ia_view(ins, kinds, 0u64), mut out.mats[0], p_f64(params, 0u64, 1.0), p_f64(params, 1u64, 0.0))?
+
+    // --- RNG and polar / magnitude ---
     } else if op == "core.randu" {
         ensure_pre_slots(mut out.mats, 1u64)
         if out.mats[0].is_empty() {
@@ -136,18 +153,201 @@ pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pr
         let mag = cv.Mat.empty()
         let ang = cv.Mat.empty()
         cv.cart_to_polar(in_view(ins, 0u64), in_view(ins, 1u64), mut mag, mut ang, p_i64(params, 0u64, 0) != 0)?
-        out.mats.clear()
-        out.mats.push(move mag)
-        out.mats.push(move ang)
+        set_out_two(mut out, move mag, move ang)
     } else if op == "core.polarToCart" {
         let xo = cv.Mat.empty()
         let yo = cv.Mat.empty()
         cv.polar_to_cart(in_view(ins, 0u64), in_view(ins, 1u64), mut xo, mut yo, p_i64(params, 0u64, 0) != 0)?
-        out.mats.clear()
-        out.mats.push(move xo)
-        out.mats.push(move yo)
+        set_out_two(mut out, move xo, move yo)
+
+    // --- Arithmetic ---
+    } else if op == "core.add" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.add(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0], ia_view(ins, kinds, 2u64), p_i64(params, 0u64, -1).to_i32())?
+    } else if op == "core.addScalar" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.add_scalar(ia_view(ins, kinds, 0u64), p_scalar(params, 0u64, cv.scalar_zero()), mut out.mats[0], ia_view(ins, kinds, 1u64), p_i64(params, 1u64, -1).to_i32())?
+    } else if op == "core.subtract" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.subtract(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0], ia_view(ins, kinds, 2u64), p_i64(params, 0u64, -1).to_i32())?
+    } else if op == "core.subtractScalar" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.subtract_scalar(ia_view(ins, kinds, 0u64), p_scalar(params, 0u64, cv.scalar_zero()), mut out.mats[0], ia_view(ins, kinds, 1u64), p_i64(params, 1u64, -1).to_i32())?
+    } else if op == "core.subtractScalarFrom" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.subtract_from_scalar(ia_view(ins, kinds, 0u64), p_scalar(params, 0u64, cv.scalar_zero()), mut out.mats[0], ia_view(ins, kinds, 1u64), p_i64(params, 1u64, -1).to_i32())?
+    } else if op == "core.multiply" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.multiply(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0], p_f64(params, 0u64, 1.0), p_i64(params, 1u64, -1).to_i32())?
+    } else if op == "core.multiplyScalar" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.multiply_scalar(ia_view(ins, kinds, 0u64), p_scalar(params, 0u64, cv.scalar_all(1.0)), mut out.mats[0], p_f64(params, 1u64, 1.0), p_i64(params, 2u64, -1).to_i32())?
+    } else if op == "core.divide" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.divide(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0], p_f64(params, 0u64, 1.0), p_i64(params, 1u64, -1).to_i32())?
+    } else if op == "core.divideScalar" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.divide_scalar(ia_view(ins, kinds, 0u64), p_scalar(params, 0u64, cv.scalar_all(1.0)), mut out.mats[0], p_f64(params, 1u64, 1.0), p_i64(params, 2u64, -1).to_i32())?
+    } else if op == "core.scaleAdd" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.scale_add(ia_view(ins, kinds, 0u64), p_f64(params, 0u64, 1.0), in_view(ins, 1u64), mut out.mats[0])?
+    } else if op == "core.addWeighted" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.add_weighted(ia_view(ins, kinds, 0u64), p_f64(params, 0u64, 0.5), in_view(ins, 1u64), p_f64(params, 1u64, 0.5), p_f64(params, 2u64, 0.0), mut out.mats[0], p_i64(params, 3u64, -1).to_i32())?
+    } else if op == "core.absdiff" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.absdiff(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0], -1)?
+    } else if op == "core.absdiffScalar" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.absdiff_scalar(ia_view(ins, kinds, 0u64), p_scalar(params, 0u64, cv.scalar_zero()), mut out.mats[0], -1)?
+    } else if op == "core.bitwise_and" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.bitwise_and(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0], ia_view(ins, kinds, 2u64))?
+    } else if op == "core.bitwise_or" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.bitwise_or(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0], ia_view(ins, kinds, 2u64))?
+    } else if op == "core.bitwise_xor" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.bitwise_xor(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0], ia_view(ins, kinds, 2u64))?
+    } else if op == "core.bitwise_not" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.bitwise_not(ia_view(ins, kinds, 0u64), mut out.mats[0], cv.MatView.empty())?
+    } else if op == "core.min" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.min(in_view(ins, 0u64), in_view(ins, 1u64), mut out.mats[0])?
+    } else if op == "core.max" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.max(in_view(ins, 0u64), in_view(ins, 1u64), mut out.mats[0])?
+    } else if op == "core.minScalar" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.min_scalar(in_view(ins, 0u64), p_scalar(params, 0u64, cv.scalar_zero()), mut out.mats[0])?
+    } else if op == "core.maxScalar" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.max_scalar(in_view(ins, 0u64), p_scalar(params, 0u64, cv.scalar_zero()), mut out.mats[0])?
+    } else if op == "core.compare" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.compare(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32())?
+    } else if op == "core.inRange" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.in_range(in_view(ins, 0u64), p_scalar(params, 0u64, cv.scalar_zero()), p_scalar(params, 1u64, cv.scalar_all(255.0)), mut out.mats[0])?
+    } else if op == "core.sqrt" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.sqrt(ia_view(ins, kinds, 0u64), mut out.mats[0])?
+    } else if op == "core.pow" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.pow(ia_view(ins, kinds, 0u64), p_f64(params, 0u64, 2.0), mut out.mats[0])?
+    } else if op == "core.exp" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.exp(ia_view(ins, kinds, 0u64), mut out.mats[0])?
+    } else if op == "core.log" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.log(ia_view(ins, kinds, 0u64), mut out.mats[0])?
+    } else if op == "core.absMat" {
+        let res = cv.Mat.empty()
+        cv.abs_mat(in_view(ins, 0u64), mut res)?
+        set_out_single(mut out, move res)
+    } else if op == "core.patchNaNs" {
+        let res = cv.Mat.empty()
+        cv.patch_nans(in_view(ins, 0u64), mut res, p_f64(params, 0u64, 0.0))?
+        set_out_single(mut out, move res)
+
+    // --- Statistics, norms, minmax, reduce ---
+    } else if op == "core.sum" {
+        let s = cv.sum(ia_view(ins, kinds, 0u64))?
+        set_scalar4(mut out, s)
+    } else if op == "core.mean" {
+        let s = cv.mean(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64))?
+        set_scalar4(mut out, s)
+    } else if op == "core.meanStdDev" {
+        let (ms, sds) = cv.mean_std_dev(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64))?
+        out.scalars.clear()
+        out.scalars.push(ms.v0)
+        out.scalars.push(ms.v1)
+        out.scalars.push(ms.v2)
+        out.scalars.push(ms.v3)
+        out.scalars.push(sds.v0)
+        out.scalars.push(sds.v1)
+        out.scalars.push(sds.v2)
+        out.scalars.push(sds.v3)
+    } else if op == "core.countNonZero" {
+        let c = cv.count_non_zero(ia_view(ins, kinds, 0u64))?
+        out.ints.clear()
+        out.ints.push(c)
+    } else if op == "core.findNonZero" {
+        let r = cv.find_non_zero(in_view(ins, 0u64))?
+        set_out_single(mut out, move r)
+    } else if op == "core.norm" {
+        let v = cv.norm(ia_view(ins, kinds, 0u64), p_i64(params, 0u64, 4).to_i32(), ia_view(ins, kinds, 1u64))?
+        out.scalars.clear()
+        out.scalars.push(v)
+    } else if op == "core.normDiff" {
+        let v = cv.norm_diff(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), p_i64(params, 0u64, 4).to_i32(), ia_view(ins, kinds, 2u64))?
+        out.scalars.clear()
+        out.scalars.push(v)
+    } else if op == "core.normalize" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.normalize(ia_view(ins, kinds, 0u64), mut out.mats[0], p_f64(params, 0u64, 1.0), p_f64(params, 1u64, 0.0), p_i64(params, 2u64, 4).to_i32(), p_i64(params, 3u64, -1).to_i32(), ia_view(ins, kinds, 1u64))?
+    } else if op == "core.minMaxLoc" {
+        let r = cv.min_max_loc(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64))?
+        out.scalars.clear()
+        out.scalars.push(r.min_val)
+        out.scalars.push(r.max_val)
+        out.ints.clear()
+        out.ints.push(r.min_x.to_i64())
+        out.ints.push(r.min_y.to_i64())
+        out.ints.push(r.max_x.to_i64())
+        out.ints.push(r.max_y.to_i64())
+    } else if op == "core.minMaxIdx" {
+        let r = cv.min_max_idx(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64))?
+        out.scalars.clear()
+        out.scalars.push(r.min_val)
+        out.scalars.push(r.max_val)
+        out.ints.clear()
+        let n = if ins.len() > 0u64 { ins[0].dims() } else { 0 }
+        let lim = if n < 16 { n } else { 16 }
+        for d in 0..lim {
+            if d >= 0 && d.to_u64() < r.min_idx.len() {
+                out.ints.push(r.min_idx[d.to_u64()].to_i64())
+            }
+        }
+        for d in 0..lim {
+            if d >= 0 && d.to_u64() < r.max_idx.len() {
+                out.ints.push(r.max_idx[d.to_u64()].to_i64())
+            }
+        }
+    } else if op == "core.reduce" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.reduce(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32(), p_i64(params, 1u64, 0).to_i32(), p_i64(params, 2u64, -1).to_i32())?
+
+    } else if op == "core.gemm" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.gemm(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), p_f64(params, 0u64, 1.0), ia_view(ins, kinds, 2u64), p_f64(params, 1u64, 0.0), mut out.mats[0], p_i64(params, 2u64, 0).to_i32())?
+    } else if op == "core.mulTransposed" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.mul_transposed(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 1) != 0, ia_view(ins, kinds, 1u64), p_f64(params, 1u64, 1.0), p_i64(params, 2u64, -1).to_i32())?
+
+    // --- DFT / spectrum ops ---
+    } else if op == "core.dft" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.dft(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32(), p_i64(params, 1u64, 0).to_i32())?
+    } else if op == "core.idft" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.idft(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32(), p_i64(params, 1u64, 0).to_i32())?
+    } else if op == "core.mulSpectrums" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.mul_spectrums(in_view(ins, 0u64), in_view(ins, 1u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32(), p_i64(params, 1u64, 0) != 0)?
+    } else if op == "core.getOptimalDFTSize" {
+        let v = cv.get_optimal_dft_size(p_i64(params, 0u64, 1).to_i32())
+        out.ints.clear()
+        out.ints.push(v.to_i64())
     } else {
         out.status = STATUS_NOT_IMPLEMENTED_BLOOD
     }
     out
+}
+
+priv fn set_out_two(mut out: OpOut, move a: cv.Mat, move b: cv.Mat) {
+    out.mats.clear()
+    out.mats.push(move a)
+    out.mats.push(move b)
 }

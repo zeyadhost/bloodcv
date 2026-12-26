@@ -30,13 +30,19 @@ def eval_int_expr(expr: str):
 
 
 def main():
-    src = (ROOT / "src/core/consts.blood").read_text()
     blood_consts = {}
-    for m in re.finditer(r"^pub const ([A-Z0-9_]+): (i32|u64|i64|u32) = ([^\n]+)$", src, flags=re.M):
-        name, typ, expr = m.groups()
-        val = eval_int_expr(expr)
-        if val is not None:
-            blood_consts[name] = int(val)
+    const_files = {}
+    for rel in ("src/core/consts.blood", "src/imgproc/color_consts.blood"):
+        fpath = ROOT / rel
+        if not fpath.exists():
+            continue
+        src = fpath.read_text()
+        for m in re.finditer(r"^pub const ([A-Za-z0-9_]+): (i32|u64|i64|u32) = ([^\n]+)$", src, flags=re.M):
+            name, typ, expr = m.groups()
+            val = eval_int_expr(expr)
+            if val is not None:
+                blood_consts[name] = int(val)
+                const_files[name] = rel
 
     feats = json.loads((ROOT / "inventory/features.json").read_text())["features"]
     by_name = {}
@@ -71,14 +77,14 @@ def main():
             continue
         # Prefer namespace == "cv" if present among exact matches; otherwise skip non-cv namespaces
         # (e.g. cv::gapi internal macro with same name) to avoid cross-module collisions.
-        in_cv = [c for c in chosen if c.get("namespace") in ("cv", "") and c.get("module") == "core"]
+        in_cv = [c for c in chosen if c.get("namespace") in ("cv", "") and c.get("module") in ("core", "imgproc")]
         if not in_cv:
             continue
         for c in in_cv:
             verified_ids[c["id"]] = {
                 "status": "verified",
                 "blood_symbol": f"cv.{name}",
-                "blood_files": ["src/core/consts.blood"],
+                "blood_files": [const_files[name]],
                 "tolerance_mode": "exact",
                 "tests": {"blood": [], "differential": ["tools/verify_constants.py"], "upstream": []},
                 "verified_evidence": f"Exact value {bval} equals pinned OpenCV 4.14.0 constant ({c['signature']}) verified by tools/verify_constants.py",

@@ -1,0 +1,16 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+  <https://debuginfod.cachyos.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/libthread_db.so.1".
+src.empty()=1 mask.empty()=0
+
+Program received signal SIGSEGV, Segmentation fault.
+0x00007ffff7c17dc7 in cv::opt_AVX2::sum8u(unsigned char const*, unsigned char const*, int*, int, int) () from /home/zy/bloodcv-upstream/opencv-install/lib/libopencv_core.so.414
+#0  0x00007ffff7c17dc7 in cv::opt_AVX2::sum8u(unsigned char const*, unsigned char const*, int*, int, int) () from /home/zy/bloodcv-upstream/opencv-install/lib/libopencv_core.so.414
+#1  0x00007ffff7a4b0bc in cv::mean(cv::_InputArray const&, cv::_InputArray const&) () from /home/zy/bloodcv-upstream/opencv-install/lib/libopencv_core.so.414
+#2  0x00005555555551ca in main ()
