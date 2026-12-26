@@ -83,3 +83,113 @@ test "SVDecomp handles empty axes and rejects unsupported types" {
     } catch { e => e.code }
     assert code == -215
 }
+
+test "SVBackSubst works with row, column and rectangular diagonal weights" {
+    let u = Mat.eye(3, 3, CV_64FC1)?
+    let vt = Mat.zeros(2, 2, CV_64FC1)?
+    vt.set_val(0, 1, 0, 1.0)
+    vt.set_val(1, 0, 0, -1.0)
+    let rhs = Mat.wrap_strided(3, 2, CV_64FC1, 24)?
+    rhs.set_val(0, 0, 0, 4.0)
+    rhs.set_val(0, 1, 0, 8.0)
+    rhs.set_val(1, 0, 0, 6.0)
+    rhs.set_val(1, 1, 0, 10.0)
+    rhs.set_val(2, 0, 0, 99.0)
+    let x = Mat.wrap_strided(2, 2, CV_64FC1, 32)?
+    for rows in [1i32, 2i32, 3i32] {
+        let cols = if rows == 2 { 1 } else { 2 }
+        let w = Mat.wrap_strided(rows, cols, CV_64FC1, 40)?
+        w.set_to(scalar(123.0), MatView.empty())?
+        w.set_val(0, 0, 0, 4.0)
+        w.set_val(if rows == 1 { 0 } else { 1 }, if cols == 1 { 0 } else { 1 }, 0, 2.0)
+        sv_back_subst(w.view_of(), u.view_of(), vt.view_of(), rhs.view_of(), mut x)?
+        assert x.rows == 2 && x.cols == 2 && x.step() == 32
+        assert x.view_of().at(0, 0, 0) == -3.0 && x.view_of().at(0, 1, 0) == -5.0
+        assert x.view_of().at(1, 0, 0) == 1.0 && x.view_of().at(1, 1, 0) == 2.0
+    }
+}
+
+test "SVBackSubst returns the pseudoinverse when RHS is empty" {
+    for typ in [CV_32FC1, CV_64FC1] {
+        let a = Mat.zeros(2, 4, typ)?
+        a.set_val(0, 2, 0, 4.0)
+        a.set_val(1, 1, 0, -2.0)
+        let w = Mat.empty()
+        let u = Mat.empty()
+        let vt = Mat.empty()
+        let x = Mat.empty()
+        for flags in [0i32, SVD_FULL_UV] {
+            sv_decomp_with(a.view_of(), mut w, mut u, mut vt, flags)?
+            sv_back_subst(w.view_of(), u.view_of(), vt.view_of(), MatView.empty(), mut x)?
+            assert x.rows == 4 && x.cols == 2 && x.typ() == typ
+            for r in 0..4u64 {
+                for c in 0..2u64 {
+                    let expected = if r == 2 && c == 0 { 0.25 } else if r == 1 && c == 1 { -0.5 } else { 0.0 }
+                    assert x.view_of().at(r, c, 0) == expected
+                }
+            }
+        }
+    }
+}
+
+test "SVBackSubst uses the double epsilon cutoff at both depths" {
+    for typ in [CV_32FC1, CV_64FC1] {
+        let w = Mat.zeros(3, 1, typ)?
+        w.set_val(0, 0, 0, 1.0)
+        w.set_val(1, 0, 0, 1e-12)
+        w.set_val(2, 0, 0, 1e-18)
+        let eye = Mat.eye(3, 3, typ)?
+        let b = Mat.ones(3, 1, typ)?
+        let x = Mat.empty()
+        sv_back_subst(w.view_of(), eye.view_of(), eye.view_of(), b.view_of(), mut x)?
+        assert x.view_of().at(0, 0, 0) == 1.0
+        assert (x.view_of().at(1, 0, 0) / 1e12 - 1.0).abs() < 1e-7
+        assert x.view_of().at(2, 0, 0) == 0.0
+    }
+}
+
+test "SVBackSubst rejects bad factor dimensions, incompatible RHS and integer operands" {
+    let w = Mat.ones(2, 1, CV_64FC1)?
+    let eye = Mat.eye(2, 2, CV_64FC1)?
+    let short = Mat.ones(1, 1, CV_64FC1)?
+    let x = Mat.empty()
+    let bad_w = try {
+        sv_back_subst(short.view_of(), eye.view_of(), eye.view_of(), MatView.empty(), mut x)?
+        0i32
+    } catch { e => e.code }
+    assert bad_w == -215
+    let bad_rhs = try {
+        sv_back_subst(w.view_of(), eye.view_of(), eye.view_of(), short.view_of(), mut x)?
+        0i32
+    } catch { e => e.code }
+    assert bad_rhs == -215
+    let ints = Mat.eye(2, 2, CV_8UC1)?
+    let bad_type = try {
+        sv_back_subst(ints.view_of(), ints.view_of(), ints.view_of(), MatView.empty(), mut x)?
+        0i32
+    } catch { e => e.code }
+    assert bad_type == -210
+}
+
+test "SVBackSubst rounds each update at output depth" {
+    // A normalized Hadamard Vt makes x[0] accumulate 1e8, 1, -1e8, 0.
+    // The intermediate +1 survives only in the double-precision result.
+    let signs = [1.0f64, 1.0, 1.0, 1.0, 1.0, -1.0, 1.0, -1.0,
+                 1.0, 1.0, -1.0, -1.0, 1.0, -1.0, -1.0, 1.0]
+    for typ in [CV_32FC1, CV_64FC1] {
+        let w = Mat.ones(1, 4, typ)?
+        let u = Mat.eye(4, 4, typ)?
+        let vt = Mat.new2(4, 4, typ)?
+        for i in 0..16u64 {
+            vt.set_val(i / 4, i % 4, 0, signs[i] * 0.5)
+        }
+        let b = Mat.zeros(4, 1, typ)?
+        b.set_val(0, 0, 0, 2e8)
+        b.set_val(1, 0, 0, 2.0)
+        b.set_val(2, 0, 0, -2e8)
+        let x = Mat.empty()
+        sv_back_subst(w.view_of(), u.view_of(), vt.view_of(), b.view_of(), mut x)?
+        let expected = if typ == CV_32FC1 { 0.0 } else { 1.0 }
+        assert x.view_of().at(0, 0, 0) == expected
+    }
+}

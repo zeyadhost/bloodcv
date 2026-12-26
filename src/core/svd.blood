@@ -31,6 +31,30 @@ pub fn sv_decomp_with(src: MatView, mut w: Mat, mut u: Mat, mut vt: Mat, flags: 
         return
     }
 
+    let (values, left, right) = svd_components(src, vectors, full)
+    let n = values.len()
+    w.create(n.to_i32(), 1, typ)?
+    la_write_mat(values, 1, mut w)
+    if !vectors {
+        u.release()
+        vt.release()
+        return
+    }
+    let ucols = if full { src.rows } else { n.to_i32() }
+    let vtrows = if full { src.cols } else { n.to_i32() }
+    u.create(src.rows, ucols, typ)?
+    vt.create(vtrows, src.cols, typ)?
+    for r in 0..src.rows.to_u64() {
+        for c in 0..ucols.to_u64() {
+            u.set_val(r, c, 0, left[c * src.rows.to_u64() + r])
+        }
+    }
+    la_write_mat(right, src.cols.to_u64(), mut vt)
+}
+
+// Keep both sets of vectors as rows so inversion can consume the thin
+// factors directly, without writing them to temporary matrices.
+priv fn svd_components(src: MatView, vectors: bool, full: bool) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
     // JacobiSVD works on the transpose of a tall matrix. For wide inputs,
     // decompose the transpose instead, then exchange left and right vectors.
     let wide = src.rows < src.cols
@@ -46,29 +70,47 @@ pub fn sv_decomp_with(src: MatView, mut w: Mat, mut u: Mat, mut vt: Mat, flags: 
     let values: Vec<f64> = Vec.filled(n, 0.0)
     let right: Vec<f64> = Vec.filled(if vectors { n * n } else { 0u64 }, 0.0)
     let n1 = if vectors { urows } else { 0u64 }
-    la_jacobi_svd(mut at, m, n, typ == CV_32FC1, n1, mut values, mut right)
-    w.create(n.to_i32(), 1, typ)?
-    for i in 0..n {
-        w.set_val(i, 0, 0, values[i])
+    la_jacobi_svd(mut at, m, n, src.typ() == CV_32FC1, n1, mut values, mut right)
+    if wide {
+        return (move values, move right, move at)
     }
-    if !vectors {
-        u.release()
-        vt.release()
-        return
+    (move values, move at, move right)
+}
+
+/// cv::SVBackSubst. Pass MatView.empty() for the pseudoinverse, or a matrix
+/// with U.rows rows for one or more right-hand sides.
+pub fn sv_back_subst(w: MatView, u: MatView, vt: MatView, rhs: MatView, mut dst: Mat) fails { Error } {
+    let typ = w.typ()
+    let m = u.rows
+    let n = vt.cols
+    let nm = if m < n { m } else { n }
+    let nb = if rhs.is_empty() { m } else { rhs.cols }
+    cv_assert(typ == u.typ() && typ == vt.typ() && !w.is_empty() && !u.is_empty() && !vt.is_empty(),
+        "SVBackSubst: nonempty w, u and vt must have matching types")?
+    let vector = (w.rows == nm && w.cols == 1) || (w.rows == 1 && w.cols == nm)
+    let diagonal = w.rows == u.cols && w.cols == vt.rows
+    cv_assert(nm > 0 && u.cols >= nm && vt.rows >= nm && (vector || diagonal),
+        "SVBackSubst: invalid singular vector dimensions")?
+    cv_assert(rhs.is_empty() || (rhs.typ() == typ && rhs.rows == m),
+        "SVBackSubst: right-hand side has incompatible size or type")?
+    dst.create(n, nb, typ)?
+    if typ != CV_32FC1 && typ != CV_64FC1 {
+        fail_code(ERR_STS_UNSUPPORTED_FORMAT, "SVBackSubst: expected CV_32F or CV_64F")?
     }
 
-    let ucols = if wide { n } else { urows }
-    let vtrows = if wide { urows } else { n }
-    u.create(src.rows, ucols.to_i32(), typ)?
-    vt.create(vtrows.to_i32(), src.cols, typ)?
-    for r in 0..src.rows.to_u64() {
-        for c in 0..ucols {
-            u.set_val(r, c, 0, if wide { right[c * n + r] } else { at[c * m + r] })
+    // Only the leading min(m,n) vectors contribute even for FULL_UV.
+    let values: Vec<f64> = Vec.with_capacity<f64>(nm.to_u64())
+    let left: Vec<f64> = Vec.with_capacity<f64>(nm.to_u64() * m.to_u64())
+    for i in 0..nm.to_u64() {
+        let wr = if w.rows == 1 { 0u64 } else { i }
+        let wc = if w.cols == 1 { 0u64 } else { i }
+        values.push(la_at(w, wr, wc))
+        for k in 0..m.to_u64() {
+            left.push(la_at(u, k, i))
         }
     }
-    for r in 0..vtrows {
-        for c in 0..src.cols.to_u64() {
-            vt.set_val(r, c, 0, if wide { at[r * m + c] } else { right[r * n + c] })
-        }
-    }
+    let right = la_read_mat(vt, nm.to_u64(), n.to_u64())
+    let b = if rhs.is_empty() { Vec.new<f64>() } else { la_read_mat(rhs, m.to_u64(), nb.to_u64()) }
+    let x = svbksb_rows(values, left, right, b, nb.to_u64(), typ == CV_32FC1)
+    la_write_mat(x, nb.to_u64(), mut dst)
 }

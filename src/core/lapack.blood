@@ -748,92 +748,14 @@ pub fn invert(src: MatView, mut dst: cv.Mat, flags: i32) -> f64 fails { Error } 
     let n = nu.to_i64()
 
     if flags == DECOMP_SVD {
-        // SVD::compute + SVD::backSubst with empty rhs (pseudo-inverse)
+        cv_assert(mu > 0 && nu > 0, "SVD::backSubst: u.data && vt.data && w.data")?
+        let (w, ut, vt) = svd_components(src, true, false)
+        let pinv = svbksb_rows(w, ut, vt, [], mu, is32)
         dst.create(n.to_i32(), m.to_i32(), typ)?
-        let nm = if mu < nu { mu } else { nu }
-        if nm == 0u64 || mu == 0u64 || nu == 0u64 {
-            cv_assert(false, "SVD::backSubst: u.data && vt.data && w.data")?
-        }
-        let w: Vec<f64> = []
-        for _i in 0..nm {
-            w.push(0.0)
-        }
-        let u_cols: Vec<f64> = []
-        for _i in 0..(mu * nm) {
-            u_cols.push(0.0)
-        }
-        let vt_rows: Vec<f64> = []
-        for _i in 0..(nm * nu) {
-            vt_rows.push(0.0)
-        }
-        if mu >= nu {
-            // temp_a = transpose(src): nu rows x mu cols
-            let at: Vec<f64> = []
-            for i in 0..nu {
-                for j in 0..mu {
-                    at.push(la_at(src, j, i))
-                }
-            }
-            let vt: Vec<f64> = []
-            for _i in 0..(nu * nu) {
-                vt.push(0.0)
-            }
-            la_jacobi_svd(mut at, mu, nu, is32, nu, mut w, mut vt)
-            for i in 0..nm {
-                for r in 0..nu {
-                    vt_rows[i * nu + r] = vt[i * nu + r]
-                }
-                for c in 0..mu {
-                    u_cols[c * nm + i] = at[i * mu + c]
-                }
-            }
-        } else {
-            // at = src copy: nm rows x nu cols
-            let at: Vec<f64> = []
-            for i in 0..nm {
-                for j in 0..nu {
-                    at.push(la_at(src, i, j))
-                }
-            }
-            let vts: Vec<f64> = []
-            for _i in 0..(nm * nm) {
-                vts.push(0.0)
-            }
-            la_jacobi_svd(mut at, nu, nm, is32, nm, mut w, mut vts)
-            for i in 0..nm {
-                for r in 0..nu {
-                    vt_rows[i * nu + r] = at[i * nu + r]
-                }
-                for c in 0..mu {
-                    u_cols[c * nm + i] = vts[i * nm + c]
-                }
-            }
-        }
-        let pinv: Vec<f64> = []
-        for _i in 0..(nu * mu) {
-            pinv.push(0.0)
-        }
-        let threshold = 0.0
-        for i in 0..nm {
-            threshold = threshold + w[i]
-        }
-        threshold = threshold * (LA_DBL_EPS * 2.0)
-        for i in 0..nm {
-            let wi = w[i]
-            if wi.abs() <= threshold {
-                continue
-            }
-            let invw = 1.0 / wi
-            for r in 0..nu {
-                let vr = vt_rows[i * nu + r] * invw
-                for c in 0..mu {
-                    pinv[r * mu + c] = pinv[r * mu + c] + vr * u_cols[c * nm + i]
-                }
-            }
-        }
         la_write_mat(pinv, mu, mut dst)
-        let lastw = w[nm - 1]
-        return if w[0] >= eps_d { lastw / w[0] } else { 0.0 }
+        // For wide inputs OpenCV indexes past w. Use the last available value.
+        let lastw = w[w.len() - 1]
+        return if w[0] >= eps_d { la_r(lastw / w[0], is32) } else { 0.0 }
     }
 
     cv_assert(m == n, "invert: m == n")?
@@ -849,35 +771,13 @@ pub fn invert(src: MatView, mut dst: cv.Mat, flags: i32) -> f64 fails { Error } 
         }
         let eps_j: f64 = if is32 { LA_FLT_EPS } else { LA_DBL_EPS }
         la_jacobi(mut a, nu, mut w, mut v, eps_j)
-        // u = transpose(vt) where vt rows are eigenvectors; backSubst pinv uses
-        // vt[i][r] and u[c][i] = vt[i][c].
-        let pinv: Vec<f64> = []
-        for _i in 0..(nu * nu) {
-            pinv.push(0.0)
-        }
-        let threshold = 0.0
-        for i in 0..nu {
-            threshold = threshold + w[i]
-        }
-        threshold = threshold * (LA_DBL_EPS * 2.0)
-        for i in 0..nu {
-            let wi = w[i]
-            if wi.abs() <= threshold {
-                continue
-            }
-            let invw = 1.0 / wi
-            for r in 0..nu {
-                let vr = v[i * nu + r] * invw
-                for c in 0..nu {
-                    pinv[r * nu + c] = pinv[r * nu + c] + vr * v[i * nu + c]
-                }
-            }
-        }
+        // For a symmetric matrix U^T and V^T are the same eigenvector rows.
+        let pinv = svbksb_rows(w, v, v, [], nu, is32)
         dst.create(n.to_i32(), n.to_i32(), typ)?
         la_write_mat(pinv, nu, mut dst)
         let lastw = if nu > 0 { w[nu - 1] } else { 0.0 }
         let w0 = if nu > 0 { w[0] } else { 0.0 }
-        return if w0 >= eps_d { lastw / w0 } else { 0.0 }
+        return if w0 >= eps_d { la_r(lastw / w0, is32) } else { 0.0 }
     }
 
     cv_assert(flags == DECOMP_LU || flags == DECOMP_CHOLESKY, "invert: unsupported method")?
@@ -992,7 +892,15 @@ pub fn solve(src1: cv.MatView, src2: cv.MatView, mut dst: cv.Mat, flags: i32) ->
     let method = if mu != nu && is_normal_in && method_in == DECOMP_SVD { DECOMP_EIG } else { method_in }
     let mu_eff = if is_norm { nu } else { mu }
 
-    // Build matrix a (mu_eff rows x nu cols, except SVD which uses transposed at)
+    if method == DECOMP_SVD {
+        let (w, ut, vt) = svd_components(src1, true, false)
+        let b = la_read_mat(src2, mu, nb)
+        let x = svbksb_rows(w, ut, vt, b, nb, is32)
+        la_write_mat(x, nb, mut dst)
+        return true
+    }
+
+    // Build matrix a (mu_eff rows x nu cols).
     let a: Vec<f64> = []
     if is_norm {
         for i in 0..nu {
@@ -1004,13 +912,8 @@ pub fn solve(src1: cv.MatView, src2: cv.MatView, mut dst: cv.Mat, flags: i32) ->
                 a.push(s)
             }
         }
-    } else if method != DECOMP_SVD {
-        a = la_read_mat(src1, mu_eff, nu)
     } else {
-        // handled below via at buffer
-        for _i in 0..(mu_eff * nu) {
-            a.push(0.0)
-        }
+        a = la_read_mat(src1, mu_eff, nu)
     }
 
     // Build RHS buffer with row stride nb (mu_eff rows)
@@ -1041,43 +944,12 @@ pub fn solve(src1: cv.MatView, src2: cv.MatView, mut dst: cv.Mat, flags: i32) ->
         let eps: f64 = if is32 { LA_FLT_EPS * 10.0 } else { LA_DBL_EPS * 100.0 }
         result = la_qr(mut a, mu_eff, nu, mut rhs, nb, eps, is32)
     } else {
-        // DECOMP_SVD or DECOMP_EIG
-        let w: Vec<f64> = []
-        for _i in 0..nu {
-            w.push(0.0)
-        }
-        let v: Vec<f64> = []
-        for _i in 0..(nu * nu) {
-            v.push(0.0)
-        }
-        if method == DECOMP_EIG {
-            let eps: f64 = if is32 { LA_FLT_EPS } else { LA_DBL_EPS }
-            la_jacobi(mut a, nu, mut w, mut v, eps)
-        } else {
-            // build at (nu rows x mu_eff cols) = src1^T
-            let at: Vec<f64> = []
-            for i in 0..nu {
-                for j in 0..mu_eff {
-                    at.push(la_at(src1, j, i))
-                }
-            }
-            // after JacobiSVD, at holds U^T rows (width mu_eff) which SVBkSb reads with uT=true
-            la_jacobi_svd(mut at, mu_eff, nu, is32, nu, mut w, mut v)
-            // stash U^T rows into unused tail? keep separate Vec for u
-            let x: Vec<f64> = []
-            for _i in 0..(nu * nb) {
-                x.push(0.0)
-            }
-            svbksb_rows(w, nu, at, mu_eff, mu_eff, v, rhs, nb, mut x)
-            la_write_mat(x, nb, mut dst)
-            return true
-        }
-        let x: Vec<f64> = []
-        for _i in 0..(nu * nb) {
-            x.push(0.0)
-        }
-        let mu_u = if mu_eff < nu { mu_eff } else { nu }
-        svbksb_rows(w, nu, v, nu, mu_u, v, rhs, nb, mut x)
+        // DECOMP_EIG uses the same vector rows for U^T and V^T.
+        let w: Vec<f64> = Vec.filled(nu, 0.0)
+        let v: Vec<f64> = Vec.filled(nu * nu, 0.0)
+        let eps: f64 = if is32 { LA_FLT_EPS } else { LA_DBL_EPS }
+        la_jacobi(mut a, nu, mut w, mut v, eps)
+        let x = svbksb_rows(w, v, v, rhs, nb, is32)
         la_write_mat(x, nb, mut dst)
         return true
     }
@@ -1090,46 +962,55 @@ pub fn solve(src1: cv.MatView, src2: cv.MatView, mut dst: cv.Mat, flags: i32) ->
     result
 }
 
-priv fn svbksb_rows(w: [f64], nm: u64, u: [f64], lu: u64, mu: u64, v: [f64], b: [f64], nb: u64, mut x: Vec<f64>) {
+// SVBkSbImpl_ with the leading singular vectors stored as rows of U^T
+// and V^T. An empty b requests V * W^+ * U^T directly, with nb == m.
+priv fn svbksb_rows(w: [f64], ut: [f64], vt: [f64], b: [f64], nb: u64, is32: bool) -> Vec<f64> {
+    if w.is_empty() || nb == 0 {
+        return Vec.new<f64>()
+    }
+    let m = ut.len() / w.len()
+    let n = vt.len() / w.len()
+    let x: Vec<f64> = Vec.filled(n * nb, 0.0)
+    let buf: Vec<f64> = Vec.filled(nb, 0.0)
     let threshold = 0.0
-    for i in 0..nm {
-        threshold = threshold + w[i]
+    for wi in w {
+        threshold = threshold + wi
     }
     threshold = threshold * (LA_DBL_EPS * 2.0)
-    if nb == 0u64 {
-        return
-    }
-    let buf: Vec<f64> = []
-    for _i in 0..nb {
-        buf.push(0.0)
-    }
-    for i in 0..nm {
-        let wi = w[i]
-        if wi.abs() <= threshold {
+    for i in 0..w.len() {
+        if w[i].abs() <= threshold {
             continue
         }
-        let invw = 1.0 / wi
-        for c in 0..nb {
-            buf[c] = 0.0
-        }
-        // SVBkSbImpl_ scales the completed projection by 1/w. Scaling
-        // individual terms first amplifies cancellation for tiny w.
-        for k in 0..mu {
-            let uk = u[i * lu + k]
+        let invw = 1.0 / w[i]
+        if b.is_empty() {
             for c in 0..nb {
-                buf[c] = buf[c] + uk * b[k * nb + c]
+                buf[c] = ut[i * m + c] * invw
+            }
+        } else {
+            for c in 0..nb {
+                buf[c] = 0.0
+            }
+            // Multiply in the input depth and accumulate in double. Scaling
+            // individual terms first amplifies cancellation for tiny w.
+            for k in 0..m {
+                let uk = ut[i * m + k]
+                for c in 0..nb {
+                    buf[c] = buf[c] + la_r(uk * b[k * nb + c], is32)
+                }
+            }
+            for c in 0..nb {
+                buf[c] = buf[c] * invw
             }
         }
-        for c in 0..nb {
-            buf[c] = buf[c] * invw
-        }
-        for r in 0..(x.len() / nb) {
-            let vr = v[i * (x.len() / nb) + r]
+        for r in 0..n {
+            let vr = vt[i * n + r]
             for c in 0..nb {
-                x[r * nb + c] = x[r * nb + c] + vr * buf[c]
+                let idx = r * nb + c
+                x[idx] = la_r(x[idx] + vr * buf[c], is32)
             }
         }
     }
+    x
 }
 
 /// Eigenvalues and eigenvectors of a symmetric matrix (cv::eigen).
