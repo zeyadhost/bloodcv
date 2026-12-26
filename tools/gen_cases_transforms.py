@@ -84,7 +84,10 @@ def gen_case(op, spec, rng, idx):
     if op == "imgproc.getAffineTransform":
         return _point_pairs(3, rng, idx)
     if op == "imgproc.getPerspectiveTransform":
-        return _point_pairs(4, rng, idx)
+        params, ins, pre = _point_pairs(4, rng, idx)
+        if idx >= 1000:
+            params.append(("i64", (0, 1, 2, 3, 4, 16, 17, 18, 19, 20, 99)[idx % 11]))
+        return params, ins, pre
     if op == "imgproc.getRotationMatrix2D":
         center = [rng.uniform(-2048, 2048), rng.uniform(-2048, 2048)]
         if idx % 8 == 0:

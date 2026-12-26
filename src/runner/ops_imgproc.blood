@@ -27,6 +27,8 @@ pub fn dispatch_imgproc(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], mo
         let dst = param_points(params, 1)
         let m = if op == "imgproc.getAffineTransform" {
             cv.imgproc.get_affine_transform(src.view_of(), dst.view_of())?
+        } else if params.len() >= 3 {
+            cv.imgproc.get_perspective_transform_with(src.view_of(), dst.view_of(), p_i64(params, 2, 0).to_i32())?
         } else {
             cv.imgproc.get_perspective_transform(src.view_of(), dst.view_of())?
         }

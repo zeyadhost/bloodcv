@@ -54,8 +54,9 @@ REGISTER_OP("imgproc.getPerspectiveTransform", ([](const std::vector<cv::Mat>&, 
     if (s.size() < 8 || d.size() < 8) throw cv::Exception(-5, "getPerspectiveTransform needs 8 f64 per point list", "bcvor", __FILE__, __LINE__);
     cv::Point2f sp[4], dp[4];
     for (int k = 0; k < 4; ++k) { sp[k] = p2f_from(s, 2 * k); dp[k] = p2f_from(d, 2 * k); }
-    o = {cv::getPerspectiveTransform(sp, dp)};
-}), std::vector<ParamSpec>({P("src", "f64vec", "[0,0,1,0,1,1,0,1]"), P("dst", "f64vec", "[0,0,1,0,1,1,0,1]")}), M(1, false, "", "", "float"));
+    o = {p.size() < 3 ? cv::getPerspectiveTransform(sp, dp)
+                      : cv::getPerspectiveTransform(sp, dp, static_cast<int>(get_i64(p, 2, cv::DECOMP_LU)))};
+}), std::vector<ParamSpec>({P("src", "f64vec", "[0,0,1,0,1,1,0,1]"), P("dst", "f64vec", "[0,0,1,0,1,1,0,1]"), P("solveMethod", "i64", "0")}), M(1, false, "", "", "float"));
 
 REGISTER_OP("imgproc.getAffineTransformMat", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
     o = {cv::getAffineTransform(i.at(0), i.at(1))};

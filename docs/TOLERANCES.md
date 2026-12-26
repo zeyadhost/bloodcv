@@ -75,8 +75,14 @@ Top-level structure:
 | `default` | tolerance object | Fallback for **float** outputs when no op/module entry matches: `{"type": "abs_rel", "atol": 1e-6, "rtol": 1e-6, ...}`. |
 | `int_default` | tolerance object | Fallback for **integer** matrix outputs: `{"type": "exact"}` (OpenCV integer pixel ops are integer-deterministic). |
 | `modules` | map `<module>` -> module object | Module fallbacks: each has `type`/`atol`/`rtol` (or `min_db`/`comparison` for `psnr_db` modules like `photo`) plus `by_dtype` and `justification`. Modules present: `core`, `imgproc`, `imgcodecs`, `calib3d`, `features2d`, `flann`, `ml`, `photo`, `video`, `videoio`, `objdetect`, `stitching`. |
-| `ops` | map `<module>.<OpenCVName>` -> op entry | Canonical op entries (207 ops covering all 165 ops currently in `oracle/op_specs.json` plus SVD/PCA/kmeans/solvers/codecs/photo/features/objdetect/stitching extras). Key style matches wire `op_name` convention in `docs/TEST_PROTOCOL.md` (`core.add`, `imgproc.GaussianBlur`, `imgproc.cvtColor`, `imgproc.Sobel`). |
+| `ops` | map `<module>.<OpenCVName>` -> op entry | Canonical op entries (216 ops plus aliases covering all 185 operations currently in `oracle/op_specs.json` plus SVD/PCA/kmeans/solvers/codecs/photo/features/objdetect/stitching extras). Key style matches wire `op_name` convention in `docs/TEST_PROTOCOL.md` (`core.add`, `imgproc.GaussianBlur`, `imgproc.cvtColor`, `imgproc.Sobel`). |
 | `aliases` | map string -> canonical op key | Lookup aliases: snake_case names (`imgproc.gaussian_blur`, `core.add_weighted`, `core.cvt_color`) and alternate C++ module prefixes (`video.calcOpticalFlowFarneback` -> `imgproc.calcOpticalFlowFarneback`, since Farneback and PyrLK live in OpenCV module `video` but oracle registered them under `imgproc.*`). |
+
+The SVD and back-substitution tests compare every factor, solution and pseudoinverse entry.
+Both absolute and relative bounds are `1e-5` for float and `5e-11` for double, based on
+`modules/core/test/test_math.cpp:1986-1991`. These limits also keep back-substitution tighter
+than the upstream reference test at lines 2202–2205. Layout changes, lookup tables, index
+reductions and the SIMD span tests require exact bytes, including floating-point payloads.
 
 ### 2.1 Op entry fields
 
