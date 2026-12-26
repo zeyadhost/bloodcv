@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "opencv": {
+    "repo": "https://github.com/opencv/opencv",
+    "tag": "4.14.0",
+    "commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+    "license": "Apache-2.0",
+    "checkout": "/home/zy/bloodcv-upstream/opencv",
+    "build_dir": "/home/zy/bloodcv-upstream/opencv-build",
+    "cmake_flags": [
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_INSTALL_PREFIX=/home/zy/bloodcv-upstream/opencv-install",
+      "-DBUILD_SHARED_LIBS=ON",
+      "-DWITH_IPP=OFF",
+      "-DWITH_OPENCL=OFF",
+      "-DWITH_OPENGL=OFF",
+      "-DWITH_QT=OFF",
+      "-DWITH_GTK=OFF",
+      "-DWITH_TBB=OFF",
+      "-DWITH_FFMPEG=OFF",
+      "-DWITH_GSTREAMER=OFF",
+      "-DBUILD_TESTS=ON",
+      "-DBUILD_PERF_TESTS=ON",
+      "-DBUILD_EXAMPLES=OFF",
+      "-DBUILD_opencv_apps=OFF",
+      "-DBUILD_opencv_python3=OFF",
+      "-DBUILD_JAVA=OFF",
+      "-DOPENCV_GENERATE_PKGCONFIG=ON"
+    ],
+    "environment_notes": [
+      "IPP, OpenCL, TBB disabled so reference oracle and benchmarks exercise OpenCV's own C++/SIMD kernels on the pthreads parallel framework.",
+      "FFmpeg and GStreamer disabled: system FFmpeg 8 (libavcodec 63.24.100) removed AVCodec.pix_fmts and AVCodec.supported_framerates, which OpenCV 4.14.0 cap_ffmpeg_hw.hpp/cap_ffmpeg_impl.hpp still reference. videoio builds with V4L2 and image-sequence backends."
+    ]
+  },
+  "blood": {
+    "repo": "https://github.com/anomalyco/blood",
+    "tag": "v0.0.23",
+    "commit": "f3fc22cb0beab5bef698feaf274a7d472deb61af",
+    "compiler_version": "0.0.23",
+    "compiler_banner": "blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)",
+    "binary": "/home/zy/.blood/toolchains/v0.0.23/blood",
+    "license": "MIT",
+    "source_checkout": "/home/zy/bloodcv-upstream/blood",
+    "pinned_pkgs": [
+      { "name": "image", "path": "pkg/image", "rev": "f3fc22cb0beab5bef698feaf274a7d472deb61af" },
+      { "name": "blas", "path": "pkg/blas", "rev": "f3fc22cb0beab5bef698feaf274a7d472deb61af" }
+    ]
+  },
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 135U",
+    "logical_cpus": 14,
+    "arch": "x86_64",
+    "baseline_isa": "x86-64-v3 (AVX2)",
+    "os": "Linux (CachyOS kernel 7.3.7-2-cachyos)",
+    "cxx": "g++ (GCC 16.2.1)",
+    "blood_cc": "clang (Clang 23.1.5)",
+    "cmake": "cmake 4.5.1 (Ninja)"
+  }
+}

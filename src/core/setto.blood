@@ -1,0 +1,105 @@
+namespace cv
+
+// `Mat::setTo` and `cv::setIdentity` (`modules/core/src/copy.cpp:773`, `matrix_operations.cpp:180`).
+
+priv fn build_pixel_template(typ: i32, s: Scalar) -> Vec<u8> {
+    let cn = type_channels(typ).to_u64()
+    let esz1 = elem_size1(typ)
+    let d = type_depth(typ)
+    let tpl = Vec.zeroed_u8(cn * esz1)
+    for ch in 0..cn {
+        let off = ch * esz1
+        let dst = tpl.slice_mut(off, off + esz1)
+        store_num_at(mut dst, 0u64, d, s.at(ch))
+    }
+    tpl
+}
+
+/// Generic writable-matrix `setTo` working for `Mat` views and ROI `MatMut` destinations.
+pub fn set_to_mut(mut m: MatMut, s: Scalar, mask: MatView) fails { Error } {
+    if m.is_empty() {
+        return
+    }
+    let cn = m.channels()
+    let mc = if mask.is_empty() { 1 } else { mask.channels() }
+    cv_assert(mask.is_empty() || (mask.depth() == CV_8U && (mc == 1 || mc == cn) && mask.rows == m.rows && mask.cols == m.cols), "invalid setTo mask")?
+
+    let tpl = build_pixel_template(m.typ, s)
+    let esz = m.elem_size()
+    let esz1 = m.elem_size1()
+    let cols_u = m.cols.to_u64()
+
+    for r in 0..m.rows.to_u64() {
+        if mask.is_empty() {
+            let dst = m.span_mut(r)
+            let row_bytes = cols_u * esz
+            if dst.len() >= row_bytes {
+                for c in 0..cols_u {
+                    let base = c * esz
+                    for b in 0..esz {
+                        dst[base + b] = tpl[b]
+                    }
+                }
+            }
+        } else if mc == 1 {
+            let dst = m.span_mut(r)
+            let mrow = mask.row(r)
+            for c in 0..cols_u {
+                if mrow[c] != 0u8 {
+                    let base = c * esz
+                    for b in 0..esz {
+                        dst[base + b] = tpl[b]
+                    }
+                }
+            }
+        } else {
+            let dst = m.span_mut(r)
+            let mrow = mask.row(r)
+            let pixel_ch = cols_u * cn.to_u64()
+            for idx in 0..pixel_ch {
+                if mrow[idx] != 0u8 {
+                    let base = idx * esz1
+                    let tpl_off = (idx % cn.to_u64()) * esz1
+                    for b in 0..esz1 {
+                        dst[base + b] = tpl[tpl_off + b]
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `m.setTo(Scalar(s))` without a mask.
+pub fn Mat.set_all(mut m: Mat, s: Scalar) fails { Error } {
+    let mv = m.mut_view()
+    set_to_mut(mut mv, s, MatView.empty())?
+}
+
+/// `m.setTo(value, mask)` (`m.set_to(s, mask)` — use `MatView.empty()` for no mask).
+pub fn Mat.set_to(mut m: Mat, s: Scalar, mask: MatView) fails { Error } {
+    let mv = m.mut_view()
+    set_to_mut(mut mv, s, mask)?
+}
+
+/// `cv::setIdentity(m, s)` (`m = Scalar(0); m.diag() = s`).
+pub fn set_identity_mut(mut m: MatMut, s: Scalar) fails { Error } {
+    cv_assert(m.dims() <= 2, "setIdentity expects dims <= 2")?
+    if m.is_empty() {
+        return
+    }
+    set_to_mut(mut m, scalar_zero(), MatView.empty())?
+    let rows = m.rows.to_u64()
+    let cols = m.cols.to_u64()
+    let n = if rows < cols { rows } else { cols }
+    let cn = m.channels().to_u64()
+    for i in 0..n {
+        for ch in 0..cn {
+            m.set(i, i, ch, s.at(ch))
+        }
+    }
+}
+
+pub fn Mat.set_identity(mut m: Mat, s: Scalar) fails { Error } {
+    let mv = m.mut_view()
+    set_identity_mut(mut mv, s)?
+}

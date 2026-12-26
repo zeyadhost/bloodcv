@@ -1,0 +1,16 @@
+.blood/
+target/
+build/
+*.o
+*.obj
+*.so
+*.so.*
+*.a
+*.dll
+*.dylib
+*.exe
+*.pyc
+__pycache__/
+/results/
+benchmarks/build/
+oracle/build/

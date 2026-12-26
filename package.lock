@@ -1,0 +1,20 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "blas"
+      url: "https://github.com/anomalyco/blood"
+      version: "0.1.0"
+      commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
+      hash: "blake3:ec188c2488bb4a10a17a38b45a2e52e5409882694062d1c026adc09bff69155c"
+      path: "pkg/blas"
+    }
+    LockedDep {
+      name: "image"
+      url: "https://github.com/anomalyco/blood"
+      version: "0.1.0"
+      commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
+      hash: "blake3:20870c8acdd0f00938df9b12731d0baee38de3d8118a78e5c5dbd4322fcd6bea"
+      path: "pkg/image"
+    }
+  ]
+}

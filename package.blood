@@ -1,0 +1,16 @@
+Package {
+    name: "bloodcv"
+    version: "0.1.0"
+    toolchain: "0.0.23"
+    src: "."
+    deps: [
+        Dep {
+            name: "image"
+            source: .Git { url: "https://github.com/anomalyco/blood", rev: "f3fc22cb0beab5bef698feaf274a7d472deb61af", path: "pkg/image" }
+        }
+        Dep {
+            name: "blas"
+            source: .Git { url: "https://github.com/anomalyco/blood", rev: "f3fc22cb0beab5bef698feaf274a7d472deb61af", path: "pkg/blas" }
+        }
+    ]
+}

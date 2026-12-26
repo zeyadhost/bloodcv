@@ -1,0 +1,93 @@
+namespace cv
+
+test "type codes and channels and sizes match OpenCV macros" {
+    assert make_type(CV_8U, 3) == 16
+    assert make_type(CV_32F, 1) == 5
+    assert make_type(CV_16F, 4) == 31
+    assert CV_8UC3 == 16 && CV_32FC3 == 21 && CV_64FC2 == 14
+    assert type_depth(16) == CV_8U && type_channels(16) == 3
+    assert elem_size(CV_8UC3) == 3u64
+    assert elem_size(CV_32FC2) == 8u64
+    assert elem_size(CV_16FC1) == 2u64
+    assert elem_size1(CV_64FC4) == 8u64
+}
+
+test "cvRound and saturate_cast match OpenCV semantics" {
+    assert cv_round_f64(2.5) == 2
+    assert cv_round_f64(3.5) == 4
+    assert cv_round_f64(-2.5) == -2
+    assert cv_round_f64(-3.5) == -4
+    assert cv_round_f64(0.5) == 0
+    assert cv_round_f64(-0.5) == 0
+    assert cv_round_f64(std.f64.INFINITY) == std.i32.MIN
+    assert cv_round_f64(1e30) == std.i32.MIN
+    assert sat_u8_f64(1e30) == 0u8
+    assert sat_u8_f64(255.5) == 255u8
+    assert sat_u8_f64(254.5) == 254u8
+    assert sat_u8_f64(253.5) == 254u8
+    assert sat_u8_f64(-0.5) == 0u8
+    assert sat_i8_f64(-128.5) == -128i8
+    assert sat_i16_f64(40000.0) == 32767i16
+    assert sat_i16_i32(-40000) == -32768i16
+    assert sat_i32_f64(1e30) == std.i32.MIN
+}
+
+test "Mat create reuse and reallocation semantics" {
+    let m = Mat.zeros(4, 6, CV_8UC3)?
+    assert m.rows == 4 && m.cols == 6 && m.type() == CV_8UC3
+    assert m.step() == 18u64 && m.is_continuous() && !m.is_empty()
+    let m2 = m.roi(Rect { x: 1, y: 1, width: 2, height: 2 })?
+    // Shallow header info check via view: mutating parent ROI mutates parent pixels.
+    let parent = Mat.zeros(6, 10, CV_8UC1)?
+    {
+        let roi = parent.roi_mut(Rect { x: 2, y: 3, width: 3, height: 2 })?
+        roi.set(0u64, 1u64, 0u64, 200.0)
+    }
+    assert parent.view_of().at(3u64, 3u64, 0u64) == 200.0
+    assert parent.view_of().at(0u64, 0u64, 0u64) == 0.0
+    assert m2.is_submatrix() && !m2.is_continuous()
+    assert m2.is_empty() == false
+}
+
+test "Mat ones uses Scalar(1,0,0,0) and setTo with mask matches channel rules" {
+    let ones3 = Mat.ones(2, 2, CV_8UC3)?
+    assert ones3.view_of().at(0u64, 0u64, 0u64) == 1.0
+    assert ones3.view_of().at(0u64, 0u64, 1u64) == 0.0
+    assert ones3.view_of().at(0u64, 0u64, 2u64) == 0.0
+
+    let m = Mat.zeros(3, 3, CV_16UC3)?
+    let mask = Mat.zeros(3, 3, CV_8UC1)?
+    mask.set_to(scalar(255.0), MatView.empty())?
+    // Clear mask at (0,0).
+    {
+        let mm = mask.roi_mut(Rect { x: 0, y: 0, width: 1, height: 1 })?
+        mm.set(0u64, 0u64, 0u64, 0.0)
+    }
+    m.set_to(scalar3(10.0, 20.0, 30.0), mask.view_of())?
+    assert m.view_of().at(0u64, 0u64, 0u64) == 0.0
+    assert m.view_of().at(0u64, 1u64, 0u64) == 10.0
+    assert m.view_of().at(0u64, 1u64, 1u64) == 20.0
+    assert m.view_of().at(0u64, 1u64, 2u64) == 30.0
+
+    let eye = Mat.eye(3, 3, CV_32FC1)?
+    assert eye.view_of().at(0u64, 0u64, 0u64) == 1.0
+    assert eye.view_of().at(0u64, 1u64, 0u64) == 0.0
+    assert eye.view_of().at(2u64, 2u64, 0u64) == 1.0
+}
+
+test "strided Mat and float/f16 round trips" {
+    let m = Mat.wrap_strided(4, 5, CV_32FC1, 32u64)?
+    assert !m.is_continuous() && m.step() == 32u64
+    let v = m.view_of()
+    assert v.row(0u64).len() == 20u64
+    assert v.row_span(0u64).len() == 32u64
+    assert v.row_span(3u64).len() == 20u64
+
+    let m16 = Mat.full(2, 3, CV_16FC1, scalar(1.5))?
+    assert m16.view_of().at(1u64, 2u64, 0u64) == 1.5
+
+    let err = try Mat.new2(-1, 5, CV_8U)
+    assert err.is_err()
+    let roi_err = try m.roi(Rect { x: 0, y: 0, width: 100, height: 2 })
+    assert roi_err.is_err()
+}

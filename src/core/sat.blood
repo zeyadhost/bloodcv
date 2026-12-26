@@ -1,0 +1,230 @@
+namespace cv
+
+// Exact ports of OpenCV's `cvRound`, `cvFloor`, `cvCeil` and `saturate_cast` specializations from
+// `modules/core/include/opencv2/core/fast_math.hpp` and `saturate.hpp` (x86-64 SSE2 `cvtsd2si` /
+// `cvtss2si` semantics: round to nearest with ties-to-even; `INT_MIN` on NaN or out-of-`int`-range).
+
+/// `cvRound(double)` on x86-64 SSE2: `_mm_cvtsd_si32` (ties to even; `INT_MIN` on NaN/overflow).
+@inline
+pub fn cv_round_f64(v: f64) -> i32 {
+    let r = v.round_ties_even()
+    if r != r || r < -2147483648.0 || r >= 2147483648.0 {
+        std.i32.MIN
+    } else {
+        r.to_i32()
+    }
+}
+
+/// `cvRound(float)` on x86-64 SSE2: `_mm_cvtss_si32`.
+@inline
+pub fn cv_round_f32(v: f32) -> i32 {
+    let r = v.round_ties_even()
+    if r != r || r < -2147483648.0f32 || r >= 2147483648.0f32 {
+        std.i32.MIN
+    } else {
+        r.to_i32()
+    }
+}
+
+/// `cvFloor(double)`: floor then truncate toward zero (`INT_MIN` on NaN/out-of-range).
+@inline
+pub fn cv_floor_f64(v: f64) -> i32 {
+    let f = v.floor()
+    if f != f || f < -2147483648.0 || f >= 2147483648.0 {
+        std.i32.MIN
+    } else {
+        f.to_i32()
+    }
+}
+
+/// `cvFloor(float)`.
+@inline
+pub fn cv_floor_f32(v: f32) -> i32 {
+    let f = v.floor()
+    if f != f || f < -2147483648.0f32 || f >= 2147483648.0f32 {
+        std.i32.MIN
+    } else {
+        f.to_i32()
+    }
+}
+
+/// `cvCeil(double)`.
+@inline
+pub fn cv_ceil_f64(v: f64) -> i32 {
+    let c = v.ceil()
+    if c != c || c < -2147483648.0 || c >= 2147483648.0 {
+        std.i32.MIN
+    } else {
+        c.to_i32()
+    }
+}
+
+/// `saturate_cast<uchar>(int)`.
+@inline
+pub fn sat_u8_i32(v: i32) -> u8 {
+    if v <= 0 {
+        0u8
+    } else if v >= 255 {
+        255u8
+    } else {
+        v.to_u8()
+    }
+}
+
+/// `saturate_cast<uchar>(int64)`.
+@inline
+pub fn sat_u8_i64(v: i64) -> u8 {
+    if v <= 0 {
+        0u8
+    } else if v >= 255 {
+        255u8
+    } else {
+        v.to_u8()
+    }
+}
+
+/// `saturate_cast<uchar>(float)` / `(double)` (round ties-to-even via `cvRound`, then clip int to `0..255`).
+@inline
+pub fn sat_u8_f64(v: f64) -> u8 {
+    sat_u8_i32(cv_round_f64(v))
+}
+
+@inline
+pub fn sat_u8_f32(v: f32) -> u8 {
+    sat_u8_i32(cv_round_f32(v))
+}
+
+/// `saturate_cast<schar>(int)`.
+@inline
+pub fn sat_i8_i32(v: i32) -> i8 {
+    if v < -128 {
+        -128i8
+    } else if v > 127 {
+        127i8
+    } else {
+        v.to_i8()
+    }
+}
+
+@inline
+pub fn sat_i8_f64(v: f64) -> i8 {
+    sat_i8_i32(cv_round_f64(v))
+}
+
+@inline
+pub fn sat_i8_f32(v: f32) -> i8 {
+    sat_i8_i32(cv_round_f32(v))
+}
+
+/// `saturate_cast<ushort>(int)`.
+@inline
+pub fn sat_u16_i32(v: i32) -> u16 {
+    if v <= 0 {
+        0u16
+    } else if v >= 65535 {
+        65535u16
+    } else {
+        v.to_u16()
+    }
+}
+
+@inline
+pub fn sat_u16_f64(v: f64) -> u16 {
+    sat_u16_i32(cv_round_f64(v))
+}
+
+@inline
+pub fn sat_u16_f32(v: f32) -> u16 {
+    sat_u16_i32(cv_round_f32(v))
+}
+
+/// `saturate_cast<short>(int)`.
+@inline
+pub fn sat_i16_i32(v: i32) -> i16 {
+    if v < -32768 {
+        -32768i16
+    } else if v > 32767 {
+        32767i16
+    } else {
+        v.to_i16()
+    }
+}
+
+@inline
+pub fn sat_i16_f64(v: f64) -> i16 {
+    sat_i16_i32(cv_round_f64(v))
+}
+
+@inline
+pub fn sat_i16_f32(v: f32) -> i16 {
+    sat_i16_i32(cv_round_f32(v))
+}
+
+/// `saturate_cast<int>(double)` is `cvRound(v)` (not clipped to `INT_MAX` — overflow gives `INT_MIN`).
+@inline
+pub fn sat_i32_f64(v: f64) -> i32 {
+    cv_round_f64(v)
+}
+
+/// `saturate_cast<int>(int64)` clips to `INT_MIN..=INT_MAX`.
+@inline
+pub fn sat_i32_i64(v: i64) -> i32 {
+    if v < -2147483648 {
+        std.i32.MIN
+    } else if v > 2147483647 {
+        std.i32.MAX
+    } else {
+        v.to_i32()
+    }
+}
+
+/// `saturate_cast<hfloat>(double)` converts double -> float -> half (see `saturate.hpp`).
+@inline
+pub fn sat_u16_f16bits_f64(v: f64) -> u16 {
+    let f: f32 = v.to_f32()
+    std.f16.to_bits(f.to_f16())
+}
+
+@inline
+pub fn sat_u16_f16bits_f32(v: f32) -> u16 {
+    std.f16.to_bits(v.to_f16())
+}
+
+/// Generic scalar conversion to an OpenCV depth for a `f64` value, returned as the depth's canonical
+/// value in `f64` (exact for all OpenCV integer depths since `|int32| <= 2^31 < 2^53`, exact for `f16`
+/// and `f32` representable values, identity for `f64`).
+pub fn saturate_depth_f64(depth: i32, v: f64) -> f64 {
+    if depth == CV_8U {
+        sat_u8_f64(v).to_f64()
+    } else if depth == CV_8S {
+        sat_i8_f64(v).to_f64()
+    } else if depth == CV_16U {
+        sat_u16_f64(v).to_f64()
+    } else if depth == CV_16S {
+        sat_i16_f64(v).to_f64()
+    } else if depth == CV_32S {
+        cv_round_f64(v).to_f64()
+    } else if depth == CV_32F {
+        v.to_f32().to_f64()
+    } else if depth == CV_16F {
+        std.f16.from_bits(sat_u16_f16bits_f64(v)).to_f64()
+    } else {
+        v
+    }
+}
+
+/// Generic scalar integer-to-`int` conversion (for integer arithmetic that never rounds floats).
+@inline
+pub fn saturate_depth_i32(depth: i32, v: i32) -> i32 {
+    if depth == CV_8U {
+        sat_u8_i32(v).to_i32()
+    } else if depth == CV_8S {
+        sat_i8_i32(v).to_i32()
+    } else if depth == CV_16U {
+        sat_u16_i32(v).to_i32()
+    } else if depth == CV_16S {
+        sat_i16_i32(v).to_i32()
+    } else {
+        v
+    }
+}

@@ -1,0 +1,241 @@
+namespace cv
+
+/// `cv::Scalar` (`Scalar_<double>`): four `f64` channel values; single-value scalar sets only `v0`,
+/// `Scalar::all(v)` sets all four (`scalar_all`). Use `scalar(v)` for `Scalar(v)`.
+@derive(Copy)
+pub struct Scalar {
+    pub v0: f64
+    pub v1: f64
+    pub v2: f64
+    pub v3: f64
+}
+
+pub fn scalar(v: f64) -> Scalar {
+    Scalar { v0: v, v1: 0.0, v2: 0.0, v3: 0.0 }
+}
+
+pub fn scalar2(v0: f64, v1: f64) -> Scalar {
+    Scalar { v0: v0, v1: v1, v2: 0.0, v3: 0.0 }
+}
+
+pub fn scalar3(v0: f64, v1: f64, v2: f64) -> Scalar {
+    Scalar { v0: v0, v1: v1, v2: v2, v3: 0.0 }
+}
+
+pub fn scalar4(v0: f64, v1: f64, v2: f64, v3: f64) -> Scalar {
+    Scalar { v0: v0, v1: v1, v2: v2, v3: v3 }
+}
+
+pub fn scalar_all(v: f64) -> Scalar {
+    Scalar { v0: v, v1: v, v2: v, v3: v }
+}
+
+pub fn scalar_zero() -> Scalar {
+    Scalar { v0: 0.0, v1: 0.0, v2: 0.0, v3: 0.0 }
+}
+
+pub fn Scalar.at(s: Scalar, i: u64) -> f64 {
+    if i == 0u64 {
+        s.v0
+    } else if i == 1u64 {
+        s.v1
+    } else if i == 2u64 {
+        s.v2
+    } else {
+        s.v3
+    }
+}
+
+pub fn Scalar.with(s: Scalar, i: u64, v: f64) -> Scalar {
+    if i == 0u64 {
+        Scalar { v0: v, v1: s.v1, v2: s.v2, v3: s.v3 }
+    } else if i == 1u64 {
+        Scalar { v0: s.v0, v1: v, v2: s.v2, v3: s.v3 }
+    } else if i == 2u64 {
+        Scalar { v0: s.v0, v1: s.v1, v2: v, v3: s.v3 }
+    } else {
+        Scalar { v0: s.v0, v1: s.v1, v2: s.v2, v3: v }
+    }
+}
+
+/// `cv::TermCriteria` (`COUNT=1`, `MAX_ITER=1`, `EPS=2`).
+@derive(Copy, Eq)
+pub struct TermCriteria {
+    pub typ: i32
+    pub max_count: i32
+    pub epsilon: f64
+}
+
+pub fn term_criteria(typ: i32, max_count: i32, epsilon: f64) -> TermCriteria {
+    TermCriteria { typ: typ, max_count: max_count, epsilon: epsilon }
+}
+
+/// `cv::Point` (`Point_<int>`).
+@derive(Copy, Eq)
+pub struct Point {
+    pub x: i32
+    pub y: i32
+}
+
+pub fn point(x: i32, y: i32) -> Point {
+    Point { x: x, y: y }
+}
+
+/// `cv::Point2f` (`Point_<float>`).
+@derive(Copy)
+pub struct Point2f {
+    pub x: f32
+    pub y: f32
+}
+
+pub fn point2f(x: f32, y: f32) -> Point2f {
+    Point2f { x: x, y: y }
+}
+
+/// `cv::Point2d`.
+@derive(Copy)
+pub struct Point2d {
+    pub x: f64
+    pub y: f64
+}
+
+pub fn point2d(x: f64, y: f64) -> Point2d {
+    Point2d { x: x, y: y }
+}
+
+/// `cv::Point3` (`Point3_<int>`).
+@derive(Copy, Eq)
+pub struct Point3 {
+    pub x: i32
+    pub y: i32
+    pub z: i32
+}
+
+/// `cv::Point3f`.
+@derive(Copy)
+pub struct Point3f {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+}
+
+/// `cv::Point3d`.
+@derive(Copy)
+pub struct Point3d {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+}
+
+/// `cv::Size` (`Size_<int>`).
+@derive(Copy, Eq)
+pub struct Size {
+    pub width: i32
+    pub height: i32
+}
+
+pub fn size_(width: i32, height: i32) -> Size {
+    Size { width: width, height: height }
+}
+
+pub fn Size.area(s: Size) -> i64 {
+    s.width.to_i64() * s.height.to_i64()
+}
+
+pub fn Size.empty(s: Size) -> bool {
+    s.width <= 0 || s.height <= 0
+}
+
+/// `cv::Size2f`.
+@derive(Copy)
+pub struct Size2f {
+    pub width: f32
+    pub height: f32
+}
+
+/// `cv::Size2d`.
+@derive(Copy)
+pub struct Size2d {
+    pub width: f64
+    pub height: f64
+}
+
+/// `cv::Rect` (`Rect_<int>`).
+@derive(Copy, Eq)
+pub struct Rect {
+    pub x: i32
+    pub y: i32
+    pub width: i32
+    pub height: i32
+}
+
+pub fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
+    Rect { x: x, y: y, width: width, height: height }
+}
+
+pub fn Rect.from_tl_size(tl: Point, sz: Size) -> Rect {
+    Rect { x: tl.x, y: tl.y, width: sz.width, height: sz.height }
+}
+
+pub fn Rect.area(r: Rect) -> i64 {
+    r.width.to_i64() * r.height.to_i64()
+}
+
+pub fn Rect.empty(r: Rect) -> bool {
+    r.width <= 0 || r.height <= 0
+}
+
+pub fn Rect.tl(r: Rect) -> Point {
+    Point { x: r.x, y: r.y }
+}
+
+pub fn Rect.br(r: Rect) -> Point {
+    Point { x: r.x + r.width, y: r.y + r.height }
+}
+
+pub fn Rect.size(r: Rect) -> Size {
+    Size { width: r.width, height: r.height }
+}
+
+pub fn Rect.contains(r: Rect, p: Point) -> bool {
+    p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height
+}
+
+/// `cv::Range` (`start`, `end` exclusive). `Range.all()` uses `(-1, -1)` matching OpenCV.
+@derive(Copy, Eq)
+pub struct Range {
+    pub start: i32
+    pub end: i32
+}
+
+pub fn range_(start: i32, end: i32) -> Range {
+    Range { start: start, end: end }
+}
+
+pub fn range_all() -> Range {
+    Range { start: std.i32.MIN, end: std.i32.MAX }
+}
+
+pub fn Range.all() -> Range {
+    range_all()
+}
+
+pub fn Range.size(r: Range) -> i32 {
+    if r.is_all() { 0 } else { r.end - r.start }
+}
+
+pub fn Range.is_all(r: Range) -> bool {
+    r.start == std.i32.MIN && r.end == std.i32.MAX
+}
+
+pub fn Range.empty(r: Range) -> bool {
+    r.start == r.end
+}
+
+/// `cv::RotatedRect`.
+@derive(Copy)
+pub struct RotatedRect {
+    pub center: Point2f
+    pub size: Size2f
+    pub angle: f32
+}

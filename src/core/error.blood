@@ -1,0 +1,27 @@
+namespace cv
+
+/// Recoverable OpenCV-compatible failure carrying the exact `cv::Error::Code` integer and message.
+/// In OpenCV an uncaught failure throws `cv::Exception(code, msg)`; BloodCV propagates `fails { cv.Error }`
+/// and the differential runner reports `e.code` (matching the oracle's `status` field).
+@derive(Show)
+pub struct Error {
+    pub code: i32
+    pub msg: str
+}
+
+/// Constructs a `cv.Error` with explicit code and message.
+pub fn error(code: i32, move msg: str) -> Error {
+    Error { code: code, msg: move msg }
+}
+
+/// `CV_Assert(cond)` equivalent: fails with `StsAssert` (`-215`).
+pub fn cv_assert(cond: bool, move msg: str) fails { Error } {
+    if !cond {
+        fail Error { code: ERR_STS_ASSERT, msg: move msg }
+    }
+}
+
+/// `CV_Error(code, msg)` equivalent for explicit error codes.
+pub fn fail_code(code: i32, move msg: str) fails { Error } {
+    fail Error { code: code, msg: move msg }
+}
