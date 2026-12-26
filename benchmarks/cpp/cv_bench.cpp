@@ -66,7 +66,7 @@ static std::string type_str(int t) {
     return s;
 }
 
-static long read_peak_rss_kb() {
+static long read_peak_rss_kb(bool paired) {
     long vmhwm = 0;
     std::ifstream in("/proc/self/status");
     std::string line;
@@ -77,6 +77,9 @@ static long read_peak_rss_kb() {
             break;
         }
     }
+    // Match std.perf.peak_rss_bytes() on Linux. ru_maxrss can include
+    // the Python driver's pre-exec peak, especially for small fixtures.
+    if (paired && vmhwm > 0) return vmhwm;
     struct rusage ru {};
     getrusage(RUSAGE_SELF, &ru);
     return std::max(vmhwm, static_cast<long>(ru.ru_maxrss));
@@ -115,6 +118,7 @@ struct Opts {
     int warmup = 3;
     std::string out = "";
     std::vector<std::string> workloads;
+    bool paired = false;
     bool cold = false;
     bool small = false;
     int W = 1920, H = 1080;
@@ -131,6 +135,7 @@ static Opts parse_args(int argc, char** argv) {
         else if (a == "--iters") o.iters = std::stoi(next());
         else if (a == "--warmup") o.warmup = std::stoi(next());
         else if (a == "--out") o.out = next();
+        else if (a == "--paired") o.paired = true;
         else if (a == "--cold") o.cold = true;
         else if (a == "--small") { o.small = true; o.W = 512; o.H = 512; }
         else if (a == "--size") {
@@ -153,7 +158,7 @@ static Opts parse_args(int argc, char** argv) {
     return o;
 }
 
-static std::vector<Workload> build_workloads(int W, int H) {
+static std::vector<Workload> build_workloads(int W, int H, std::vector<uint64_t>* input_hashes) {
     std::vector<Workload> ws;
     auto add = [&](const std::string& name, const std::string& group, int typ, int r, int c,
                    std::function<void()> fn, std::function<uint64_t()> ck) {
@@ -167,12 +172,6 @@ static std::vector<Workload> build_workloads(int W, int H) {
     MPtr a3 = mk(H, W, CV_8UC3, 13), b3 = mk(H, W, CV_8UC3, 14);
     MPtr a32 = mk(H, W, CV_32F, 15), b32 = mk(H, W, CV_32F, 16);
     MPtr d8 = zeros(H, W, CV_8U), d3 = zeros(H, W, CV_8UC3), d32 = zeros(H, W, CV_32F);
-    MPtr mask = zeros(H, W, CV_8U), mask3 = zeros(H, W, CV_8UC1);
-    for (int y = 0; y < H; ++y) {
-        uint8_t* p = mask->ptr<uint8_t>(y);
-        for (int x = 0; x < W; ++x) p[x] = ((x + y) % 3 == 0) ? 255 : 0;
-    }
-
     add("add_8u", "core", CV_8U, H, W, [a8, b8, d8] { cv::add(*a8, *b8, *d8); }, [d8] { return hash_mat(*d8); });
     add("add_8uc3", "core", CV_8UC3, H, W, [a3, b3, d3] { cv::add(*a3, *b3, *d3); }, [d3] { return hash_mat(*d3); });
     add("add_32f", "core", CV_32F, H, W, [a32, b32, d32] { cv::add(*a32, *b32, *d32); }, [d32] { return hash_mat(*d32); });
@@ -184,6 +183,40 @@ static std::vector<Workload> build_workloads(int W, int H) {
     add("convertTo_8u_to_32f", "core", CV_8U, H, W, [a8, d8to32] { a8->convertTo(*d8to32, CV_32F); }, [d8to32] { return hash_mat(*d8to32); });
     add("convertTo_32f_to_8u", "core", CV_32F, H, W, [a32, d32to8] { a32->convertTo(*d32to8, CV_8U, 0.5); }, [d32to8] { return hash_mat(*d32to8); });
 
+    MPtr dt32 = zeros(W, H, CV_32F);
+    MPtr dt8 = zeros(W, H, CV_8U);
+    add("transpose_8u", "core", CV_8U, H, W, [a8, dt8] { cv::transpose(*a8, *dt8); }, [dt8] { return hash_mat(*dt8); });
+    add("transpose_32f", "core", CV_32F, H, W, [a32, dt32] { cv::transpose(*a32, *dt32); }, [dt32] { return hash_mat(*dt32); });
+    add("flip_h_8uc3", "core", CV_8UC3, H, W, [a3, d3] { cv::flip(*a3, *d3, 1); }, [d3] { return hash_mat(*d3); });
+    add("flip_v_8uc3", "core", CV_8UC3, H, W, [a3, d3] { cv::flip(*a3, *d3, 0); }, [d3] { return hash_mat(*d3); });
+
+    add("threshold_otsu", "imgproc", CV_8U, H, W, [a8, d8] {
+        cv::threshold(*a8, *d8, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
+    }, [d8] { return hash_mat(*d8); });
+    add("threshold_8u", "imgproc", CV_8U, H, W, [a8, d8] { cv::threshold(*a8, *d8, 127, 255, cv::THRESH_BINARY); }, [d8] { return hash_mat(*d8); });
+
+    add("equalizeHist_8u", "imgproc", CV_8U, H, W, [a8, d8] { cv::equalizeHist(*a8, *d8); }, [d8] { return hash_mat(*d8); });
+    MPtr hist = zeros(256, 1, CV_32F);
+    add("calcHist_8u", "imgproc", CV_8U, H, W, [a8, hist] {
+        int chans = 0, hsize = 256;
+        float range[] = {0, 256};
+        const float* ranges[] = {range};
+        cv::calcHist(a8.get(), 1, &chans, cv::noArray(), *hist, 1, &hsize, ranges, true, false);
+    }, [hist] { return hash_mat(*hist); });
+
+    // Paired runs allocate exactly the same matrix fixtures on both sides.
+    // In particular, do not construct unrelated GEMM, DFT and resize buffers.
+    if (input_hashes) {
+        for (const auto& src : {a8, b8, a3, b3, a32, b32}) input_hashes->push_back(hash_mat(*src));
+        return ws;
+    }
+
+    MPtr mask = zeros(H, W, CV_8U), mask3 = zeros(H, W, CV_8UC1);
+    for (int y = 0; y < H; ++y) {
+        uint8_t* p = mask->ptr<uint8_t>(y);
+        for (int x = 0; x < W; ++x) p[x] = ((x + y) % 3 == 0) ? 255 : 0;
+    }
+
     for (int n : {256, 512, 1024}) {
         MPtr ga = mk(n, n, CV_32F, 100 + n), gb = mk(n, n, CV_32F, 200 + n), gd = zeros(n, n, CV_32F);
         add("gemm_32f_" + std::to_string(n), "core", CV_32F, n, n,
@@ -194,12 +227,6 @@ static std::vector<Workload> build_workloads(int W, int H) {
         add("gemm_64f_512", "core", CV_64F, 512, 512,
             [ga, gb, gd] { cv::gemm(*ga, *gb, 1.0, cv::noArray(), 0.0, *gd); }, [gd] { return hash_mat(*gd); });
     }
-    MPtr dt32 = zeros(W, H, CV_32F);
-    MPtr dt8 = zeros(W, H, CV_8U);
-    add("transpose_8u", "core", CV_8U, H, W, [a8, dt8] { cv::transpose(*a8, *dt8); }, [dt8] { return hash_mat(*dt8); });
-    add("transpose_32f", "core", CV_32F, H, W, [a32, dt32] { cv::transpose(*a32, *dt32); }, [dt32] { return hash_mat(*dt32); });
-    add("flip_h_8uc3", "core", CV_8UC3, H, W, [a3, d3] { cv::flip(*a3, *d3, 1); }, [d3] { return hash_mat(*d3); });
-    add("flip_v_8uc3", "core", CV_8UC3, H, W, [a3, d3] { cv::flip(*a3, *d3, 0); }, [d3] { return hash_mat(*d3); });
     auto ch = std::make_shared<std::vector<cv::Mat>>(3);
     for (int k = 0; k < 3; ++k) (*ch)[k].create(H, W, CV_8U);
     add("split_8uc3", "core", CV_8UC3, H, W, [a3, ch] { cv::split(*a3, *ch); }, [ch] {
@@ -286,12 +313,6 @@ static std::vector<Workload> build_workloads(int W, int H) {
     add("erode_3x3_8uc3", "imgproc", CV_8UC3, H, W, [a3, el3, d3] { cv::erode(*a3, *d3, *el3); }, [d3] { return hash_mat(*d3); });
     add("dilate_3x3_8uc3", "imgproc", CV_8UC3, H, W, [a3, el3, d3] { cv::dilate(*a3, *d3, *el3); }, [d3] { return hash_mat(*d3); });
     add("morphOpen_5x5", "imgproc", CV_8UC3, H, W, [a3, el5, d3] { cv::morphologyEx(*a3, *d3, cv::MORPH_OPEN, *el5); }, [d3] { return hash_mat(*d3); });
-    add("threshold_otsu", "imgproc", CV_8U, H, W, [a8, d8, scalar] {
-        double t = cv::threshold(*a8, *d8, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
-        scalar->at<double>(0) = t;
-    }, [d8] { return hash_mat(*d8); });
-    add("threshold_8u", "imgproc", CV_8U, H, W, [a8, d8] { cv::threshold(*a8, *d8, 127, 255, cv::THRESH_BINARY); }, [d8] { return hash_mat(*d8); });
-
     auto add_resize = [&](const std::string& nm, int dw, int dh, int interp) {
         MPtr dr = zeros(dh, dw, CV_8UC3);
         add(nm, "imgproc", CV_8UC3, H, W, [a3, dr, dw, dh, interp] { cv::resize(*a3, *dr, cv::Size(dw, dh), 0, 0, interp); }, [dr] { return hash_mat(*dr); });
@@ -316,17 +337,8 @@ static std::vector<Workload> build_workloads(int W, int H) {
     MPtr templ = std::make_shared<cv::Mat>(a3->rowRange(40, 104).colRange(40, 104).clone());
     MPtr mt_dst = zeros(H - 64 + 1, W - 64 + 1, CV_32F);
     add("matchTemplate_ccoeff", "imgproc", CV_8UC3, H, W, [a3, templ, mt_dst] { cv::matchTemplate(*a3, *templ, *mt_dst, cv::TM_CCOEFF); }, [mt_dst] { return hash_mat(*mt_dst); });
-    add("equalizeHist_8u", "imgproc", CV_8U, H, W, [a8, d8] { cv::equalizeHist(*a8, *d8); }, [d8] { return hash_mat(*d8); });
     MPtr integ = zeros(H + 1, W + 1, CV_32S);
     add("integral_8u", "imgproc", CV_8U, H, W, [a8, integ] { cv::integral(*a8, *integ, CV_32S); }, [integ] { return hash_mat(*integ); });
-    MPtr hist = zeros(256, 1, CV_32F);
-    add("calcHist_8u", "imgproc", CV_8U, H, W, [a8, hist] {
-        int chans = 0, hsize = 256;
-        float range[] = {0, 256};
-        const float* ranges[] = {range};
-        cv::calcHist(a8.get(), 1, &chans, cv::noArray(), *hist, 1, &hsize, ranges, true, false);
-    }, [hist] { return hash_mat(*hist); });
-
     (void)gray2; (void)mask3; (void)scalar;
     return ws;
 }
@@ -347,7 +359,8 @@ int main(int argc, char** argv) {
     }
 
     cv::setNumThreads(o.threads);
-    std::vector<Workload> ws = build_workloads(o.W, o.H);
+    std::vector<uint64_t> inputs;
+    std::vector<Workload> ws = build_workloads(o.W, o.H, o.paired ? &inputs : nullptr);
 
     std::vector<Workload*> sel;
     for (auto& w : ws) {
@@ -364,11 +377,12 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    long peak_rss = read_peak_rss_kb();
+    const long initial_peak = o.paired ? 0 : read_peak_rss_kb(false);
     std::vector<std::string> records;
     records.reserve(sel.size());
 
-    if (bcv_alloc_stats_reset) bcv_alloc_stats_reset();
+    // Paired allocation profiles cover each complete process, including setup.
+    if (!o.paired && bcv_alloc_stats_reset) bcv_alloc_stats_reset();
 
     for (Workload* wp : sel) {
         Workload& w = *wp;
@@ -386,7 +400,8 @@ int main(int argc, char** argv) {
                 double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
                 samples_ms.push_back(ms);
             }
-            uint64_t ck = w.checksum() & 0x7FFFFFFFFFFFFFFFULL;
+            uint64_t ck = w.checksum();
+            if (!o.paired) ck &= 0x7FFFFFFFFFFFFFFFULL;
             if (t == 0) first_ck = ck;
             else if (ck != first_ck) stable = false;
         }
@@ -408,7 +423,7 @@ int main(int argc, char** argv) {
 
         std::ostringstream ss;
         ss << std::fixed << std::setprecision(6);
-        ss << "{\"impl\":\"opencv_cpp\",\"version\":\"4.14.0\","
+        ss << "{\"impl\":\"opencv_cpp\",\"version\":\"" << cv::getVersionString() << "\","
            << "\"op\":\"" << w.name << "\",\"rows\":" << w.rows << ",\"cols\":" << w.cols
            << ",\"type_name\":\"" << w.type_name << "\",\"type_code\":" << w.type_code
            << ",\"threads\":" << o.threads << ",\"warmup\":" << o.warmup
@@ -419,11 +434,20 @@ int main(int argc, char** argv) {
            << ",\"throughput_mpix_s\":" << thr_mpix << ",\"throughput_ops_s\":" << thr_ops
            << ",\"checksum\":" << std::to_string(first_ck)
            << ",\"checksum_stable\":" << (stable ? "true" : "false")
-           << ",\"peak_rss_kb\":" << peak_rss << "}";
+           << ",\"peak_rss_kb\":" << (o.paired ? read_peak_rss_kb(true) : initial_peak);
+        if (o.paired) {
+            ss << ",\"input_checksums\":[";
+            for (size_t i = 0; i < inputs.size(); ++i) ss << (i ? "," : "") << inputs[i];
+            ss << "],\"samples_ns\":[";
+            for (size_t i = 0; i < samples_ms.size(); ++i)
+                ss << (i ? "," : "") << std::llround(samples_ms[i] * 1e6);
+            ss << "]";
+        }
+        ss << "}";
         records.push_back(ss.str());
     }
 
-    if (bcv_alloc_stats_write) bcv_alloc_stats_write();
+    if (!o.paired && bcv_alloc_stats_write) bcv_alloc_stats_write();
 
     std::ostringstream out;
     out << "[\n";

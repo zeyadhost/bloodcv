@@ -1,0 +1,154 @@
+namespace cv_bench
+
+// Timings are taken in this process. The Python driver checks the streams from
+// both binaries, then computes statistics and writes the full paired report.
+@derive(Copy)
+priv enum Kernel {
+    Add, Subtract, Multiply, Weighted, ToFloat, ToByte, Transpose,
+    FlipH, FlipV, Threshold, Otsu, Equalize, Histogram
+}
+
+priv struct Run {
+    priv trials: u64
+    priv iters: u64
+    priv warmup: u64
+    priv data: std.bytes.Bytes
+}
+
+// Same seed and multiplier as hash_mat in benchmarks/cpp/cv_bench.cpp.
+// All fixtures and destinations in this benchmark are tightly packed.
+@overflow(wrap)
+priv fn checksum(m: cv.Mat) -> u64 {
+    let h = 1469598103934665603u64
+    for x in m.buf_view() {
+        h = (h ^ x.to_u64()) * 1099511628211u64
+    }
+    h
+}
+
+priv fn execute(k: Kernel, a: cv.MatView, b: cv.MatView, mut dst: cv.Mat) fails { cv.Error } {
+    match k {
+        .Add => cv.add(a, b, mut dst, cv.MatView.empty(), -1)?
+        .Subtract => cv.subtract(a, b, mut dst, cv.MatView.empty(), -1)?
+        .Multiply => cv.multiply(a, b, mut dst, 1.0, -1)?
+        .Weighted => cv.add_weighted(a, 0.6, b, 0.4, 3.0, mut dst, -1)?
+        .ToFloat => cv.convert_to(a, mut dst, cv.CV_32F, 1.0, 0.0)?
+        .ToByte => cv.convert_to(a, mut dst, cv.CV_8U, 0.5, 0.0)?
+        .Transpose => cv.transpose(a, mut dst)?
+        .FlipH => cv.flip(a, mut dst, 1)?
+        .FlipV => cv.flip(a, mut dst, 0)?
+        .Threshold => { let _ = cv.imgproc.threshold(a, mut dst, 127.0, 255.0, cv.THRESH_BINARY)? }
+        .Otsu => { let _ = cv.imgproc.threshold(a, mut dst, 0.0, 255.0, cv.THRESH_BINARY | cv.THRESH_OTSU)? }
+        .Equalize => cv.imgproc.equalize_hist(a, mut dst)?
+        .Histogram => cv.imgproc.calc_hist(a, cv.MatView.empty(), mut dst, [0i64], [256i64], [0.0, 256.0], false)?
+    }
+}
+
+priv fn Run.measure(mut run: Run, k: Kernel, src: cv.Mat, other: cv.Mat, mut dst: cv.Mat) fails { cv.Error } {
+    let a = src.view_of()
+    let b = other.view_of()
+    for _ in 0..run.warmup {
+        execute(k, a, b, mut dst)?
+    }
+    for _ in 0..run.trials {
+        for _ in 0..run.iters {
+            let t = std.perf.now_ns()
+            execute(k, a, b, mut dst)?
+            let elapsed = std.perf.now_ns() - t
+            run.data.push_u64_le(elapsed)
+        }
+        run.data.push_u64_le(checksum(dst))
+    }
+}
+
+priv fn bench(args: [str]) -> u8 needs { std.sys.Stdio } fails { cv.Error, std.sys.IoError } {
+    if args.len() == 1 && args[0] == "--cold" {
+        let m = cv.Mat.zeros(1920, 1080, cv.CV_8UC3)?
+        return m.buf_view()[0]
+    }
+    if args.len() < 6 {
+        std.sys.Stdio.eprintln("usage: bloodcv_bench width height trials iters warmup workload...")
+        return 2u8
+    }
+    let w = std.num.parse_u64(args[0]) ?? 0u64
+    let h = std.num.parse_u64(args[1]) ?? 0u64
+    let trials = std.num.parse_u64(args[2]) ?? 0u64
+    let iters = std.num.parse_u64(args[3]) ?? 0u64
+    let warmup = std.num.parse_u64(args[4]) ?? std.u64.MAX
+    if w == 0 || h == 0 || w > 2147483647 || h > 2147483647 || trials == 0 || iters == 0 || warmup == std.u64.MAX {
+        return 2u8
+    }
+
+    let rows = h.to_i32()
+    let cols = w.to_i32()
+    let low = cv.scalar_zero()
+    let hi = cv.scalar_all(255.0)
+    let a8 = cv.randu_seeded(rows, cols, cv.CV_8U, low, hi, 11)?
+    let b8 = cv.randu_seeded(rows, cols, cv.CV_8U, low, hi, 12)?
+    let a3 = cv.randu_seeded(rows, cols, cv.CV_8UC3, low, hi, 13)?
+    let b3 = cv.randu_seeded(rows, cols, cv.CV_8UC3, low, hi, 14)?
+    let a32 = cv.randu_seeded(rows, cols, cv.CV_32F, low, cv.scalar(100.0), 15)?
+    let b32 = cv.randu_seeded(rows, cols, cv.CV_32F, low, cv.scalar(100.0), 16)?
+    let d8 = cv.Mat.zeros(rows, cols, cv.CV_8U)?
+    let d3 = cv.Mat.zeros(rows, cols, cv.CV_8UC3)?
+    let d32 = cv.Mat.zeros(rows, cols, cv.CV_32F)?
+    let d8to32 = cv.Mat.zeros(rows, cols, cv.CV_32F)?
+    let d32to8 = cv.Mat.zeros(rows, cols, cv.CV_8U)?
+    let dt32 = cv.Mat.zeros(cols, rows, cv.CV_32F)?
+    let dt8 = cv.Mat.zeros(cols, rows, cv.CV_8U)?
+    let hist = cv.Mat.zeros(256, 1, cv.CV_32F)?
+
+    // Wire order, all u64 little-endian: input checksums in seed order, then
+    // for each workload and trial [iters * elapsed_ns, output checksum], peak KiB.
+    let words = 7u64 + (args.len() - 5u64) * trials * (iters + 1u64)
+    let run = Run { trials: trials, iters: iters, warmup: warmup, data: std.bytes.Bytes.with_capacity(words * 8u64) }
+    for hash in [checksum(a8), checksum(b8), checksum(a3), checksum(b3), checksum(a32), checksum(b32)] {
+        run.data.push_u64_le(hash)
+    }
+    for name in args[5..] {
+        match name {
+            "add_8u" => run.measure(.Add, a8, b8, mut d8)?
+            "add_8uc3" => run.measure(.Add, a3, b3, mut d3)?
+            "add_32f" => run.measure(.Add, a32, b32, mut d32)?
+            "sub_8u" => run.measure(.Subtract, a8, b8, mut d8)?
+            "mul_8u" => run.measure(.Multiply, a8, b8, mut d8)?
+            "mul_32f" => run.measure(.Multiply, a32, b32, mut d32)?
+            "addWeighted_8uc3" => run.measure(.Weighted, a3, b3, mut d3)?
+            "convertTo_8u_to_32f" => run.measure(.ToFloat, a8, a8, mut d8to32)?
+            "convertTo_32f_to_8u" => run.measure(.ToByte, a32, a32, mut d32to8)?
+            "transpose_8u" => run.measure(.Transpose, a8, a8, mut dt8)?
+            "transpose_32f" => run.measure(.Transpose, a32, a32, mut dt32)?
+            "flip_h_8uc3" => run.measure(.FlipH, a3, a3, mut d3)?
+            "flip_v_8uc3" => run.measure(.FlipV, a3, a3, mut d3)?
+            "threshold_otsu" => run.measure(.Otsu, a8, a8, mut d8)?
+            "threshold_8u" => run.measure(.Threshold, a8, a8, mut d8)?
+            "equalizeHist_8u" => run.measure(.Equalize, a8, a8, mut d8)?
+            "calcHist_8u" => run.measure(.Histogram, a8, a8, mut hist)?
+            _ => {
+                std.sys.Stdio.eprintln("Unknown workload $name")
+                return 2u8
+            }
+        }
+    }
+    run.data.push_u64_le((std.perf.peak_rss_bytes() ?? 0u64) / 1024u64)
+    std.sys.Stdio.write_out(run.data.view_of())?
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let args = std.os.args()
+            bench(args.view_of())?
+        } catch {
+            cv.Error { code, msg } => {
+                std.sys.Stdio.eprintln("BloodCV error $code: $msg")
+                1u8
+            }
+            _ => {
+                std.sys.Stdio.eprintln("Could not write benchmark samples")
+                1u8
+            }
+        }
+    }
+}
