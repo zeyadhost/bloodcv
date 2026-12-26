@@ -29,7 +29,7 @@ Full 1:1 parity is **not** yet claimed. See:
 
 1. Clone upstream repos and check out the pinned commits in `upstream.lock.json` (Blood `v0.0.23`
    `f3fc22cb0beab5bef698feaf274a7d472deb61af`, OpenCV `4.14.0` `0654a42e19215ef25b1d367d822f3c630447e7c7`).
-2. Use Blood toolchain `0.0.23` (`package.blood` pins `toolchain: "0.0.23"` and `package.lock`
+2. Use Blood toolchain `0.0.23` (`workspace.blood` pins `toolchain: "0.0.23"` and `package.lock`
    locks first-party packages `image` and `blas` to exact commit and BLAKE3 content hashes).
 3. Build reference OpenCV C++ shared libraries, tests and perf tests using the CMake flags recorded
    in `upstream.lock.json`.

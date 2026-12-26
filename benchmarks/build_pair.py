@@ -31,11 +31,11 @@ def main():
     BLOOD.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="bloodcv-bench-") as temp:
         work = Path(temp)
-        for file in ("package.blood", "package.lock", "blood-lint.json"):
+        for file in ("workspace.blood", "package.blood", "package.lock", "blood-lint.json"):
             shutil.copy2(ROOT / file, work)
         if (ROOT / ".blood").is_dir():
             (work / ".blood").symlink_to(ROOT / ".blood", target_is_directory=True)
-        for module, files in (("core", CORE_FILES), ("imgproc", IMGPROC_FILES), ("bench", ["bench.blood"])):
+        for module, files in (("core", CORE_FILES), ("imgproc", IMGPROC_FILES), ("bench", ["bench.blood", "package.blood"])):
             dst = work / "src" / module
             dst.mkdir(parents=True)
             for name in files:

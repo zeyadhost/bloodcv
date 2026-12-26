@@ -36,7 +36,8 @@ def main():
                 child.unlink()
     (bdir / "src").mkdir(parents=True)
 
-    shutil.copy2(ROOT / "package.blood", bdir / "package.blood")
+    for filename in ("workspace.blood", "package.blood", "blood-lint.json"):
+        shutil.copy2(ROOT / filename, bdir / filename)
     if (ROOT / "package.lock").exists():
         shutil.copy2(ROOT / "package.lock", bdir / "package.lock")
     if (ROOT / ".blood").exists():

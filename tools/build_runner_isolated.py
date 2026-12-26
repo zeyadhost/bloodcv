@@ -69,7 +69,8 @@ def main():
     (bdir / "src" / "imgproc").mkdir(parents=True)
     (bdir / "src" / "runner").mkdir(parents=True)
 
-    shutil.copy2(ROOT / "package.blood", bdir / "package.blood")
+    for filename in ("workspace.blood", "package.blood", "blood-lint.json"):
+        shutil.copy2(ROOT / filename, bdir / filename)
     if (ROOT / "package.lock").exists():
         shutil.copy2(ROOT / "package.lock", bdir / "package.lock")
     blood_dir = ROOT / ".blood"
@@ -88,6 +89,7 @@ def main():
         if src.exists():
             shutil.copy2(src, bdir / "src" / "imgproc" / name)
 
+    shutil.copy2(ROOT / "src/runner/package.blood", bdir / "src/runner/package.blood")
     for f in (ROOT / "src" / "runner").glob("*.blood"):
         if f.name.endswith("_tests.blood"):
             continue

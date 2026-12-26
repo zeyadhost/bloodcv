@@ -1,0 +1,5 @@
+Package {
+    name: "cv_runner"
+    src: "."
+    deps: [Dep { name: "bloodcv", source: .Path { path: "../.." } }]
+}
