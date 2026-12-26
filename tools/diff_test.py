@@ -834,7 +834,7 @@ def main():
     ap.add_argument("--prefix", default="", help="only ops starting with this prefix (when discovering)")
     ap.add_argument("--all-implemented", action="store_true", help="all ops in op_specs.json that Blood implements (discovered by probing)")
     ap.add_argument("--arithmetic-spans", action="store_true",
-                    help="require byte-exact same-depth arithmetic across SIMD boundaries")
+                    help="require byte-exact arithmetic and conversions across SIMD boundaries")
     ap.add_argument("--cases", type=int, default=120)
     ap.add_argument("--seed", type=int, default=20261226)
     ap.add_argument("--batch-size", type=int, default=64)
@@ -869,7 +869,7 @@ def main():
         spec = specs.get(op, {"params": [], "out_slots": 1})
         for i in range(args.cases):
             if args.arithmetic_spans:
-                params, ins, pre = arithmetic_spans(rng, i)
+                params, ins, pre = arithmetic_spans(op, rng, i)
                 tol_ov = None
             else:
                 params, ins, pre, tol_ov = gen_case_for_op(op, spec, rng, i)

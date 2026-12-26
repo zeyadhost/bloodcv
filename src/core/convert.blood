@@ -65,6 +65,68 @@ pub fn convert_scaled_elem(src: [u8], soff: u64, sdepth: i32, mut dst: [u8], dof
     }
 }
 
+// Expand eight consecutive channel samples. LLVM can combine these adjacent
+// loads and conversions into a widening byte load and a packed conversion.
+@inline
+priv fn load_bytes_f32x8(src: [u8], i: u64) -> simd<f32, 8> {
+    let p = src[i..i + 8u64]
+    std.simd.f32x8.from_array([
+        p[0].to_f32(), p[1].to_f32(), p[2].to_f32(), p[3].to_f32(),
+        p[4].to_f32(), p[5].to_f32(), p[6].to_f32(), p[7].to_f32(),
+    ])
+}
+
+// cvRound maps nonfinite and overflowing samples to INT_MIN, saturating
+// to zero for uchar. In [0,255], adding 2^23 rounds to the nearest even
+// integer in float32. The low mantissa byte is then the integer itself.
+@inline
+priv fn store_bytes_f32x8(mut dst: [u8], i: u64, v: simd<f32, 8>) {
+    let zero = std.simd.f32x8.splat(0.0f32)
+    let valid = std.simd.f32x8.select(v < std.simd.f32x8.splat(2147483648.0f32), v, zero)
+    let sat = std.simd.f32x8.min(std.simd.f32x8.max(valid, zero), std.simd.f32x8.splat(255.0f32))
+    let bits = std.simd.f32x8.to_array(sat + std.simd.f32x8.splat(8388608.0f32))
+    dst[i] = bits[0].to_bits().to_u8()
+    dst[i + 1] = bits[1].to_bits().to_u8()
+    dst[i + 2] = bits[2].to_bits().to_u8()
+    dst[i + 3] = bits[3].to_bits().to_u8()
+    dst[i + 4] = bits[4].to_bits().to_u8()
+    dst[i + 5] = bits[5].to_bits().to_u8()
+    dst[i + 6] = bits[6].to_bits().to_u8()
+    dst[i + 7] = bits[7].to_bits().to_u8()
+}
+
+priv fn convert_byte_float_span(src: [u8], mut dst: [u8], to_float: bool, alpha: f32, beta: f32, direct: bool) {
+    let a = std.simd.f32x8.splat(alpha)
+    let b = std.simd.f32x8.splat(beta)
+    let i = 0u64
+    if to_float {
+        while i + 8u64 <= src.len() {
+            let x = load_bytes_f32x8(src, i)
+            let y = if direct { x } else { std.simd.f32x8.fma(x, a, b) }
+            std.simd.f32x8.store(y, mut dst, i * 4u64)
+            i += 8u64
+        }
+        while i < src.len() {
+            let x = src[i].to_f32()
+            let y = if direct { x } else { std.f32.fma(x, alpha, beta) }
+            std.bytes.store_u32_le_slice(mut dst, i * 4u64, y.to_bits())
+            i += 1u64
+        }
+    } else {
+        while i + 8u64 <= dst.len() {
+            let x = std.simd.f32x8.load(src, i * 4u64)
+            let y = if direct { x } else { std.simd.f32x8.fma(x, a, b) }
+            store_bytes_f32x8(mut dst, i, y)
+            i += 8u64
+        }
+        while i < dst.len() {
+            let x = std.f32.from_bits(std.bytes.load_u32_le(src, i * 4u64))
+            dst[i] = sat_u8_f32(if direct { x } else { std.f32.fma(x, alpha, beta) })
+            i += 1u64
+        }
+    }
+}
+
 /// `Mat::convertTo(dst, rtype, alpha, beta)` (`rtype < 0` keeps `src` depth; channel count always
 /// `src.channels()` for non-empty `src`, matching `convert.dispatch.cpp:278-280`).
 pub fn convert_to(src: MatView, mut dst: Mat, rtype: i32, alpha: f64, beta: f64) fails { Error } {
@@ -85,6 +147,20 @@ pub fn convert_to(src: MatView, mut dst: Mat, rtype: i32, alpha: f64, beta: f64)
     }
     let dtype = make_type(ddepth, src.channels())
     dst.create(src.rows, src.cols, dtype)?
+
+    if (sdepth == CV_8U && ddepth == CV_32F) || (sdepth == CV_32F && ddepth == CV_8U) {
+        let to_float = ddepth == CV_32F
+        if src.is_continuous() && dst.is_continuous() {
+            let out = dst.buf_mut()
+            convert_byte_float_span(src.bytes_view(), mut out, to_float, alpha.to_f32(), beta.to_f32(), no_scale)
+        } else {
+            for r in 0..src.rows.to_u64() {
+                let out = dst.row_mut(r)
+                convert_byte_float_span(src.row(r), mut out, to_float, alpha.to_f32(), beta.to_f32(), no_scale)
+            }
+        }
+        return
+    }
 
     let esz1_s = src.elem_size1()
     let esz1_d = elem_size1(ddepth)

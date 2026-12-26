@@ -2480,3 +2480,28 @@ test "arithmetic vector and tail writes preserve padding on every reused row" {
         }
     }
 }
+
+test "byte addWeighted follows the native 16-sample FMA boundary" {
+    let a = Mat.full(2, 17, CV_8UC1, scalar(119.0))?
+    let b = Mat.full(2, 17, CV_8UC1, scalar(86.0))?
+    let d = Mat.wrap_strided(2, 17, CV_8UC1, 21)?
+    add_weighted(a.view_of(), 0.3, b.view_of(), -0.2, 100.0, mut d, -1)?
+    for r in 0..2u64 {
+        for i in 0..16u64 { assert d.view_of().at(r, i, 0) == 119.0 }
+        assert d.view_of().at(r, 16, 0) == 118.0
+    }
+    // All three continuous arrays flatten to one span of 34 samples.
+    let flat = Mat.empty()
+    add_weighted(a.view_of(), 0.3, b.view_of(), -0.2, 100.0, mut flat, -1)?
+    assert flat.view_of().at(0, 16, 0) == 119.0
+    assert flat.view_of().at(1, 15, 0) == 118.0
+    assert flat.view_of().at(1, 16, 0) == 118.0
+}
+
+test "byte addWeighted rounds the second product first in the scalar remainder" {
+    let a = Mat.full(1, 17, CV_8UC1, scalar(118.0))?
+    let d = Mat.empty()
+    add_weighted(a.view_of(), 1e8, a.view_of(), -1e8, 17.0, mut d, -1)?
+    for i in 0..16u64 { assert d.view_of().at(0, i, 0) == 255.0 }
+    assert d.view_of().at(0, 16, 0) == 0.0
+}

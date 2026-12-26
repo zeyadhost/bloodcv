@@ -257,6 +257,28 @@ priv fn actual_scalar_depth_view(v: MatView, n: i32) -> i32 {
     else { CV_32S }
 }
 
+// The pinned AVX2 scalar_loop<op_add_weighted> consumes 16 bytes per
+// iteration. c_add<uchar, float> in the remainder adds gamma last.
+priv fn weighted_byte_span(x: [u8], y: [u8], mut dst: [u8], alpha: f32, beta: f32, gamma: f32) {
+    let a = std.simd.f32x8.splat(alpha)
+    let b = std.simd.f32x8.splat(beta)
+    let c = std.simd.f32x8.splat(gamma)
+    let limit = dst.len() - dst.len() % 16u64
+    let i = 0u64
+    while i < limit {
+        let p = load_bytes_f32x8(x, i)
+        let q = load_bytes_f32x8(y, i)
+        let r = std.simd.f32x8.fma(p, a, std.simd.f32x8.fma(q, b, c))
+        store_bytes_f32x8(mut dst, i, r)
+        i += 8u64
+    }
+    while i < dst.len() {
+        let sum = std.f32.fma(x[i].to_f32(), alpha, y[i].to_f32() * beta)
+        dst[i] = sat_u8_f32(sum + gamma)
+        i += 1u64
+    }
+}
+
 // Same-depth, unmasked matrices need neither scalar broadcasting nor a double
 // conversion for every sample. Process one continuous span or one logical row
 // at a time, leaving stride padding completely outside each SIMD loop.
@@ -455,6 +477,22 @@ priv fn arithm_op(
     if realloc_exact {
         let tdm = dst.mut_view()
         set_to_mut(mut tdm, scalar_zero(), MatView.empty())?
+    }
+
+    if fast_path && d1 == CV_8U && op == AK_ADDW {
+        let fa = alpha.to_f32()
+        let fb = beta.to_f32()
+        let fg = gamma.to_f32()
+        if s1.is_continuous() && s2.is_continuous() && dst.is_continuous() {
+            let out = dst.buf_mut()
+            weighted_byte_span(s1.bytes_view(), s2.bytes_view(), mut out, fa, fb, fg)
+        } else {
+            for y in 0..s1.rows.to_u64() {
+                let out = dst.row_mut(y)
+                weighted_byte_span(s1.row(y), s2.row(y), mut out, fa, fb, fg)
+            }
+        }
+        return
     }
 
     if fast_path && (d1 == CV_8U || d1 == CV_32F) &&

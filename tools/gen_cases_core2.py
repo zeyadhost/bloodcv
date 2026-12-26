@@ -619,15 +619,15 @@ def pad_p(rng):
     return rng.choice([0, 0, 8, 16])
 
 
-SPAN_OPS = ("core.add", "core.subtract", "core.multiply", "core.absdiff")
+SPAN_OPS = ("core.add", "core.subtract", "core.multiply", "core.absdiff", "core.addWeighted", "core.convertTo")
 
 
-def arithmetic_spans(rng, idx):
+def arithmetic_spans(op, rng, idx):
     """Same-depth, unit-scale arithmetic around vector boundaries, including odd strides."""
-    if idx == 0:
+    if idx == 0 and op not in ("core.addWeighted", "core.convertTo"):
         rows, cols = 512, 1025
         return [], [MatSpec(rows, cols, CV_8U, rng.randbytes(rows * cols)) for _ in range(2)], []
-    depth = (CV_8U, CV_32F)[idx % 2]
+    depth = CV_8U if op == "core.addWeighted" else (CV_8U, CV_32F)[idx % 2]
     unit = elem_size(depth)
     width = 32 // unit
     cols = width * (1, 2, 3, 4)[idx // 6 % 4] + (idx // 2 % 3 - 1)
@@ -650,8 +650,23 @@ def arithmetic_spans(rng, idx):
         return MatSpec(rows, cols, typ, raw, step0=stride)
 
     a = matrix(3 if layout in (1, 4) else 0)
+    if op == "core.convertTo":
+        dst_depth = CV_32F if depth == CV_8U else CV_8U
+        scale, bias = rng.choice([(1., 0.), (0.5, 0.), (1., 0.5), (-3.5, 123.), (1. / 255., 0.),
+                                  (0.25, -1.), (1.125, 0.75), (512., 128.)])
+        if depth == CV_32F and idx % 9 == 1:
+            edge = (-1., 0.5, 1.5, 2.5, 253.5, 254.5, 255.5, float("nan"), float("inf"),
+                    float("-inf"), 2**31, 2**31 - 128, -2**31)
+            count = len(a.data) // 4
+            a.data = struct.pack(f"<{count}f", *(edge[i % len(edge)] for i in range(count)))
+        pre = [make_mat(rows, cols, make_type(dst_depth, cn), rng, pad=12)] if layout in (3, 4) else []
+        return [("i64", dst_depth), ("f64", scale), ("f64", bias)], [a], pre
     b = matrix(7 if layout in (2, 4) else 0)
     pre = [matrix(5 if layout in (3, 4) else 0)] if idx % 7 else []
+    if op == "core.addWeighted":
+        coeffs = rng.choice([(0.6, 0.4, 3.), (0.5, 0.5, 0.), (0.3, -0.2, 100.), (-1.3, 1., 0.),
+                             (0.125, 0.375, -0.5), (1e8, -1e8, 17.), (1.5, 0., 0.)])
+        return [("f64", value) for value in coeffs], [a, b], pre
     return [], [a, b], pre
 
 
