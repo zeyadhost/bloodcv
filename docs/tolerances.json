@@ -1964,6 +1964,13 @@
       "upstream_ref": "modules/core/test/test_arithm.cpp:534",
       "oracle_tolerance_mode_current": "exact"
     },
+    "core.SVBackSubst": {
+      "by_dtype": {
+        "32f": {"type": "abs_rel", "atol": 1e-5, "rtol": 1e-5},
+        "64f": {"type": "abs_rel", "atol": 5e-11, "rtol": 5e-11}
+      },
+      "justification": "Compare solutions and pseudoinverses entrywise using the SVD precision bounds. These are stricter than Core_SVBkSbTest::get_success_error_level (modules/core/test/test_math.cpp:2202-2205) at 1e-3 and 1e-7."
+    },
     "core.SVDecomp": {
       "by_dtype": {
         "32f": {"type": "abs_rel", "atol": 1e-5, "rtol": 1e-5},

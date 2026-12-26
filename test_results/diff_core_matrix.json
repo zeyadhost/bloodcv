@@ -96,7 +96,7 @@
       "fail": 0,
       "unimplemented_blood": 0,
       "unsupported_oracle": 0,
-      "successful_outputs": 393
+      "successful_outputs": 351
     },
     "core.adjustROI": {
       "pass": 500,
@@ -110,33 +110,33 @@
       "fail": 0,
       "unimplemented_blood": 0,
       "unsupported_oracle": 0,
-      "successful_outputs": 298
+      "successful_outputs": 295
     },
     "core.vconcatPair": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
       "unsupported_oracle": 0,
-      "successful_outputs": 316
+      "successful_outputs": 291
     },
     "core.hconcatArray": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
       "unsupported_oracle": 0,
-      "successful_outputs": 313
+      "successful_outputs": 325
     },
     "core.vconcatArray": {
       "pass": 500,
       "fail": 0,
       "unimplemented_blood": 0,
       "unsupported_oracle": 0,
-      "successful_outputs": 330
+      "successful_outputs": 325
     }
   },
   "failure_samples": [],
   "timing_s": {
-    "oracle": 0.5195691585540771,
-    "blood": 0.18053460121154785
+    "oracle": 0.5045747756958008,
+    "blood": 0.18341517448425293
   }
 }

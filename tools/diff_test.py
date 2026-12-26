@@ -538,7 +538,7 @@ def compare_resp(oracle_r: dict, blood_r: dict, op: str, rule_ctx: dict):
         rule = apply_documented_tolerance_override(op, rule, ma["typ"], for_scalars=False)
         if kind != "metric":
             rule = {"type": "abs_rel", "atol": 1e-5, "rtol": 1e-5}
-        if op.startswith(("core.hconcat", "core.vconcat")) or op in {
+        if op.startswith(("core.hconcat", "core.vconcat", "core.mixChannels")) or op in {
             "core.LUT", "core.sort", "core.adjustROI", "core.copyMakeBorder", "core.bitwise_not",
         }:
             # Byte-preserving operations must also preserve signed zero and NaN payloads.
@@ -578,8 +578,8 @@ def depth_class(typ):
 
 def gen_case_for_op(op: str, spec: dict, rng: random.Random, idx: int):
     """Returns (params, ins, pre, tol_override_or_None)."""
-    import gen_cases_core2, gen_cases_core_linalg, gen_cases_imgproc1, gen_cases_transforms, gen_cases_integral
-    for generator in (gen_cases_core2, gen_cases_core_linalg, gen_cases_imgproc1, gen_cases_transforms, gen_cases_integral):
+    import gen_cases_core2, gen_cases_core_linalg, gen_cases_svb, gen_cases_imgproc1, gen_cases_transforms, gen_cases_integral
+    for generator in (gen_cases_core2, gen_cases_core_linalg, gen_cases_svb, gen_cases_imgproc1, gen_cases_transforms, gen_cases_integral):
         case = generator.gen_case(op, spec, rng, idx)
         if case is not None:
             return (*case, None)
@@ -746,30 +746,6 @@ def gen_case_for_op(op: str, spec: dict, rng: random.Random, idx: int):
         dst_base = make_mat(r, c, make_type(depth, dcn), rng, pad=0)
         pre = [make_mat(r, c, make_type(depth, dcn), rng, pad=0)] if rng.random() < 0.5 else pre_for(1)
         return [("i64", coi)], [src, dst_base], pre, {"type": "exact"}
-
-    if op == "core.mixChannels":
-        nsrc = rng.choice([1, 2])
-        r, c = rand_shape(nonempty=True)
-        depth = rng.choice([CV_8U, CV_16U, CV_32F])
-        src_cns = [rng.choice([1, 2, 3]) for _ in range(nsrc)]
-        for i in range(nsrc):
-            t = make_type(depth, src_cns[i])
-            ins.append(make_mat(r, c, t, rng, pad=pad_for(t), roi_parent=rng.choice([0, 1])))
-        total_in = sum(src_cns)
-        dst_c = rng.choice([1, 2, 3, 4])
-        pairs = rng.randint(1, 6)
-        ft = []
-        for _ in range(pairs):
-            if rng.random() < 0.15:
-                ft.extend([-1, rng.randint(0, dst_c - 1)])
-            else:
-                ft.extend([rng.randint(0, max(total_in - 1, 0)), rng.randint(0, dst_c - 1)])
-        params = [("i64vec", ft)]
-        # Always preallocate dst with deterministic sentinel pixels and dst_c channels so channels
-        # untouched by fromTo retain defined values (OpenCV mixChannels does not create dst).
-        pre_dst = make_mat(r, c, make_type(depth, dst_c), rng, pad=0, mode="random")
-        pre = [pre_dst]
-        return params, ins, pre, {"type": "exact"}
 
     if op in ("core.randu", "core.randn"):
         cn = rng.choice([1, 1, 2, 3, 4]) if rng.random() < 0.9 else 5

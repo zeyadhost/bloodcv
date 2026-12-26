@@ -164,6 +164,9 @@ def gen_case(op: str, spec: dict, rng: random.Random, idx: int):
     ins = []
     pre = []
 
+    if op in ("core.mixChannels", "core.mixChannelsArray", "core.mixChannelsVector"):
+        return mix_channels_case(op, rng, idx)
+
     if op in ("core.add", "core.subtract", "core.multiply", "core.divide"):
         r, c = rng.choice(SHAPES)
         cn = rng.choice([1, 2, 3, 4])
@@ -650,3 +653,57 @@ def arithmetic_spans(rng, idx):
     b = matrix(7 if layout in (2, 4) else 0)
     pre = [matrix(5 if layout in (3, 4) else 0)] if idx % 7 else []
     return [], [a, b], pre
+
+
+def mix_channels_case(op, rng, idx):
+    """Exercise channel numbering across source and destination boundaries."""
+    depth = DEPTHS_ALL[idx % len(DEPTHS_ALL)]
+    src_cn = [rng.randint(1, 5) for _ in range(rng.randint(1, 4))]
+    dst_cn = [rng.randint(1, 5) for _ in range(rng.randint(1, 4))]
+    shape = rng.choice([(1, 1), (3, 7), (9, 17), (2, 129), (16, 16)])
+    if idx % 11 == 0:
+        shape = rng.choice([(2, 3, 5), (4, 1, 3, 7)])
+
+    def matrix(cn, d, dims):
+        typ = make_type(d, cn)
+        if len(dims) == 2:
+            pad = elem_size(d) * rng.choice([0, 0, 1, 5])
+            return make_mat(*dims, typ, rng, pad=pad, roi_parent=rng.randrange(2))
+        steps = []
+        length = elem_size(typ)
+        for n in reversed(dims):
+            steps.insert(0, length)
+            length *= n
+        return MatSpec(dims[0], dims[1], typ, rng.randbytes(length),
+                       ndims=len(dims), sizes=dims, steps=steps)
+
+    src = [matrix(cn, depth, shape) for cn in src_cn]
+    dst = [matrix(cn, depth, shape) for cn in dst_cn]
+    nin, nout = sum(src_cn), sum(dst_cn)
+    ft = [nin - 1, 0, 0, nout - 1]
+    for _ in range(rng.randrange(12)):
+        ft.extend([rng.randrange(-2, nin), rng.randrange(nout)])
+    # Use a cycle coprime to the number of depths, so each depth exercises
+    # positive cases and every kind of error. All untouched pixels are initialized.
+    mode = idx % 23
+    if mode == 0:
+        ft = []
+    elif mode == 1:
+        ft.extend([nin, 0])
+    elif mode == 2:
+        ft.extend([0, nout])
+    elif mode == 3:
+        ft.extend([0, -1])
+    elif mode == 4:
+        src[0] = matrix(src_cn[0], (depth + 1) % 7, shape)
+    elif mode == 5:
+        dst[0] = matrix(dst_cn[0], depth, (shape[0] + 1, *shape[1:]))
+    elif mode == 6 and op == "core.mixChannelsVector":
+        ft.append(0)
+    elif mode == 7:
+        ft = [-1, nout - 1, -2, 0]
+    elif mode == 8:
+        dst = []
+    elif mode == 9:
+        src = []
+    return [("i64vec", ft)], src, dst

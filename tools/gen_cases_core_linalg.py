@@ -333,6 +333,19 @@ def gen_case(op: str, spec: dict, rng, idx: int):
             mn, mx = 0.0, 100.0
         else:
             mn, mx = 10.0, -10.0
-        return [("i64", quiet), ("f64", mn), ("f64", mx)], [m], []
+        params = [("i64", quiet), ("f64", mn), ("f64", mx)]
+        if idx % 4 == 0:
+            shape = [2, 3, 4] if idx % 8 else [3, 1, 4, 5]
+            steps = []
+            length = elem_size(typ)
+            for n in reversed(shape):
+                steps.insert(0, length)
+                length *= n
+            m = MatSpec(shape[0], shape[1], typ, rng.randbytes(length),
+                        ndims=len(shape), sizes=shape, steps=steps)
+            params.append(("i64", int(idx % 20 == 0)))  # Position must be null for N-D.
+        elif idx % 4 == 1:
+            params.append(("i64", 0))
+        return params, [m], []
 
     return None

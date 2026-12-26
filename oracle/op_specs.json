@@ -1,6 +1,7 @@
 {
   "ops": {
     "core.LUT": {"params": [], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "exact"},
+    "core.SVBackSubst": {"params": [], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "float"},
     "core.SVDecomp": {"params": [{"name": "flags", "kind": "i64", "default": 0}], "out_slots": 3, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "float"},
     "core.absMat": {"params": [], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "exact"},
     "core.absdiff": {"params": [], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "exact"},
@@ -15,7 +16,7 @@
     "core.bitwise_xor": {"params": [], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "exact"},
     "core.borderInterpolate": {"params": [{"name": "p", "kind": "i64", "default": 0}, {"name": "len", "kind": "i64", "default": 10}, {"name": "borderType", "kind": "i64", "default": 0}], "out_slots": 0, "vector_outs": false, "scalars_out": "", "ints_out": "[result]", "tolerance_mode": "exact"},
     "core.cartToPolar": {"params": [{"name": "angleInDegrees", "kind": "i64", "default": 0}], "out_slots": 2, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "float"},
-    "core.checkRange": {"params": [{"name": "quiet", "kind": "i64", "default": 1}, {"name": "minVal", "kind": "f64", "default": -1e308}, {"name": "maxVal", "kind": "f64", "default": 1e308}], "out_slots": 0, "vector_outs": false, "scalars_out": "", "ints_out": "[ok,pos_x,pos_y]", "tolerance_mode": "exact"},
+    "core.checkRange": {"params": [{"name": "quiet", "kind": "i64", "default": 1}, {"name": "minVal", "kind": "f64", "default": -1e308}, {"name": "maxVal", "kind": "f64", "default": 1e308}, {"name": "withPos", "kind": "i64", "default": 1}], "out_slots": 0, "vector_outs": false, "scalars_out": "", "ints_out": "[ok[,pos_x,pos_y]]", "tolerance_mode": "exact"},
     "core.compare": {"params": [{"name": "cmpop", "kind": "i64", "default": 0}], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "exact"},
     "core.convertScaleAbs": {"params": [{"name": "alpha", "kind": "f64", "default": 1.0}, {"name": "beta", "kind": "f64", "default": 0.0}], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "float"},
     "core.convertTo": {"params": [{"name": "rtype", "kind": "i64", "default": -1}, {"name": "alpha", "kind": "f64", "default": 1.0}, {"name": "beta", "kind": "f64", "default": 0.0}], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "float"},
@@ -53,7 +54,9 @@
     "core.minMaxIdx": {"params": [], "out_slots": 0, "vector_outs": false, "scalars_out": "[minVal,maxVal]", "ints_out": "[min_idx[0..dims-1],max_idx[0..dims-1]]", "tolerance_mode": "exact"},
     "core.minMaxLoc": {"params": [], "out_slots": 0, "vector_outs": false, "scalars_out": "[minVal,maxVal]", "ints_out": "[min_x,min_y,max_x,max_y]", "tolerance_mode": "exact"},
     "core.minScalar": {"params": [{"name": "s", "kind": "scalar", "default": [0,0,0,0]}], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "exact"},
-    "core.mixChannels": {"params": [{"name": "fromTo", "kind": "i64vec", "default": [0,0]}], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "exact"},
+    "core.mixChannels": {"params": [{"name": "fromTo", "kind": "i64vec", "default": []}], "out_slots": 0, "vector_outs": true, "scalars_out": "", "ints_out": "", "tolerance_mode": "exact"},
+    "core.mixChannelsArray": {"params": [{"name": "fromTo", "kind": "i64vec", "default": []}], "out_slots": 0, "vector_outs": true, "scalars_out": "", "ints_out": "", "tolerance_mode": "exact"},
+    "core.mixChannelsVector": {"params": [{"name": "fromTo", "kind": "i64vec", "default": []}], "out_slots": 0, "vector_outs": true, "scalars_out": "", "ints_out": "", "tolerance_mode": "exact"},
     "core.mulSpectrums": {"params": [{"name": "flags", "kind": "i64", "default": 0}, {"name": "conjB", "kind": "i64", "default": 0}], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "float"},
     "core.mulTransposed": {"params": [{"name": "aTa", "kind": "i64", "default": 1}, {"name": "scale", "kind": "f64", "default": 1.0}, {"name": "dtype", "kind": "i64", "default": -1}], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "float"},
     "core.multiply": {"params": [{"name": "scale", "kind": "f64", "default": 1.0}, {"name": "dtype", "kind": "i64", "default": -1}], "out_slots": 1, "vector_outs": false, "scalars_out": "", "ints_out": "", "tolerance_mode": "float"},

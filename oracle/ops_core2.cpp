@@ -104,14 +104,21 @@ REGISTER_OP("core.split", ([](const OpInputs& i, const std::vector<uint8_t>&, co
     std::vector<cv::Mat> v; cv::split(i.at(0), v); o = v;
 }), std::vector<ParamSpec>({}), M(0, true, "", "", "exact"));
 
+// mixChannels requires the caller to allocate all destinations. Preserve
+// every supplied matrix, including bytes in unmapped channels.
 REGISTER_OP("core.mixChannels", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
-    ensure_outs(o, 1);
-    auto ft = get_i64vec(p, 0);
-    int pairs = static_cast<int>(ft.size() / 2);
-    if (o[0].empty() && i.size() && pairs > 0) o[0].create(i[0].rows, i[0].cols, CV_MAKETYPE(i[0].depth(), pairs));
-    std::vector<int> fti = to_ints(ft);
-    cv::mixChannels(i.data(), static_cast<size_t>(i.size()), o.data(), o.size(), fti.data(), pairs);
-}), std::vector<ParamSpec>({P("fromTo", "i64vec", "[0,0]")}), M(1, false, "", "", "exact"));
+    auto ft = to_ints(get_i64vec(p, 0));
+    cv::mixChannels(i.data(), i.size(), o.data(), o.size(), ft.data(), ft.size() / 2);
+}), std::vector<ParamSpec>({P("fromTo", "i64vec", "[]")}), M(0, true, "", "", "exact"));
+
+REGISTER_OP("core.mixChannelsArray", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    auto ft = to_ints(get_i64vec(p, 0));
+    cv::mixChannels(i, o, ft.data(), ft.size() / 2);
+}), std::vector<ParamSpec>({P("fromTo", "i64vec", "[]")}), M(0, true, "", "", "exact"));
+
+REGISTER_OP("core.mixChannelsVector", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    cv::mixChannels(i, o, to_ints(get_i64vec(p, 0)));
+}), std::vector<ParamSpec>({P("fromTo", "i64vec", "[]")}), M(0, true, "", "", "exact"));
 
 REGISTER_OP("core.extractChannel", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
     ensure_outs(o, 1); cv::extractChannel(i.at(0), o[0], static_cast<int>(get_i64(p, 0, 0)));
@@ -274,9 +281,12 @@ REGISTER_OP("core.copyMakeBorder", ([](const OpInputs& i, const std::vector<uint
 
 REGISTER_OP("core.checkRange", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>&, std::vector<double>&, std::vector<int64_t>& ints) {
     cv::Point pos(0, 0);
-    bool ok = cv::checkRange(i.at(0), get_i64(p, 0, 1) != 0, &pos, get_f64(p, 1, -DBL_MAX), get_f64(p, 2, DBL_MAX));
-    ints = {ok ? 1 : 0, pos.x, pos.y};
-}), std::vector<ParamSpec>({P("quiet", "i64", "1"), P("minVal", "f64", "-1e308"), P("maxVal", "f64", "1e308")}), M(0, false, "", "[ok,pos_x,pos_y]"));
+    bool with_pos = get_i64(p, 3, 1) != 0;
+    bool ok = cv::checkRange(i.at(0), get_i64(p, 0, 1) != 0, with_pos ? &pos : nullptr,
+                             get_f64(p, 1, -DBL_MAX), get_f64(p, 2, DBL_MAX));
+    ints = {ok ? 1 : 0};
+    if (with_pos) ints.insert(ints.end(), {pos.x, pos.y});
+}), std::vector<ParamSpec>({P("quiet", "i64", "1"), P("minVal", "f64", "-1e308"), P("maxVal", "f64", "1e308"), P("withPos", "i64", "1")}), M(0, false, "", "[ok[,pos_x,pos_y]]"));
 
 REGISTER_OP("core.findNonZero", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
     cv::Mat dst; cv::findNonZero(i.at(0), dst); o = {dst};
@@ -301,3 +311,8 @@ REGISTER_OP("core.SVDecomp", ([](const OpInputs& i, const std::vector<uint8_t>&,
     cv::SVDecomp(i.at(0), w, u, vt, static_cast<int>(get_i64(p, 0, 0)));
     o = {w, u, vt};
 }), std::vector<ParamSpec>({P("flags", "i64", "0")}), M(3, false, "", "", "float"));
+
+REGISTER_OP("core.SVBackSubst", ([](const OpInputs& i, const std::vector<uint8_t>& k, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    ensure_outs(o, 1);
+    cv::SVBackSubst(ia(i, k, 0), ia(i, k, 1), ia(i, k, 2), ia(i, k, 3), o[0]);
+}), std::vector<ParamSpec>({}), M(1, false, "", "", "float"));

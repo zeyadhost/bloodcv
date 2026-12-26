@@ -482,11 +482,13 @@ def sweep_fixtures():
     F["core.normalize"] = {"ins": [f32]}
     F["core.reduce"] = {"ins": [f32]}
     F["core.setIdentity"] = {"ins": [m(5, 5, 5)]}
-    F["core.mixChannels"] = {"ins": [img3], "params": [p_i64vec([0, 0, 2, 1])]}
+    for name in ("core.mixChannels", "core.mixChannelsArray", "core.mixChannelsVector"):
+        F[name] = {"ins": [img3], "params": [p_i64vec([0, 0, 2, 1])], "pre": [img8, img8]}
     F["core.insertChannel"] = {"ins": [m(32, 32, 0, 9), img3]}
     F["core.mulTransposed"] = {"ins": [m(8, 4, 6, 1)]}
     F["core.adjustROI"] = {"ins": [img8], "params": [p_i64vec([2, 1, 3, 4]), p_i64vec([1, 1, 2, 2])]}
     F["core.SVDecomp"] = {"ins": [m2x2]}
+    F["core.SVBackSubst"] = {"ins": [ident3, ident3, ident3, ident3]}
     for op in ("hconcatPair", "vconcatPair", "hconcatArray", "vconcatArray", "minInput", "maxInput"):
         F["core." + op] = {"ins": [img8, img8]}
     F["core.trace"] = {"ins": [m(4, 4, 6, 1)]}
