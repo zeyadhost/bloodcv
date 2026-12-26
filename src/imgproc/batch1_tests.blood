@@ -490,3 +490,17 @@ test "Imgproc_Hist_Calc.calcHist_regression_11544 counts 16U zeros in 1000 bins"
         }
     }
 }
+
+test "premultiplied RGBA preserves alpha, rounds half values and saturates" {
+    let src = cv.Mat.from_slice(1, 4, cv.CV_8UC4, [
+        255u8, 9, 1, 0, 127, 128, 255, 1, 1, 128, 255, 128, 6, 7, 8, 255
+    ])?
+    let dst = cv.Mat.empty()
+    cvt_color_cn(src.view_of(), mut dst, cv.COLOR_RGBA2mRGBA, 3)?
+    assert dst.type() == cv.CV_8UC4
+    let premul = [0u8, 0, 0, 0, 1, 1, 1, 1, 1, 64, 128, 128, 6, 7, 8, 255]
+    for i in 0u64..16u64 { assert dst.buf_view()[i] == premul[i] }
+    cvt_color(src.view_of(), mut dst, cv.COLOR_mRGBA2RGBA)?
+    let straight = [0u8, 0, 0, 0, 255, 255, 255, 1, 2, 255, 255, 128, 6, 7, 8, 255]
+    for i in 0u64..16u64 { assert dst.buf_view()[i] == straight[i] }
+}

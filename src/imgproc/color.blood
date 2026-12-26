@@ -1149,6 +1149,36 @@ priv fn hls_to_bgr_32f(src: cv.MatView, mut dst: cv.Mat, dcn: i32, sw: bool) fai
 // Top-level dispatch (`cv::cvtColor` in `modules/imgproc/src/color.cpp`)
 // ---------------------------------------------------------------------------------------------
 
+// color_rgb.simd.hpp RGBA2mRGBA<uchar> and mRGBA2RGBA<uchar>.
+// OpenCV always emits four channels for these two codes, independent of dstCn.
+priv fn rgba_alpha(src: cv.MatView, mut dst: cv.Mat, undo: bool) fails { cv.Error } {
+    if src.channels() != 4 { err_bad_channels()? }
+    if src.depth() != cv.CV_8U { err_bad_depth()? }
+    cv.cv_assert(src.dims() <= 2, "RGBA conversion requires a 2D image")?
+    dst.create(src.rows, src.cols, cv.CV_8UC4)?
+    let dm = dst.mut_view()
+    for r in 0u64..src.rows.to_u64() {
+        let input = src.row(r)
+        let output = dm.row_mut(r)
+        for c in 0u64..src.cols.to_u64() {
+            let base = c * 4
+            let a = input[base + 3].to_u32()
+            for i in base..base + 3 {
+                let value = input[i].to_u32()
+                if !undo {
+                    output[i] = ((value * a + 128) / 255).to_u8()
+                } else if a == 0 {
+                    output[i] = 0u8
+                } else {
+                    let v = (value * 255 + a / 2) / a
+                    output[i] = if v > 255 { 255u8 } else { v.to_u8() }
+                }
+            }
+            output[base + 3] = a.to_u8()
+        }
+    }
+}
+
 /// `cv::cvtColor(src, dst, code, dstCn)` with default `dstCn = 0`.
 pub fn cvt_color(src: cv.MatView, mut dst: cv.Mat, code: i32) fails { cv.Error } {
     cvt_color_cn(src, mut dst, code, 0)?
@@ -1271,6 +1301,9 @@ pub fn cvt_color_cn(src: cv.MatView, mut dst: cv.Mat, code: i32, dst_cn: i32) fa
             } else {
                 hls_to_bgr_32f(src, mut dst, dcn, sw)?
             }
+        },
+        125 | 126 => {
+            rgba_alpha(src, mut dst, code == cv.COLOR_mRGBA2RGBA)?
         },
         _ => {
             cv.fail_code(cv.ERR_STS_BAD_FLAG, "Unknown/unsupported color conversion code")?

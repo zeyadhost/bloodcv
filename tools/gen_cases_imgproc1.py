@@ -9,7 +9,7 @@ from diff_test import (
     make_mat, empty_mat_spec, no_array_spec, pack_mat_pixels,
 )
 
-# Worker C's exact implemented `cvtColor` numeric code set (60 codes).
+# Retain the first 500 seeded cases from the original conversion families.
 CVT_CODES_60 = (
     list(range(0, 42))
     + [52, 53, 54, 55, 60, 61]
@@ -43,6 +43,26 @@ def gen_case(op: str, spec: dict, rng: random.Random, idx: int):
     pre = []
 
     if op == "imgproc.cvtColor":
+        if idx >= 500:
+            # A complete byte × alpha grid in each direction, then strided
+            # rows, short scalar tails, malformed layouts and arbitrary dstCn.
+            code = 125 + idx % 2
+            if idx in (500, 501):
+                raw = bytes(v for a in range(256) for x in range(256) for v in (x, 255-x, x^a, a))
+                return [("i64", code)], [MatSpec(256, 256, make_type(CV_8U, 4), raw)], []
+            r, c = rng.choice(SHAPES_NE)
+            if idx % 7 == 0:
+                c = rng.choice((3, 7, 8, 9, 31, 32, 33, 129, 1025))
+            depth, cn = CV_8U, 4
+            if idx % 13 == 0:
+                cn = rng.choice((1, 2, 3, 5))
+            elif idx % 11 == 0:
+                depth = rng.choice((CV_8S, CV_16U, CV_32F, CV_64F))
+            elif idx % 19 == 0:
+                r = 0
+            m = _mat_with_channel(r, c, depth, cn, rng)
+            pre = [_mat_with_channel(r, c, CV_8U, 4, rng)] if idx % 3 == 0 else []
+            return [("i64", code), ("i64", rng.choice((-1, 0, 1, 3, 4, 5)))], [m], pre
         # 90% implemented valid codes, 10% out-of-range invalid codes (OpenCV -206 parity).
         if rng.random() < 0.9:
             code = rng.choice(CVT_CODES_60)
