@@ -443,6 +443,21 @@ priv fn la_jacobi(mut a: Vec<f64>, n: u64, mut w: Vec<f64>, mut v: Vec<f64>, eps
     }
 }
 
+// JacobiSVDImpl_ evaluates each product and sum in the input depth.
+// Keep the norms and projections in double even when rotating float data.
+@inline
+priv fn la_rotate_pair(x: f64, y: f64, c: f64, s: f64, is32: bool) -> (f64, f64) {
+    if is32 {
+        let xf = x.to_f32()
+        let yf = y.to_f32()
+        let cf = c.to_f32()
+        let sf = s.to_f32()
+        ((cf * xf + sf * yf).to_f64(), (-sf * xf + cf * yf).to_f64())
+    } else {
+        (c * x + s * y, -s * x + c * y)
+    }
+}
+
 // Jacobi one-sided SVD JacobiSVDImpl_ (lapack.cpp).
 // at is n rows x m cols (At = A^T conceptually). On return at rows are normalized
 // left-singular-vector rows (U^T), w_out (len n) singular values, vt (n*n) V^T rows.
@@ -460,10 +475,12 @@ priv fn la_jacobi_svd(mut at: Vec<f64>, m: u64, n: u64, is32: bool, n1: u64, mut
             sd = sd + t * t
         }
         wb.push(sd)
-        for k in 0..n {
-            vt[i * n + k] = 0.0
+        if n1 > 0 {
+            for k in 0..n {
+                vt[i * n + k] = 0.0
+            }
+            vt[i * n + i] = 1.0
         }
-        vt[i * n + i] = 1.0
     }
 
     let maxiters = if m > 30u64 { m.to_i64() } else { 30i64 }
@@ -488,17 +505,16 @@ priv fn la_jacobi_svd(mut at: Vec<f64>, m: u64, n: u64, is32: bool, n1: u64, mut
                 let s = 0.0
                 if beta < 0.0 {
                     let delta = (gamma - beta) * 0.5
-                    s = (delta / gamma).sqrt()
-                    c = p / (gamma * s * 2.0)
+                    s = la_r((delta / gamma).sqrt(), is32)
+                    c = la_r(p / (gamma * s * 2.0), is32)
                 } else {
-                    c = ((gamma + beta) / (gamma * 2.0)).sqrt()
-                    s = p / (gamma * c * 2.0)
+                    c = la_r(((gamma + beta) / (gamma * 2.0)).sqrt(), is32)
+                    s = la_r(p / (gamma * c * 2.0), is32)
                 }
                 a = 0.0
                 b = 0.0
                 for k in 0..m {
-                    let t0 = c * at[i * m + k] + s * at[j * m + k]
-                    let t1 = -s * at[i * m + k] + c * at[j * m + k]
+                    let (t0, t1) = la_rotate_pair(at[i * m + k], at[j * m + k], c, s, is32)
                     at[i * m + k] = t0
                     at[j * m + k] = t1
                     a = a + t0 * t0
@@ -507,9 +523,11 @@ priv fn la_jacobi_svd(mut at: Vec<f64>, m: u64, n: u64, is32: bool, n1: u64, mut
                 wb[i] = a
                 wb[j] = b
                 changed = true
+                if n1 == 0 {
+                    continue
+                }
                 for k in 0..n {
-                    let t0 = c * vt[i * n + k] + s * vt[j * n + k]
-                    let t1 = -s * vt[i * n + k] + c * vt[j * n + k]
+                    let (t0, t1) = la_rotate_pair(vt[i * n + k], vt[j * n + k], c, s, is32)
                     vt[i * n + k] = t0
                     vt[j * n + k] = t1
                 }
@@ -540,6 +558,9 @@ priv fn la_jacobi_svd(mut at: Vec<f64>, m: u64, n: u64, is32: bool, n1: u64, mut
             let tw = wb[i]
             wb[i] = wb[j]
             wb[j] = tw
+            if n1 == 0 {
+                continue
+            }
             for k in 0..m {
                 let ta = at[i * m + k]
                 at[i * m + k] = at[j * m + k]
@@ -553,27 +574,53 @@ priv fn la_jacobi_svd(mut at: Vec<f64>, m: u64, n: u64, is32: bool, n1: u64, mut
         }
     }
     for i in 0..n {
-        w_out[i] = wb[i]
+        w_out[i] = la_r(wb[i], is32)
     }
-    // Orthonormalize nonzero singular vector rows (zero singular values are skipped
-    // by thresholded back-substitution anyway).
+
+    // Reproduce OpenCV's seeded orthogonal completion for zero singular
+    // values and the extra columns requested by SVD::FULL_UV.
+    let rng = rng_new(0x12345678u64)
     for i in 0..n1 {
-        if i >= n {
-            break
+        let sd = if i < n { wb[i] } else { 0.0 }
+        for _attempt in 0..100u64 {
+            if !(sd <= minval) {
+                break
+            }
+            let val0 = la_r(1.0 / m.to_f64(), is32)
+            for k in 0..m {
+                at[i * m + k] = if (rng.next() & 256u32) != 0 { val0 } else { -val0 }
+            }
+            for _pass in 0..2u64 {
+                for j in 0..i {
+                    let dot = 0.0
+                    for k in 0..m {
+                        dot = dot + la_r(at[i * m + k] * at[j * m + k], is32)
+                    }
+                    let asum = 0.0
+                    for k in 0..m {
+                        let t = la_r(at[i * m + k] - dot * at[j * m + k], is32)
+                        at[i * m + k] = t
+                        asum = la_r(asum + t.abs(), is32)
+                    }
+                    let scale = if asum > eps * 100.0 { la_r(1.0 / asum, is32) } else { 0.0 }
+                    for k in 0..m {
+                        at[i * m + k] = la_r(at[i * m + k] * scale, is32)
+                    }
+                }
+            }
+            sd = 0.0
+            for k in 0..m {
+                let t = at[i * m + k]
+                sd = sd + t * t
+            }
+            sd = sd.sqrt()
         }
-        let sd = 0.0
+        let s = if sd > minval { la_r(1.0 / sd, is32) } else { 0.0 }
         for k in 0..m {
-            let t = at[i * m + k]
-            sd = sd + t * t
-        }
-        sd = sd.sqrt()
-        let s: f64 = if sd > minval { 1.0 / sd } else { 0.0 }
-        for k in 0..m {
-            at[i * m + k] = at[i * m + k] * s
+            at[i * m + k] = la_r(at[i * m + k] * s, is32)
         }
     }
 }
-
 
 /// Trace of a matrix (cv::trace). Supports arbitrary depths for cn <= 4;
 /// CV_32FC1 and CV_64FC1 take fast single-channel path, others sum diagonal per channel.
@@ -1065,11 +1112,16 @@ priv fn svbksb_rows(w: [f64], nm: u64, u: [f64], lu: u64, mu: u64, v: [f64], b: 
         for c in 0..nb {
             buf[c] = 0.0
         }
+        // SVBkSbImpl_ scales the completed projection by 1/w. Scaling
+        // individual terms first amplifies cancellation for tiny w.
         for k in 0..mu {
-            let uk = u[i * lu + k] * invw
+            let uk = u[i * lu + k]
             for c in 0..nb {
                 buf[c] = buf[c] + uk * b[k * nb + c]
             }
+        }
+        for c in 0..nb {
+            buf[c] = buf[c] * invw
         }
         for r in 0..(x.len() / nb) {
             let vr = v[i * (x.len() / nb) + r]

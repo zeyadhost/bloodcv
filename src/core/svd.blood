@@ -1,0 +1,74 @@
+namespace cv
+
+// cv::SVD::Flags, modules/core/include/opencv2/core.hpp.
+pub const SVD_MODIFY_A: i32 = 1
+pub const SVD_NO_UV: i32 = 2
+pub const SVD_FULL_UV: i32 = 4
+
+/// cv::SVDecomp with thin U and Vt and a column of descending singular values.
+pub fn sv_decomp(src: MatView, mut w: Mat, mut u: Mat, mut vt: Mat) fails { Error } {
+    sv_decomp_with(src, mut w, mut u, mut vt, 0)?
+}
+
+/// cv::SVDecomp. NO_UV overrides FULL_UV. OpenCV ignores MODIFY_A.
+pub fn sv_decomp_with(src: MatView, mut w: Mat, mut u: Mat, mut vt: Mat, flags: i32) fails { Error } {
+    let typ = src.typ()
+    cv_assert(typ == CV_32FC1 || typ == CV_64FC1, "SVDecomp: expected CV_32F or CV_64F")?
+    cv_assert(src.dims() <= 2, "SVDecomp: expected a 2D matrix")?
+    let vectors = (flags & SVD_NO_UV) == 0
+    let full = vectors && (flags & SVD_FULL_UV) != 0
+    if src.is_empty() {
+        // For a single empty axis and FULL_UV, OpenCV attempts to write
+        // extra vectors into released storage. Reject that unsafe case.
+        cv_assert(!full || src.rows == src.cols, "SVDecomp: cannot complete an empty axis")?
+        w.create(0, 1, typ)?
+        u.release()
+        if vectors {
+            vt.create(0, src.cols, typ)?
+        } else {
+            vt.release()
+        }
+        return
+    }
+
+    // JacobiSVD works on the transpose of a tall matrix. For wide inputs,
+    // decompose the transpose instead, then exchange left and right vectors.
+    let wide = src.rows < src.cols
+    let m = (if wide { src.cols } else { src.rows }).to_u64()
+    let n = (if wide { src.rows } else { src.cols }).to_u64()
+    let urows = if full { m } else { n }
+    let at: Vec<f64> = Vec.filled(urows * m, 0.0)
+    for i in 0..n {
+        for j in 0..m {
+            at[i * m + j] = if wide { src.at(i, j, 0) } else { src.at(j, i, 0) }
+        }
+    }
+    let values: Vec<f64> = Vec.filled(n, 0.0)
+    let right: Vec<f64> = Vec.filled(if vectors { n * n } else { 0u64 }, 0.0)
+    let n1 = if vectors { urows } else { 0u64 }
+    la_jacobi_svd(mut at, m, n, typ == CV_32FC1, n1, mut values, mut right)
+    w.create(n.to_i32(), 1, typ)?
+    for i in 0..n {
+        w.set_val(i, 0, 0, values[i])
+    }
+    if !vectors {
+        u.release()
+        vt.release()
+        return
+    }
+
+    let ucols = if wide { n } else { urows }
+    let vtrows = if wide { urows } else { n }
+    u.create(src.rows, ucols.to_i32(), typ)?
+    vt.create(vtrows.to_i32(), src.cols, typ)?
+    for r in 0..src.rows.to_u64() {
+        for c in 0..ucols {
+            u.set_val(r, c, 0, if wide { right[c * n + r] } else { at[c * m + r] })
+        }
+    }
+    for r in 0..vtrows {
+        for c in 0..src.cols.to_u64() {
+            vt.set_val(r, c, 0, if wide { at[r * m + c] } else { right[r * n + c] })
+        }
+    }
+}

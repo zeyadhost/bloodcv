@@ -1,0 +1,150 @@
+namespace cv.imgproc
+
+test "rotation matrix holds its center fixed under a quarter turn and scaling" {
+    let m = get_rotation_matrix_2d(cv.point2f(3.5, -2.0), 90.0, 2.0)?
+    assert m.rows == 2 && m.cols == 3 && m.typ() == cv.CV_64FC1
+    let a = m.view_of()
+    assert a.at(0, 0, 0).abs() < 1e-14 && a.at(1, 1, 0).abs() < 1e-14
+    assert a.at(0, 1, 0) == 2.0 && a.at(1, 0, 0) == -2.0
+    assert (a.at(0, 2, 0) - 7.5).abs() < 1e-14
+    assert (a.at(1, 2, 0) - 5.0).abs() < 1e-14
+}
+
+test "affine inverse matches the oracle's float coefficient rounding with row padding" {
+    let m = cv.Mat.wrap_strided(2, 3, cv.CV_32FC1, 28)?
+    let values = [1.125f64, -2.75, -3.5, 0.5, 2.375, 0.25]
+    let expected = [0.5868725776672363f64, 0.6795366406440735, 1.8841698169708252,
+                    -0.1235521212220192, 0.27799227833747864, -0.5019304752349854]
+    for i in 0..6u64 {
+        m.set_val(i / 3, i % 3, 0, values[i])
+    }
+    let dst = cv.Mat.wrap_strided(2, 3, cv.CV_32FC1, 24)?
+    invert_affine_transform(m.view_of(), mut dst)?
+    assert dst.step() == 24 && dst.typ() == cv.CV_32FC1
+    for i in 0..6u64 {
+        assert dst.view_of().at(i / 3, i % 3, 0) == expected[i]
+    }
+}
+
+test "affine inverse zero determinant and errors" {
+    let dst = cv.Mat.empty()
+    let singular = cv.Mat.ones(2, 3, cv.CV_64FC1)?
+    invert_affine_transform(singular.view_of(), mut dst)?
+    assert dst.typ() == cv.CV_64FC1
+    for i in 0..6u64 {
+        assert dst.view_of().at(i / 3, i % 3, 0) == 0.0
+    }
+    let invalid = cv.Mat.new2(2, 3, cv.CV_32FC2)?
+    let type_error = try {
+        invert_affine_transform(invalid.view_of(), mut dst)?
+        0i32
+    } catch { e => e.code }
+    assert type_error == -210
+    let invalid_size = cv.Mat.new2(3, 2, cv.CV_64FC1)?
+    let size_error = try {
+        invert_affine_transform(invalid_size.view_of(), mut dst)?
+        0i32
+    } catch { e => e.code }
+    assert size_error == -215
+}
+
+test "affine solution, collinear input and too few points" {
+    let tri = [cv.point2f(0.0, 0.0), cv.point2f(1.0, 0.0), cv.point2f(0.0, 1.0)]
+    let target = [cv.point2f(1.0, 2.0), cv.point2f(4.0, 2.0), cv.point2f(1.0, -2.0)]
+    let affine = get_affine_transform(tri, target)?
+    let expected = [3.0f64, 0.0, 1.0, 0.0, -4.0, 2.0]
+    assert affine.rows == 2 && affine.cols == 3 && affine.typ() == cv.CV_64FC1
+    for i in 0..6u64 {
+        assert affine.view_of().at(i / 3, i % 3, 0) == expected[i]
+    }
+    let line = [cv.point2f(0.0, 0.0), cv.point2f(1.0, 2.0), cv.point2f(2.0, 4.0)]
+    let singular = get_affine_transform(line, target)?
+    for i in 0..6u64 {
+        assert singular.view_of().at(i / 3, i % 3, 0) == 0.0
+    }
+    let code = try {
+        let _m = get_affine_transform(tri, [cv.point2f(1.0, 1.0)])?
+        0i32
+    } catch { e => e.code }
+    assert code == -5
+}
+
+test "perspective transform accepts an explicit decomposition method" {
+    let src = [cv.point2f(0.0, 0.0), cv.point2f(2.0, 0.0), cv.point2f(2.0, 2.0), cv.point2f(0.0, 2.0)]
+    let dst = [cv.point2f(0.0, 0.0), cv.point2f(1.0, 0.0), cv.point2f(1.0, 1.0), cv.point2f(0.0, 2.0)]
+    for method in [cv.DECOMP_LU, cv.DECOMP_SVD, cv.DECOMP_QR] {
+        let m = get_perspective_transform_with(src, dst, method)?
+        let expected = [1.0f64, 0.0, 0.0, 0.0, 1.0, 0.0, 0.5, 0.0, 1.0]
+        assert m.rows == 3 && m.cols == 3 && m.typ() == cv.CV_64FC1
+        for i in 0..9u64 {
+            assert (m.view_of().at(i / 3, i % 3, 0) - expected[i]).abs() < 1e-12
+        }
+    }
+}
+
+test "perspective transform handles h22 zero with a unit-norm homogeneous solution" {
+    // The pinned oracle returns (1/x, y/x) with the three nonzero
+    // coefficients positive and approximately 1/sqrt(3).
+    let src = [cv.point2f(1.0, 0.0), cv.point2f(2.0, 0.0), cv.point2f(2.0, 2.0), cv.point2f(1.0, 2.0)]
+    let dst = [cv.point2f(1.0, 0.0), cv.point2f(0.5, 0.0), cv.point2f(0.5, 1.0), cv.point2f(1.0, 2.0)]
+    let m = get_perspective_transform(src, dst)?
+    for i in 0..9u64 {
+        let expected = if i == 2 || i == 4 || i == 6 { 1.0 / 3.0f64.sqrt() } else { 0.0 }
+        assert (m.view_of().at(i / 3, i % 3, 0) - expected).abs() < 1e-12
+    }
+}
+
+test "matrix point overloads accept either packed layout and reject noncontinuous input" {
+    let coords = cv.Mat.new2(4, 2, cv.CV_32FC1)?
+    let pairs = cv.Mat.new2(1, 4, cv.CV_32FC2)?
+    let values = [0.0f64, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]
+    for i in 0..8u64 {
+        coords.set_val(i / 2, i % 2, 0, values[i])
+        pairs.set_val(0, i / 2, i % 2, values[i])
+    }
+    let projective = get_perspective_transform_mat(coords.view_of(), pairs.view_of())?
+    let tri = coords.roi(cv.rect(0, 0, 2, 3))?
+    let tri_pairs = pairs.roi(cv.rect(0, 0, 3, 1))?
+    let affine = get_affine_transform_mat(tri, tri_pairs)?
+    for i in 0..9u64 {
+        let expected = if i % 4 == 0 { 1.0 } else { 0.0 }
+        assert projective.view_of().at(i / 3, i % 3, 0) == expected
+        if i < 6 {
+            assert affine.view_of().at(i / 3, i % 3, 0) == expected
+        }
+    }
+    let bad = cv.Mat.wrap_strided(3, 1, cv.CV_32FC2, 16)?
+    let code = try {
+        let _m = get_affine_transform_mat(bad.view_of(), tri_pairs)?
+        0i32
+    } catch { e => e.code }
+    assert code == -215
+}
+
+test "three-dimensional point vectors accept either singleton axis" {
+    let src = cv.Mat.empty()
+    src.create_nd([1i64, 3, 2], cv.CV_32FC1)?
+    let dst = cv.Mat.empty()
+    dst.create_nd([3i64, 1, 2], cv.CV_32FC1)?
+    let a = src.buf_mut()
+    let b = dst.buf_mut()
+    for i in 0..6u64 {
+        let v = if i == 2 || i == 5 { 1.0 } else { 0.0 }
+        cv.store_num_at(mut a, i * 4, cv.CV_32F, v)
+        cv.store_num_at(mut b, i * 4, cv.CV_32F, v * 2.0)
+    }
+    let m = get_affine_transform_mat(src.view_of(), dst.view_of())?
+    assert m.view_of().at(0, 0, 0) == 2.0 && m.view_of().at(1, 1, 0) == 2.0
+}
+
+test "perspective SVD scales the dot product after projection on nearly singular systems" {
+    // OpenCV 4.14 oracle, getPerspectiveTransformMat, seed 712 case 149
+    // following 1500 getAffineTransformMat inputs. Two source points coincide.
+    let src = [cv.point2f(1.5, -2.5), cv.point2f(1.5, -2.5), cv.point2f(2.5, 255.5), cv.point2f(255.5, 2.5)]
+    let dst = [cv.point2f(-31.6604, 49.8633), cv.point2f(-49.961, -6.5064),
+               cv.point2f(27.1938, 12.4377), cv.point2f(-39.2894, -19.4287)]
+    let m = get_perspective_transform_with(src, dst, cv.DECOMP_SVD)?
+    assert (m.view_of().at(0, 0, 0) - 9.496413013503487).abs() < 1e-12
+    assert (m.view_of().at(1, 2, 0) - 0.6464577102088243).abs() < 1e-12
+    assert m.view_of().at(2, 2, 0) == 1.0
+}

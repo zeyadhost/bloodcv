@@ -1,0 +1,178 @@
+namespace cv.imgproc
+
+// Matrix construction and inversion from modules/imgproc/src/imgwarp.cpp.
+
+/// Rotation in degrees in image coordinates, around a fixed Point2f.
+pub fn get_rotation_matrix_2d(center: cv.Point2f, angle: f64, scale: f64) -> cv.Mat fails { cv.Error } {
+    let (s, c) = std.f64.sin_cos(angle * (std.f64.PI / 180.0))
+    let alpha = c * scale
+    let beta = s * scale
+    let x = center.x.to_f64()
+    let y = center.y.to_f64()
+    let m = cv.Mat.new2(2, 3, cv.CV_64FC1)?
+    m.set_val(0, 0, 0, alpha)
+    m.set_val(0, 1, 0, beta)
+    m.set_val(0, 2, 0, (1.0 - alpha) * x - beta * y)
+    m.set_val(1, 0, 0, -beta)
+    m.set_val(1, 1, 0, alpha)
+    m.set_val(1, 2, 0, beta * x + (1.0 - alpha) * y)
+    m
+}
+
+/// Inverse of a 2 x 3 single-channel affine matrix, preserving float depth.
+pub fn invert_affine_transform(src: cv.MatView, mut dst: cv.Mat) fails { cv.Error } {
+    cv.cv_assert(src.rows == 2 && src.cols == 3, "invertAffineTransform: expected a 2 x 3 matrix")?
+    dst.create(2, 3, src.typ())?
+    if src.typ() != cv.CV_32FC1 && src.typ() != cv.CV_64FC1 {
+        cv.fail_code(cv.ERR_STS_UNSUPPORTED_FORMAT, "invertAffineTransform: expected CV_32F or CV_64F")?
+    }
+    let a = src.at(0, 0, 0)
+    let b = src.at(0, 1, 0)
+    let tx = src.at(0, 2, 0)
+    let c = src.at(1, 0, 0)
+    let d = src.at(1, 1, 0)
+    let ty = src.at(1, 2, 0)
+    let single = src.typ() == cv.CV_32FC1
+    let det = if single {
+        (a.to_f32() * d.to_f32() - b.to_f32() * c.to_f32()).to_f64()
+    } else {
+        a * d - b * c
+    }
+    let inv = if det != 0.0 { 1.0 / det } else { 0.0 }
+    // In OpenCV the receiver of softfloat::operator* converts the reciprocal
+    // to float. The translation then uses the rounded coefficients as doubles.
+    let a11 = if single { (d.to_f32() * inv.to_f32()).to_f64() } else { d * inv }
+    let a12 = if single { (-b.to_f32() * inv.to_f32()).to_f64() } else { -b * inv }
+    let a21 = if single { (-c.to_f32() * inv.to_f32()).to_f64() } else { -c * inv }
+    let a22 = if single { (a.to_f32() * inv.to_f32()).to_f64() } else { a * inv }
+    dst.set_val(0, 0, 0, a11)
+    dst.set_val(0, 1, 0, a12)
+    dst.set_val(0, 2, 0, -a11 * tx - a12 * ty)
+    dst.set_val(1, 0, 0, a21)
+    dst.set_val(1, 1, 0, a22)
+    dst.set_val(1, 2, 0, -a21 * tx - a22 * ty)
+}
+
+priv fn set_point_row(mut a: cv.Mat, row: u64, col: u64, p: cv.Point2f) {
+    a.set_val(row, col, 0, p.x.to_f64())
+    a.set_val(row, col + 1, 0, p.y.to_f64())
+    a.set_val(row, col + 2, 0, 1.0)
+}
+
+priv fn transform_coefficients(x: cv.MatView, rows: i32) -> cv.Mat fails { cv.Error } {
+    let m = cv.Mat.new2(rows, 3, cv.CV_64FC1)?
+    for i in 0..x.rows.to_u64() {
+        m.set_val(i / 3, i % 3, 0, x.at(i, 0, 0))
+    }
+    m
+}
+
+/// Affine matrix mapping the first three source points to their destinations.
+pub fn get_affine_transform(src: [cv.Point2f], dst: [cv.Point2f]) -> cv.Mat fails { cv.Error } {
+    if src.len() < 3 || dst.len() < 3 {
+        cv.fail_code(cv.ERR_STS_BAD_ARG, "getAffineTransform needs three point pairs")?
+    }
+    let a = cv.Mat.zeros(6, 6, cv.CV_64FC1)?
+    let b = cv.Mat.new2(6, 1, cv.CV_64FC1)?
+    for i in 0..3u64 {
+        set_point_row(mut a, 2 * i, 0, src[i])
+        set_point_row(mut a, 2 * i + 1, 3, src[i])
+        b.set_val(2 * i, 0, 0, dst[i].x.to_f64())
+        b.set_val(2 * i + 1, 0, 0, dst[i].y.to_f64())
+    }
+    let x = cv.Mat.empty()
+    // General LU solve writes zeros when the three points are collinear.
+    let _ok = cv.solve(a.view_of(), b.view_of(), mut x, cv.DECOMP_LU)?
+    transform_coefficients(x.view_of(), 2)?
+}
+
+/// Projective matrix from four point pairs, using LU for the initial solve.
+pub fn get_perspective_transform(src: [cv.Point2f], dst: [cv.Point2f]) -> cv.Mat fails { cv.Error } {
+    get_perspective_transform_with(src, dst, cv.DECOMP_LU)?
+}
+
+/// Projective matrix with an explicit OpenCV DecompTypes value.
+pub fn get_perspective_transform_with(src: [cv.Point2f], dst: [cv.Point2f], solve_method: i32) -> cv.Mat fails { cv.Error } {
+    if src.len() < 4 || dst.len() < 4 {
+        cv.fail_code(cv.ERR_STS_BAD_ARG, "getPerspectiveTransform needs four point pairs")?
+    }
+    let system = cv.Mat.zeros(8, 9, cv.CV_64FC1)?
+    let b = cv.Mat.new2(8, 1, cv.CV_64FC1)?
+    for i in 0..4u64 {
+        let p = src[i]
+        for j in 0..2u64 {
+            let row = i + j * 4
+            let target = if j == 0 { dst[i].x } else { dst[i].y }
+            set_point_row(mut system, row, j * 3, p)
+            // Inputs are Point2f. Multiply before widening to double.
+            system.set_val(row, 6, 0, (-p.x * target).to_f64())
+            system.set_val(row, 7, 0, (-p.y * target).to_f64())
+            system.set_val(row, 8, 0, -target.to_f64())
+            b.set_val(row, 0, 0, target.to_f64())
+        }
+    }
+    let a = system.roi(cv.rect(0, 0, 8, 8))?
+    let x = cv.Mat.empty()
+    if cv.solve(a, b.view_of(), mut x, solve_method)? {
+        let predicted = cv.Mat.empty()
+        cv.gemm(a, x.view_of(), 1.0, cv.MatView.empty(), 0.0, mut predicted, 0)?
+        let residual = cv.norm_diff(predicted.view_of(), b.view_of(), cv.NORM_L2, cv.MatView.empty())?
+        if residual < 1e-8 {
+            let m = transform_coefficients(x.view_of(), 3)?
+            m.set_val(2, 2, 0, 1.0)
+            return m
+        }
+    }
+
+    // OpenCV 4.14 also handles h22 = 0. Take the last left singular vector
+    // of [A | -b]^T [A | -b] to obtain a unit-norm homogeneous solution.
+    let normal = cv.Mat.empty()
+    cv.mul_transposed(system.view_of(), mut normal, true, cv.MatView.empty(), 1.0, -1)?
+    let w = cv.Mat.empty()
+    let u = cv.Mat.empty()
+    let vt = cv.Mat.empty()
+    cv.sv_decomp(normal.view_of(), mut w, mut u, mut vt)?
+    transform_coefficients(u.col(8)?, 3)?
+}
+
+// Mat::checkVector(2, CV_32F) with the required point count. The input is
+// continuous so all supported layouts store exactly the same packed pairs.
+priv fn transform_points(m: cv.MatView, n: i32) -> Vec<cv.Point2f> fails { cv.Error } {
+    let pairs = m.channels() == 2 && ((m.rows == n && m.cols == 1) || (m.rows == 1 && m.cols == n))
+    let coords = m.channels() == 1 && m.rows == n && m.cols == 2
+    let valid = m.dims() == 2 && (pairs || coords)
+    if m.dims() == 3 && m.channels() == 1 {
+        let d0 = m.nd_size(0)?
+        let d1 = m.nd_size(1)?
+        valid = m.nd_size(2)? == 2 && ((d0 == 1 && d1 == n.to_i64()) || (d1 == 1 && d0 == n.to_i64()))
+    }
+    cv.cv_assert(valid && m.depth() == cv.CV_32F && m.is_continuous() && !m.is_empty(),
+        "Expected a continuous Point2f vector with the required number of points")?
+    let points: Vec<cv.Point2f> = Vec.with_capacity<cv.Point2f>(n.to_u64())
+    let data = m.bytes_view()
+    for i in 0..n.to_u64() {
+        let x = std.f32.from_bits(std.bytes.load_u32_le(data, 8 * i))
+        let y = std.f32.from_bits(std.bytes.load_u32_le(data, 8 * i + 4))
+        points.push(cv.point2f(x, y))
+    }
+    points
+}
+
+/// InputArray overload of cv::getAffineTransform.
+pub fn get_affine_transform_mat(src: cv.MatView, dst: cv.MatView) -> cv.Mat fails { cv.Error } {
+    let from_points = transform_points(src, 3)?
+    let to_points = transform_points(dst, 3)?
+    get_affine_transform(from_points.view_of(), to_points.view_of())?
+}
+
+/// InputArray overload of cv::getPerspectiveTransform with default LU.
+pub fn get_perspective_transform_mat(src: cv.MatView, dst: cv.MatView) -> cv.Mat fails { cv.Error } {
+    get_perspective_transform_mat_with(src, dst, cv.DECOMP_LU)?
+}
+
+/// InputArray overload of cv::getPerspectiveTransform, explicit solve method.
+pub fn get_perspective_transform_mat_with(src: cv.MatView, dst: cv.MatView, solve_method: i32) -> cv.Mat fails { cv.Error } {
+    let from_points = transform_points(src, 4)?
+    let to_points = transform_points(dst, 4)?
+    get_perspective_transform_with(from_points.view_of(), to_points.view_of(), solve_method)?
+}

@@ -1,0 +1,85 @@
+namespace cv
+
+test "SVDecomp reproduces OpenCV seeded left vectors for zero singular values" {
+    let a = Mat.zeros(3, 2, CV_64FC1)?
+    let w = Mat.empty()
+    let u = Mat.empty()
+    let vt = Mat.empty()
+    sv_decomp_with(a.view_of(), mut w, mut u, mut vt, SVD_FULL_UV)?
+    assert w.rows == 2 && w.cols == 1 && w.view_of().at(0, 0, 0) == 0.0
+    assert u.rows == 3 && u.cols == 3 && vt.rows == 2 && vt.cols == 2
+    // Pinned OpenCV 4.14, SVDecomp(zeros(3,2,CV_64F), ..., FULL_UV).
+    assert (u.view_of().at(0, 0, 0) + 0.5773502691896257).abs() < 1e-14
+    assert (u.view_of().at(2, 1, 0) + 0.8164965809277261).abs() < 1e-14
+    assert (u.view_of().at(0, 2, 0) + 0.7071067811865475).abs() < 1e-14
+    assert vt.view_of().at(0, 0, 0) == 1.0 && vt.view_of().at(1, 1, 0) == 1.0
+}
+
+test "SVDecomp reconstructs wide and tall strided matrices at both depths" {
+    for typ in [CV_32FC1, CV_64FC1] {
+        for rows in [3i32, 5i32] {
+            let cols = 8 - rows
+            let src = Mat.wrap_strided(rows, cols, typ, 64)?
+            for r in 0..rows.to_u64() {
+                for c in 0..cols.to_u64() {
+                    let d = if r == c { 1.0 } else { 0.0 }
+                    src.set_val(r, c, 0, d + (r * c + 1).to_f64() / 10.0)
+                }
+            }
+            let w = Mat.empty()
+            let u = Mat.empty()
+            let vt = Mat.empty()
+            sv_decomp(src.view_of(), mut w, mut u, mut vt)?
+            assert w.rows == 3 && w.cols == 1 && w.typ() == typ
+            assert u.rows == rows && u.cols == 3 && vt.rows == 3 && vt.cols == cols
+            assert w.view_of().at(0, 0, 0) >= w.view_of().at(1, 0, 0)
+            assert w.view_of().at(1, 0, 0) >= w.view_of().at(2, 0, 0)
+            let tol = if typ == CV_32FC1 { 1e-6 } else { 1e-12 }
+            for r in 0..rows.to_u64() {
+                for c in 0..cols.to_u64() {
+                    let v = 0.0
+                    for i in 0..3u64 {
+                        v = v + u.view_of().at(r, i, 0) * w.view_of().at(i, 0, 0) * vt.view_of().at(i, c, 0)
+                    }
+                    assert (v - src.view_of().at(r, c, 0)).abs() < tol
+                }
+            }
+            sv_decomp_with(src.view_of(), mut w, mut u, mut vt, SVD_FULL_UV)?
+            assert u.rows == rows && u.cols == rows && vt.rows == cols && vt.cols == cols
+        }
+    }
+}
+
+test "SVDecomp NO_UV overrides FULL_UV and releases preallocated vectors" {
+    let a = Mat.zeros(2, 3, CV_32FC1)?
+    a.set_val(0, 1, 0, 3.0)
+    a.set_val(1, 1, 0, 4.0)
+    let w = Mat.empty()
+    let u = Mat.ones(2, 2, CV_32FC1)?
+    let vt = Mat.ones(3, 3, CV_32FC1)?
+    sv_decomp_with(a.view_of(), mut w, mut u, mut vt, SVD_NO_UV | SVD_FULL_UV)?
+    assert w.view_of().at(0, 0, 0) == 5.0 && w.view_of().at(1, 0, 0) == 0.0
+    assert u.is_empty() && vt.is_empty()
+}
+
+test "SVDecomp handles empty axes and rejects unsupported types" {
+    let a = Mat.new2(0, 3, CV_64FC1)?
+    let w = Mat.empty()
+    let u = Mat.empty()
+    let vt = Mat.empty()
+    sv_decomp(a.view_of(), mut w, mut u, mut vt)?
+    assert w.rows == 0 && w.cols == 1 && w.typ() == CV_64FC1
+    assert u.is_empty() && vt.rows == 0 && vt.cols == 3
+    // The native oracle segfaults here. Blood rejects the unsafe shape.
+    let empty_code = try {
+        sv_decomp_with(a.view_of(), mut w, mut u, mut vt, SVD_FULL_UV)?
+        0i32
+    } catch { e => e.code }
+    assert empty_code == -215
+    let invalid = Mat.new2(3, 3, CV_32FC2)?
+    let code = try {
+        sv_decomp(invalid.view_of(), mut w, mut u, mut vt)?
+        0i32
+    } catch { e => e.code }
+    assert code == -215
+}
