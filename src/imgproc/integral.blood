@@ -1,0 +1,223 @@
+//  IMPORTANT: READ BEFORE DOWNLOADING, COPYING, INSTALLING OR USING.
+//
+//  By downloading, copying, installing or using the software you agree to this license.
+//  If you do not agree to this license, do not download, install,
+//  copy or use the software.
+//
+//
+//                           License Agreement
+//                For Open Source Computer Vision Library
+//
+// Copyright (C) 2000-2020 Intel Corporation, all rights reserved.
+// Copyright (C) 2009, Willow Garage Inc., all rights reserved.
+// Copyright (C) 2014, Itseez Inc., all rights reserved.
+// Third party copyrights are property of their respective owners.
+//
+// Redistribution and use in source and binary forms, with or without modification,
+// are permitted provided that the following conditions are met:
+//
+//   * Redistribution's of source code must retain the above copyright notice,
+//     this list of conditions and the following disclaimer.
+//
+//   * Redistribution's in binary form must reproduce the above copyright notice,
+//     this list of conditions and the following disclaimer in the documentation
+//     and/or other materials provided with the distribution.
+//
+//   * The name of the copyright holders may not be used to endorse or promote products
+//     derived from this software without specific prior written permission.
+//
+// This software is provided by the copyright holders and contributors "as is" and
+// any express or implied warranties, including, but not limited to, the implied
+// warranties of merchantability and fitness for a particular purpose are disclaimed.
+// In no event shall the Intel Corporation or contributors be liable for any direct,
+// indirect, incidental, special, exemplary, or consequential damages
+// (including, but not limited to, procurement of substitute goods or services;
+// loss of use, data, or profits; or business interruption) however caused
+// and on any theory of liability, whether in contract, strict liability,
+// or tort (including negligence or otherwise) arising in any way out of
+// the use of this software, even if advised of the possibility of such damage.
+
+namespace cv.imgproc
+
+// Native port of OpenCV 4.14.0 modules/imgproc/src/sumpixels.dispatch.cpp.
+// Every output has one extra row and column. The top row is zero in all
+// three images. The left edge of the tilted image carries a diagonal sum.
+
+pub fn integral(src: cv.MatView, mut sum: cv.Mat) fails { cv.Error } {
+    integral_with(src, mut sum, -1)?
+}
+
+pub fn integral_with(src: cv.MatView, mut sum: cv.Mat, sdepth: i32) fails { cv.Error } {
+    let sqsum = cv.Mat.empty()
+    let tilted = cv.Mat.empty()
+    integral_impl(src, mut sum, mut sqsum, mut tilted, sdepth, -1, false, false)?
+}
+
+pub fn integral_sq_sum(src: cv.MatView, mut sum: cv.Mat, mut sqsum: cv.Mat) fails { cv.Error } {
+    integral_sq_sum_with(src, mut sum, mut sqsum, -1, -1)?
+}
+
+pub fn integral_sq_sum_with(src: cv.MatView, mut sum: cv.Mat, mut sqsum: cv.Mat, sdepth: i32, sqdepth: i32) fails { cv.Error } {
+    let tilted = cv.Mat.empty()
+    integral_impl(src, mut sum, mut sqsum, mut tilted, sdepth, sqdepth, true, false)?
+}
+
+pub fn integral_tilted(src: cv.MatView, mut sum: cv.Mat, mut sqsum: cv.Mat, mut tilted: cv.Mat) fails { cv.Error } {
+    integral_tilted_with(src, mut sum, mut sqsum, mut tilted, -1, -1)?
+}
+
+pub fn integral_tilted_with(src: cv.MatView, mut sum: cv.Mat, mut sqsum: cv.Mat, mut tilted: cv.Mat, sdepth: i32, sqdepth: i32) fails { cv.Error } {
+    integral_impl(src, mut sum, mut sqsum, mut tilted, sdepth, sqdepth, true, true)?
+}
+
+priv fn integral_supported(d: i32, sd: i32, qd: i32) -> bool {
+    if sd == cv.CV_32S {
+        d == cv.CV_8U && (qd == cv.CV_32S || qd == cv.CV_32F || qd == cv.CV_64F)
+    } else if sd == cv.CV_32F {
+        (d == cv.CV_8U || d == cv.CV_32F) && (qd == cv.CV_32F || qd == cv.CV_64F)
+    } else {
+        sd == cv.CV_64F && qd == cv.CV_64F &&
+            (d == cv.CV_8U || d == cv.CV_16U || d == cv.CV_16S || d == cv.CV_32F || d == cv.CV_64F)
+    }
+}
+
+priv fn integral_init(mut m: cv.Mat) {
+    let row = m.row_mut(0)
+    std.slice.fill(mut row, 0u8)
+}
+
+// Common 8U -> 32S route. Keep the row prefix in a register and accumulate
+// the prior row directly, with the same wrapping bit pattern as the CPU SIMD path.
+@overflow(wrap)
+priv fn integral_u8_s32(src: cv.MatView, mut sum: cv.Mat) {
+    let cn = src.channels().to_u64()
+    let step = sum.step()
+    let out = sum.buf_mut()
+    for y in 0..src.rows.to_u64() {
+        let row = src.row(y)
+        for k in 0..cn {
+            let first = (y + 1u64) * step + k * 4u64
+            std.bytes.store_u32_le_slice(mut out, first, 0u32)
+            let prefix = 0u32
+            let i = k
+            while i < row.len() {
+                let off = y * step + (i + cn) * 4u64
+                prefix += row[i].to_u32()
+                let total = std.bytes.load_u32_le(out, off) + prefix
+                std.bytes.store_u32_le_slice(mut out, off + step, total)
+                i += cn
+            }
+        }
+    }
+}
+
+// Round each intermediate expression at its C++ accumulator precision.
+// An int accumulator is possible only for bytes. All additions and squares
+// are exact before reduction to the signed 32-bit bit pattern.
+@inline
+priv fn integral_cast(value: f64, depth: i32) -> f64 {
+    if depth == cv.CV_32F { value.to_f32().to_f64() }
+    else if depth == cv.CV_32S { value.to_i64().to_i32().to_f64() }
+    else { value }
+}
+
+priv fn integral_impl(src: cv.MatView, mut sum: cv.Mat, mut sqsum: cv.Mat, mut tilted: cv.Mat,
+                      sdepth: i32, sqdepth: i32, need_sq: bool, need_tilt: bool) fails { cv.Error } {
+    cv.cv_assert(src.dims() <= 2 && src.rows < std.i32.MAX && src.cols < std.i32.MAX, "integral: invalid shape")?
+    let d = src.depth()
+    let sd = if sdepth > 0 { cv.type_depth(sdepth) } else if d == cv.CV_8U { cv.CV_32S } else { cv.CV_64F }
+    let qd = if sqdepth > 0 { cv.type_depth(sqdepth) } else { cv.CV_64F }
+    let typ = cv.make_type(sd, src.channels())
+    sum.create(src.rows + 1, src.cols + 1, typ)?
+    if need_sq { sqsum.create(src.rows + 1, src.cols + 1, cv.make_type(qd, src.channels()))? }
+    if need_tilt { tilted.create(src.rows + 1, src.cols + 1, typ)? }
+    if !integral_supported(d, sd, qd) {
+        cv.fail_code(cv.ERR_STS_UNSUPPORTED_FORMAT, "integral: unsupported source or accumulator depth")?
+    }
+    // The upstream tilted kernel consumes its first row outside the y loop.
+    // Fail safely on empty axes where that implementation can dereference null.
+    cv.cv_assert(!need_tilt || !src.is_empty(), "integral: tilted input must be nonempty")?
+    if src.is_empty() {
+        sum.set_all(cv.scalar_zero())?
+        if need_sq { sqsum.set_all(cv.scalar_zero())? }
+        return
+    }
+    integral_init(mut sum)
+    if need_sq { integral_init(mut sqsum) }
+    if need_tilt { integral_init(mut tilted) }
+    if !need_sq && sd == cv.CV_32S {
+        integral_u8_s32(src, mut sum)
+        return
+    }
+
+    let cn = src.channels().to_u64()
+    let cols = src.cols.to_u64()
+    let ss = sum.step()
+    let qs = sqsum.step()
+    let ts = tilted.step()
+    let se = sum.elem_size1()
+    let qe = sqsum.elem_size1()
+    let s = sum.buf_mut()
+    let q = sqsum.buf_mut()
+    let t = tilted.buf_mut()
+    // Channel scans are independent. One diagonal buffer suffices across channels.
+    let diag = Vec.filled<f64>(if need_tilt { cols + 1u64 } else { 0u64 }, 0.0)
+    for k in 0..cn {
+        for y in 0..src.rows.to_u64() {
+            let row = src.row(y)
+            let sb = (y + 1u64) * ss + k * se
+            let qb = (y + 1u64) * qs + k * qe
+            let tb = (y + 1u64) * ts + k * se
+            cv.store_num_at(mut s, sb, sd, 0.0)
+            if need_sq { cv.store_num_at(mut q, qb, qd, 0.0) }
+            if need_tilt {
+                let edge = cv.load_num_at(t, tb - ts + cn * se, sd)
+                cv.store_num_at(mut t, tb, sd, edge)
+            }
+            let prefix = 0.0f64
+            let squares = 0.0f64
+            let previous = 0.0f64
+            for x in 0..cols {
+                let v = cv.load_num_at(row, (x * cn + k) * src.elem_size1(), d)
+                let offset = (x + 1u64) * cn
+                let so = sb + offset * se
+                let first = need_tilt && y != 0u64 && x == 0u64
+                prefix = if first { v } else { integral_cast(prefix + v, sd) }
+                let total = if need_tilt && y == 0u64 { prefix } else {
+                    integral_cast(cv.load_num_at(s, so - ss, sd) + prefix, sd)
+                }
+                cv.store_num_at(mut s, so, sd, total)
+                if need_sq {
+                    let qo = qb + offset * qe
+                    let square = integral_cast(v * v, qd)
+                    squares = if first { square } else { integral_cast(squares + square, qd) }
+                    let square_total = if need_tilt && y == 0u64 { squares } else {
+                        integral_cast(cv.load_num_at(q, qo - qs, qd) + squares, qd)
+                    }
+                    cv.store_num_at(mut q, qo, qd, square_total)
+                }
+                if need_tilt {
+                    let toff = tb + offset * se
+                    let value = v
+                    if y == 0u64 {
+                        diag[x] = v
+                    } else if x == 0u64 {
+                        value = integral_cast(integral_cast(cv.load_num_at(t, toff - ts, sd) + v, sd) + diag[1], sd)
+                    } else {
+                        let above_left = cv.load_num_at(t, toff - ts - cn * se, sd)
+                        diag[x - 1u64] = integral_cast(diag[x] + previous, sd)
+                        if x + 1u64 == cols {
+                            value = integral_cast(integral_cast(v + diag[x], sd) + above_left, sd)
+                            diag[x] = v
+                        } else {
+                            let right = integral_cast(diag[x + 1u64] + v, sd)
+                            value = integral_cast(diag[x] + integral_cast(right + above_left, sd), sd)
+                        }
+                    }
+                    cv.store_num_at(mut t, toff, sd, value)
+                    previous = v
+                }
+            }
+        }
+    }
+}
