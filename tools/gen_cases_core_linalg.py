@@ -190,48 +190,91 @@ def gen_case(op: str, spec: dict, rng, idx: int):
             m = make_mat(r, c, typ, rng, mode="random")
         return [], [m], []
 
-    # ---------------- matrix_extra ops (used once integrated) ----------------
+    if op == "core.SVDecomp":
+        flags = rng.choice([0, 0, 1, 2, 4, 5, 6])
+        depth = rng.choice(F_DEPTHS)
+        rows, cols = rng.choice([(1, 1), (1, 7), (8, 1), (3, 3), (4, 9), (9, 4), (8, 8), (11, 12)])
+        if idx % 16 == 0:
+            depth = rng.choice([CV_8U, CV_32S, make_type(CV_32F, 2)])
+        if idx % 16 == 1:
+            # FULL_UV on 0xN or Nx0 (N>0) dereferences a null work buffer upstream.
+            rows, cols = (0, 0) if flags & 4 else rng.choice([(0, 0), (0, 5), (4, 0)])
+        mode = {2: "zeros", 3: "ones", 4: "boundary"}.get(idx % 16, "random")
+        src = make_mat(rows, cols, depth, rng, pad=_pad_for(depth, rng),
+                       roi_parent=rng.randrange(2), mode=mode)
+        return [("i64", flags)], [src], []
+
+    if op == "core.adjustROI":
+        rows, cols = rng.randint(1, 23), rng.randint(1, 31)
+        typ = make_type(rng.randrange(8), rng.randint(1, 5))
+        parent = make_mat(rows, cols, typ, rng, pad=_pad_for(typ, rng))
+        x, y = rng.randrange(cols), rng.randrange(rows)
+        rect = [x, y, rng.randint(1, cols - x), rng.randint(1, rows - y)]
+        if idx % 13 == 0:
+            rect = [0, 0, cols, rows]
+        if idx % 13 == 1:
+            rect[2] = cols - x + 1
+        delta = [rng.randint(-12, 16) for _ in range(4)]
+        return [("i64vec", rect), ("i64vec", delta)], [parent], []
+
+    # Matrix utilities
     if op == "core.LUT":
+        if idx % 10 == 1:
+            cn = rng.randint(1, 4)
+            typ = make_type(rng.choice([CV_8U, CV_8S]), cn)
+            shape = [rng.randint(1, 7) for _ in range(rng.choice([3, 4]))]
+            steps = []
+            length = elem_size(typ)
+            for n in reversed(shape):
+                steps.insert(0, length)
+                length *= n
+            src = MatSpec(shape[0], shape[1], typ, rng.randbytes(length),
+                          ndims=len(shape), sizes=shape, steps=steps)
+            tt = make_type(rng.randrange(8), rng.choice([1, cn]))
+            return [], [src, MatSpec(1, 256, tt, rng.randbytes(256 * elem_size(tt)))], []
+        if idx % 25 == 0:
+            # True 16-bit LUTs, including negative samples indexed by their raw bit pattern.
+            cn = rng.randint(1, 4)
+            src = make_mat(11, 17, make_type(rng.choice([CV_16U, CV_16S]), cn), rng,
+                           pad=12, mode=rng.choice(["boundary", "random"]))
+            typ = make_type(rng.randrange(8), rng.choice([1, cn]))
+            lut = MatSpec(256, 256, typ, rng.randbytes(65536 * elem_size(typ)))
+            return [], [src, lut], []
         depth = rng.choice([CV_8U, CV_8U, CV_8U, CV_8S, CV_16U])
         cn = rng.choice([1, 1, 2, 3, 4])
         r, c = rng.choice([(1, 1), (4, 5), (8, 8), (13, 7)])
         src = make_mat(r, c, make_type(depth, cn), rng, pad=(4 if rng.random() < 0.3 else 0), mode="boundary")
         l_shape = rng.choice([(1, 256), (256, 1), (1, 256), (16, 16), (2, 256)])
         l_cn = rng.choice([1, cn, cn, 2])
-        l_depth = rng.choice([CV_8U, CV_8U, CV_16U, CV_8S, CV_32F])
-        lut = make_mat(l_shape[0], l_shape[1], make_type(l_depth, l_cn), rng, mode="random")
+        l_depth = rng.randrange(8)
+        lut = make_mat(l_shape[0], l_shape[1], make_type(l_depth, l_cn), rng, pad=8 if idx % 11 == 0 else 0)
         out_typ = make_type(l_depth, cn)
         pre = _pre_dst_for(r, c, out_typ, rng, rng.choice(["none", "match"])) if rng.random() < 0.4 else []
         return [], [src, lut], pre
 
-    if op in ("core.hconcat", "core.vconcat"):
-        n_mats = rng.choice([0, 1, 2, 3, 3, 4])
+    concat = op.removesuffix("Pair").removesuffix("Array")
+    if concat in ("core.hconcat", "core.vconcat"):
+        n_mats = 2 if op.endswith("Pair") else rng.choice([0, 1, 2, 3, 3, 4])
         cn = rng.choice([1, 2, 3])
-        depth = rng.choice([CV_8U, CV_16U, CV_32S, CV_32F, CV_64F])
+        depth = rng.randrange(8)
         typ = make_type(depth, cn)
         base_r, base_c = rng.choice([(1, 4), (3, 3), (5, 2), (8, 6)])
         ins = []
         for k in range(n_mats):
-            if op == "core.hconcat":
+            if concat == "core.hconcat":
                 rr, cc = (base_r if rng.random() < 0.85 else base_r + 1), rng.choice([1, 2, 4, 6])
             else:
                 rr, cc = rng.choice([1, 2, 4, 6]), (base_c if rng.random() < 0.85 else base_c + 1)
             t = typ if rng.random() < 0.88 else make_type(depth, (cn % 3) + 1)
-            if rr == 0:
-                ins.append(empty_mat_spec(kind=0))
-            else:
-                ins.append(make_mat(rr, cc, t, rng, pad=0, mode="random"))
-        out_r = sum(m.rows() for m in ins) if op == "core.vconcat" else base_r
-        out_c = sum(m.cols() for m in ins) if op == "core.hconcat" else base_c
-        pre = _pre_dst_for(max(0, out_r), max(0, out_c), typ, rng, "none") if n_mats >= 1 and rng.random() < 0.25 else []
-        return [], ins, pre
+            ins.append(make_mat(rr, cc, t, rng, pad=_pad_for(t, rng), roi_parent=rng.randrange(2)))
+        return [], ins, []
 
     if op in ("core.sort", "core.sortIdx"):
         cn = 1 if rng.random() < 0.9 else 2
         depth = rng.choice([CV_8U, CV_8S, CV_16U, CV_16S, CV_32S, CV_32F, CV_64F, CV_16F])
         typ = make_type(depth, cn)
-        r, c = rng.choice([(1, 1), (1, 16), (16, 1), (5, 7), (8, 8), (13, 9), (0, 5)])
-        if cn == 1 and depth != CV_16F and depth != CV_32S:
+        r, c = rng.choice([(1, 1), (1, 16), (16, 1), (5, 7), (8, 8), (13, 9), (0, 5), (17, 33), (65, 19), (1, 257), (193, 1)])
+        if cn == 1 and depth != CV_16F:
             if rng.random() < 0.7:
                 m = _heavy_tie_mat(r, c, depth, rng)
             else:
@@ -249,8 +292,8 @@ def gen_case(op: str, spec: dict, rng, idx: int):
         return [("i64", p), ("i64", ln), ("i64", bt)], [], []
 
     if op == "core.copyMakeBorder":
-        depth = rng.choice([CV_8U, CV_16U, CV_16S, CV_32F, CV_64F])
-        cn = rng.choice([1, 2, 3, 4])
+        depth = rng.randrange(8)
+        cn = rng.choice([1, 2, 3, 4, 5])
         typ = make_type(depth, cn)
         r, c = rng.choice([(1, 1), (2, 3), (4, 4), (6, 5), (0, 5)])
         src = make_mat(r, c, typ, rng, pad=(8 if rng.random() < 0.3 else 0), roi_parent=rng.choice([0, 1]), mode="random")
@@ -259,10 +302,14 @@ def gen_case(op: str, spec: dict, rng, idx: int):
         else:
             top, bot, left, right = rng.choice([-1, -2]), 0, 0, 0
         bt = rng.choice([0, 1, 2, 3, 4, 16 | 0, 16 | 1, 16 | 4, 5])
+        # Empty images have no samples to reflect or wrap. Only constant
+        # extension is defined for them in OpenCV (copy.cpp:copyMakeBorder_8u).
+        if r == 0:
+            bt = rng.choice([0, 16])
         val = [rng.choice([-300.0, -1.5, 0.0, 0.5, 2.5, 127.5, 255.0, 70000.0]) for _ in range(4)]
         orow = max(0, r + top + bot)
         ocol = max(0, c + left + right)
-        pre = _pre_dst_for(orow, ocol, typ, rng, "none") if rng.random() < 0.3 else []
+        pre = _pre_dst_for(orow, ocol, typ, rng, rng.choice(["mismatch", "match"])) if rng.random() < 0.3 else []
         return [("i64", top), ("i64", bot), ("i64", left), ("i64", right), ("i64", bt), ("scalar", val)], [src], pre
 
     if op == "core.checkRange":

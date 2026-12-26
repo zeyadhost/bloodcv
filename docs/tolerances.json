@@ -1964,6 +1964,13 @@
       "upstream_ref": "modules/core/test/test_arithm.cpp:534",
       "oracle_tolerance_mode_current": "exact"
     },
+    "core.SVDecomp": {
+      "by_dtype": {
+        "32f": {"type": "abs_rel", "atol": 1e-5, "rtol": 1e-5},
+        "64f": {"type": "abs_rel", "atol": 5e-11, "rtol": 5e-11}
+      },
+      "justification": "Use the input precision bounds from Core_SVDTest::get_success_error_level (modules/core/test/test_math.cpp:1986-1991). Compare w, u, and vt entrywise, including signs."
+    },
     "core.solve": {
       "by_dtype": {
         "float": {
@@ -4743,6 +4750,11 @@
     }
   },
   "aliases": {
+    "imgproc.getPerspectiveTransformMat": "imgproc.getPerspectiveTransform",
+    "imgproc.getAffineTransformMat": "imgproc.getAffineTransform",
+    "imgproc.integralTilted": "imgproc.integralSqSum",
+    "core.minInput": "core.min",
+    "core.maxInput": "core.max",
     "calib3d.find_essential_mat": "calib3d.findEssentialMat",
     "calib3d.find_fundamental_mat": "calib3d.findFundamentalMat",
     "calib3d.find_homography": "calib3d.findHomography",

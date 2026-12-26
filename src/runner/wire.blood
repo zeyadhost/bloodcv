@@ -166,7 +166,7 @@ pub fn ia_view(ins: [cv.Mat], kinds: [u8], idx: u64) -> cv.MatView from { ins } 
 
 /// Decodes one input matrix record, mirroring `oracle/protocol.cpp` `decode_mat` (`kind == 1 ||
 /// ndims == 0 || typ < 0` gives empty `Mat`; `steps[0] == 0` gives contiguous row stride).
-pub fn decode_mat(mut c: Cursor) -> (cv.Mat, u8) fails { cv.Error } {
+pub fn decode_mat(mut c: Cursor) -> (cv.Mat, u8, bool) fails { cv.Error } {
     let kind = c.next_u8()?
     let ndims_u = c.next_u32()?
     let typ = c.next_i32()?
@@ -186,11 +186,10 @@ pub fn decode_mat(mut c: Cursor) -> (cv.Mat, u8) fails { cv.Error } {
     let dstart = c.pos
     cur_skip(mut c, data_len)?
     let roi_parent = c.next_u8()?
-    let _ = roi_parent
     let data = cur_slice(c, dstart, data_len)?
 
     if kind == 1u8 || ndims == 0u64 || typ < 0 {
-        return (cv.Mat.empty(), kind)
+        return (cv.Mat.empty(), kind, false)
     }
     if ndims >= 3u64 {
         let s64: Vec<i64> = []
@@ -206,7 +205,7 @@ pub fn decode_mat(mut c: Cursor) -> (cv.Mat, u8) fails { cv.Error } {
                 buf[i] = data[i]
             }
         }
-        return (m, kind)
+        return (m, kind, false)
     }
 
     let rows = if ndims >= 1u64 { sizes[0] } else { 0 }
@@ -220,10 +219,10 @@ pub fn decode_mat(mut c: Cursor) -> (cv.Mat, u8) fails { cv.Error } {
     if rows == 0 || cols == 0 {
         let m = cv.Mat.empty()
         m.create(rows, cols, typ)?
-        return (m, kind)
+        return (m, kind, false)
     }
     let m = cv.Mat.from_strided_slice(rows, cols, typ, step0, data)?
-    (m, kind)
+    (m, kind, roi_parent == 1u8)
 }
 
 /// Encodes one output matrix in response format (`encode_mat` in `oracle/protocol.cpp`).

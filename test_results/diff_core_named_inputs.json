@@ -1,0 +1,70 @@
+{
+  "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+  "seed": 20261226,
+  "cases_per_op": 1000,
+  "ops_in_order": [
+    "core.bitwise_not",
+    "core.minInput",
+    "core.maxInput",
+    "core.minScalar",
+    "core.maxScalar"
+  ],
+  "totals": {
+    "pass": 5000,
+    "fail": 0,
+    "unimplemented_blood": 0,
+    "unsupported_oracle": 0
+  },
+  "implemented_ops_count": 5,
+  "verified_ops_count": 5,
+  "verified_ops": [
+    "core.bitwise_not",
+    "core.maxInput",
+    "core.maxScalar",
+    "core.minInput",
+    "core.minScalar"
+  ],
+  "failing_ops": [],
+  "by_op": {
+    "core.bitwise_not": {
+      "pass": 1000,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 664
+    },
+    "core.minInput": {
+      "pass": 1000,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 910
+    },
+    "core.maxInput": {
+      "pass": 1000,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 895
+    },
+    "core.minScalar": {
+      "pass": 1000,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 1000
+    },
+    "core.maxScalar": {
+      "pass": 1000,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 1000
+    }
+  },
+  "failure_samples": [],
+  "timing_s": {
+    "oracle": 0.3669745922088623,
+    "blood": 0.14684844017028809
+  }
+}

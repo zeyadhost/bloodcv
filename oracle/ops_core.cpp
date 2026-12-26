@@ -78,7 +78,7 @@ static void bw_op(const OpInputs& ins, const std::vector<uint8_t>& kinds, int wh
     if (which == 0) cv::bitwise_and(ia(ins, kinds, 0), ia(ins, kinds, 1), outs[0], ia(ins, kinds, 2));
     else if (which == 1) cv::bitwise_or(ia(ins, kinds, 0), ia(ins, kinds, 1), outs[0], ia(ins, kinds, 2));
     else if (which == 2) cv::bitwise_xor(ia(ins, kinds, 0), ia(ins, kinds, 1), outs[0], ia(ins, kinds, 2));
-    else cv::bitwise_not(ia(ins, kinds, 0), outs[0]);
+    else cv::bitwise_not(ia(ins, kinds, 0), outs[0], ia(ins, kinds, 1));
 }
 REGISTER_OP("core.bitwise_and", ([](const OpInputs& i, const std::vector<uint8_t>& k, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) { bw_op(i, k, 0, o); }), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
 REGISTER_OP("core.bitwise_or", ([](const OpInputs& i, const std::vector<uint8_t>& k, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) { bw_op(i, k, 1, o); }), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
@@ -90,6 +90,12 @@ REGISTER_OP("core.min", ([](const OpInputs& i, const std::vector<uint8_t>& k, co
 }), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
 REGISTER_OP("core.max", ([](const OpInputs& i, const std::vector<uint8_t>& k, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
     ensure_outs(o, 1); cv::max(in_mat(i, 0), in_mat(i, 1), o[0]);
+}), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
+REGISTER_OP("core.minInput", ([](const OpInputs& i, const std::vector<uint8_t>& k, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    ensure_outs(o, 1); static_cast<void (*)(cv::InputArray, cv::InputArray, cv::OutputArray)>(cv::min)(ia(i, k, 0), ia(i, k, 1), o[0]);
+}), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
+REGISTER_OP("core.maxInput", ([](const OpInputs& i, const std::vector<uint8_t>& k, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    ensure_outs(o, 1); static_cast<void (*)(cv::InputArray, cv::InputArray, cv::OutputArray)>(cv::max)(ia(i, k, 0), ia(i, k, 1), o[0]);
 }), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
 REGISTER_OP("core.minScalar", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
     ensure_outs(o, 1); cv::min(i.at(0), get_scalar(p, 0), o[0]);

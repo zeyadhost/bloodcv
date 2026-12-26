@@ -19,8 +19,10 @@ priv fn process_frame_body(body: [u8]) -> std.bytes.Bytes {
         let nin = c.next_u32()?.to_u64()
         let ins: Vec<cv.Mat> = Vec.with_capacity<cv.Mat>(nin)
         let kinds: Vec<u8> = Vec.with_capacity<u8>(nin)
-        for _ in 0..nin {
+        let first_roi = false
+        for i in 0..nin {
             let dm = decode_mat(mut c)?
+            if i == 0u64 { first_roi = dm.2 }
             ins.push(move dm.0)
             kinds.push(dm.1)
         }
@@ -34,7 +36,7 @@ priv fn process_frame_body(body: [u8]) -> std.bytes.Bytes {
         let out = if op.starts_with("imgproc.") {
             dispatch_imgproc(op, ins.view_of(), kinds.view_of(), params.view_of(), move pre)?
         } else {
-            dispatch_op(op, ins.view_of(), kinds.view_of(), params.view_of(), move pre)?
+            dispatch_op(op, ins.view_of(), kinds.view_of(), params.view_of(), move pre, first_roi)?
         }
         status = out.status
         out_mats.append_move(move out.mats)
@@ -115,7 +117,10 @@ pub fn main() -> u8 {
         try {
             run_loop()?
         } catch {
-            _ => 1u8
+            _ => {
+                std.sys.Stdio.eprintln("bloodcv runner: input or output failed")
+                1u8
+            }
         }
     }
 }

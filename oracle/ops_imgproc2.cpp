@@ -57,6 +57,14 @@ REGISTER_OP("imgproc.getPerspectiveTransform", ([](const std::vector<cv::Mat>&, 
     o = {cv::getPerspectiveTransform(sp, dp)};
 }), std::vector<ParamSpec>({P("src", "f64vec", "[0,0,1,0,1,1,0,1]"), P("dst", "f64vec", "[0,0,1,0,1,1,0,1]")}), M(1, false, "", "", "float"));
 
+REGISTER_OP("imgproc.getAffineTransformMat", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    o = {cv::getAffineTransform(i.at(0), i.at(1))};
+}), std::vector<ParamSpec>({}), M(1, false, "", "", "float"));
+
+REGISTER_OP("imgproc.getPerspectiveTransformMat", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    o = {cv::getPerspectiveTransform(i.at(0), i.at(1), static_cast<int>(get_i64(p, 0, cv::DECOMP_LU)))};
+}), std::vector<ParamSpec>({P("solveMethod", "i64", "0")}), M(1, false, "", "", "float"));
+
 REGISTER_OP("imgproc.invertAffineTransform", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
     ensure_outs(o, 1); cv::invertAffineTransform(i.at(0), o[0]);
 }), std::vector<ParamSpec>({}), M(1, false, "", "", "float"));
@@ -69,6 +77,12 @@ REGISTER_OP("imgproc.integralSqSum", ([](const OpInputs& i, const std::vector<ui
     cv::Mat sum, sq; cv::integral(i.at(0), sum, sq, static_cast<int>(get_i64(p, 0, -1)), static_cast<int>(get_i64(p, 1, -1)));
     o = {sum, sq};
 }), std::vector<ParamSpec>({P("sdepth", "i64", "-1"), P("sqdepth", "i64", "-1")}), M(2, false, "", "", "exact"));
+
+REGISTER_OP("imgproc.integralTilted", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    cv::Mat sum, sq, tilted;
+    cv::integral(i.at(0), sum, sq, tilted, static_cast<int>(get_i64(p, 0, -1)), static_cast<int>(get_i64(p, 1, -1)));
+    o = {sum, sq, tilted};
+}), std::vector<ParamSpec>({P("sdepth", "i64", "-1"), P("sqdepth", "i64", "-1")}), M(3, false, "", "", "float"));
 
 REGISTER_OP("imgproc.calcHist", ([](const OpInputs& i, const std::vector<uint8_t>& k, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
     ensure_outs(o, 1);

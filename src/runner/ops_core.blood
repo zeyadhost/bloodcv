@@ -37,7 +37,7 @@ priv fn set_out_single(mut out: OpOut, move m: cv.Mat) {
 
 /// Dispatches `op` to native BloodCV `cv.*` functions, mirroring `oracle/ops_core*.cpp` input,
 /// parameter and output conventions. Unimplemented ops return `STATUS_NOT_IMPLEMENTED_BLOOD` (`-9991`).
-pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pre: Vec<cv.Mat>) -> OpOut fails { cv.Error } {
+pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pre: Vec<cv.Mat>, first_roi: bool) -> OpOut fails { cv.Error } {
     let out = OpOut { status: 0, mats: move pre, scalars: Vec.new<f64>(), ints: Vec.new<i64>() }
 
     // --- Layout / geometry ---
@@ -73,13 +73,69 @@ pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pr
     } else if op == "core.split" {
         let parts = cv.split(ia_view(ins, kinds, 0u64))?
         out.mats = move parts
-    } else if op == "core.merge" {
+    } else if op == "core.LUT" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        cv.lut(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0])?
+    } else if op == "core.sort" || op == "core.sortIdx" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        let flags = p_i64(params, 0u64, 0).to_i32()
+        if op == "core.sort" {
+            cv.sort(in_view(ins, 0), mut out.mats[0], flags)?
+        } else {
+            cv.sort_idx(in_view(ins, 0), mut out.mats[0], flags)?
+        }
+    } else if op == "core.checkRange" {
+        let (ok, x, y) = cv.check_range(in_view(ins, 0), p_i64(params, 0, 1) != 0,
+            p_f64(params, 1, -std.f64.MAX), p_f64(params, 2, std.f64.MAX))?
+        out.ints.push(if ok { 1i64 } else { 0i64 })
+        out.ints.push(x.to_i64())
+        out.ints.push(y.to_i64())
+    } else if op == "core.borderInterpolate" {
+        let p = cv.border_interpolate(p_i64(params, 0, 0).to_i32(), p_i64(params, 1, 10).to_i32(), p_i64(params, 2, 0).to_i32())?
+        out.ints.push(p.to_i64())
+    } else if op == "core.copyMakeBorder" {
+        ensure_pre_slots(mut out.mats, 1u64)
+        let src = in_view(ins, 0)
+        if first_roi {
+            let parent = wire_parent(src)?
+            let roi = parent.roi(cv.rect(parent.cols - src.cols, 2, src.cols, src.rows))?
+            run_border(roi, mut out.mats[0], params)?
+        } else {
+            run_border(src, mut out.mats[0], params)?
+        }
+    } else if op == "core.adjustROI" {
+        let r = p_i64vec(params, 0)
+        let d = p_i64vec(params, 1)
+        cv.cv_assert(r.len() == 4 && d.len() == 4, "adjustROI expects a rectangle and four deltas")?
+        let roi = ins[0].roi(cv.rect(r[0].to_i32(), r[1].to_i32(), r[2].to_i32(), r[3].to_i32()))?
+        let (whole, ofs) = roi.locate_roi()?
+        let a = roi.adjust_roi(d[0].to_i32(), d[1].to_i32(), d[2].to_i32(), d[3].to_i32())?
+        out.ints.push(whole.width.to_i64())
+        out.ints.push(whole.height.to_i64())
+        out.ints.push(ofs.x.to_i64())
+        out.ints.push(ofs.y.to_i64())
+        out.ints.push(a.rows.to_i64())
+        out.ints.push(a.cols.to_i64())
+        out.ints.push(if a.is_submatrix() { 1i64 } else { 0i64 })
+        out.ints.push(if a.is_continuous() { 1i64 } else { 0i64 })
+        let m = cv.Mat.empty()
+        cv.copy_to(a, mut m)?
+        set_out_single(mut out, move m)
+    } else if op == "core.merge" || op == "core.hconcat" || op == "core.vconcat" ||
+              op == "core.hconcatPair" || op == "core.vconcatPair" ||
+              op == "core.hconcatArray" || op == "core.vconcatArray" {
         let views: Vec<cv.MatView> = []
         for i in 0..ins.len() {
             views.push(ins[i].view_of())
         }
         let m = cv.Mat.empty()
-        cv.merge(views.view_of(), mut m)?
+        if op == "core.merge" {
+            cv.merge(views.view_of(), mut m)?
+        } else if op.starts_with("core.hconcat") {
+            cv.hconcat(views.view_of(), mut m)?
+        } else {
+            cv.vconcat(views.view_of(), mut m)?
+        }
         set_out_single(mut out, move m)
     } else if op == "core.mixChannels" {
         ensure_pre_slots(mut out.mats, 1u64)
@@ -211,11 +267,11 @@ pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pr
         cv.bitwise_xor(ia_view(ins, kinds, 0u64), ia_view(ins, kinds, 1u64), mut out.mats[0], ia_view(ins, kinds, 2u64))?
     } else if op == "core.bitwise_not" {
         ensure_pre_slots(mut out.mats, 1u64)
-        cv.bitwise_not(ia_view(ins, kinds, 0u64), mut out.mats[0], cv.MatView.empty())?
-    } else if op == "core.min" {
+        cv.bitwise_not(ia_view(ins, kinds, 0u64), mut out.mats[0], ia_view(ins, kinds, 1u64))?
+    } else if op == "core.min" || op == "core.minInput" {
         ensure_pre_slots(mut out.mats, 1u64)
         cv.min(in_view(ins, 0u64), in_view(ins, 1u64), mut out.mats[0])?
-    } else if op == "core.max" {
+    } else if op == "core.max" || op == "core.maxInput" {
         ensure_pre_slots(mut out.mats, 1u64)
         cv.max(in_view(ins, 0u64), in_view(ins, 1u64), mut out.mats[0])?
     } else if op == "core.minScalar" {
@@ -336,6 +392,15 @@ pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pr
         let ok = cv.solve(in_view(ins, 0u64), in_view(ins, 1u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32())?
         out.ints.clear()
         out.ints.push(if ok { 1i64 } else { 0i64 })
+    } else if op == "core.SVDecomp" {
+        let w = cv.Mat.empty()
+        let u = cv.Mat.empty()
+        let vt = cv.Mat.empty()
+        cv.sv_decomp_with(in_view(ins, 0), mut w, mut u, mut vt, p_i64(params, 0, 0).to_i32())?
+        out.mats.clear()
+        out.mats.push(move w)
+        out.mats.push(move u)
+        out.mats.push(move vt)
     } else if op == "core.eigen" {
         let ev_src = in_view(ins, 0u64)
         let eig_v = cv.Mat.empty()
@@ -378,4 +443,28 @@ priv fn set_out_two(mut out: OpOut, move a: cv.Mat, move b: cv.Mat) {
     out.mats.clear()
     out.mats.push(move a)
     out.mats.push(move b)
+}
+
+// Match the synthetic ROI in oracle/protocol.cpp. dataend stops at the last
+// logical pixel, so locateROI exposes two extra rows and half the padding on the left.
+priv fn wire_parent(src: cv.MatView) -> cv.Mat fails { cv.Error } {
+    let rb = src.cols.to_u64() * src.elem_size()
+    let left = (src.step() - rb) / 2u64 / src.elem_size()
+    let p = cv.Mat.wrap_strided(src.rows + 2, src.cols + left.to_i32(), src.typ(), src.step())?
+    {
+        let bytes = p.buf_mut()
+        std.slice.fill(mut bytes, 205u8)
+    }
+    for y in 0..src.rows.to_u64() {
+        let row = p.row_mut(y + 2u64)
+        let s = src.row(y)
+        for x in 0..rb { row[left * src.elem_size() + x] = s[x] }
+    }
+    p
+}
+
+priv fn run_border(src: cv.MatView, mut dst: cv.Mat, params: [Param]) fails { cv.Error } {
+    cv.copy_make_border(src, mut dst, p_i64(params, 0, 0).to_i32(), p_i64(params, 1, 0).to_i32(),
+        p_i64(params, 2, 0).to_i32(), p_i64(params, 3, 0).to_i32(),
+        p_i64(params, 4, 0).to_i32(), p_scalar(params, 5, cv.scalar_zero()))?
 }

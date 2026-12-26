@@ -17,6 +17,29 @@ pub fn dispatch_imgproc(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], mo
     if op == "imgproc.cvtColor" {
         ensure_slots_ip(mut out.mats, 1u64)
         cv.imgproc.cvt_color_cn(in_view(ins, 0u64), mut out.mats[0], p_i64(params, 0u64, 6).to_i32(), p_i64(params, 1u64, 0).to_i32())?
+    } else if op == "imgproc.getRotationMatrix2D" {
+        let centers = param_points(params, 0)
+        let center = if centers.is_empty() { cv.point2f(0.0, 0.0) } else { centers[0] }
+        let m = cv.imgproc.get_rotation_matrix_2d(center, p_f64(params, 1, 0.0), p_f64(params, 2, 1.0))?
+        set_out_single(mut out, move m)
+    } else if op == "imgproc.getAffineTransform" || op == "imgproc.getPerspectiveTransform" {
+        let src = param_points(params, 0)
+        let dst = param_points(params, 1)
+        let m = if op == "imgproc.getAffineTransform" {
+            cv.imgproc.get_affine_transform(src.view_of(), dst.view_of())?
+        } else {
+            cv.imgproc.get_perspective_transform(src.view_of(), dst.view_of())?
+        }
+        set_out_single(mut out, move m)
+    } else if op == "imgproc.getAffineTransformMat" {
+        let m = cv.imgproc.get_affine_transform_mat(in_view(ins, 0), in_view(ins, 1))?
+        set_out_single(mut out, move m)
+    } else if op == "imgproc.getPerspectiveTransformMat" {
+        let m = cv.imgproc.get_perspective_transform_mat_with(in_view(ins, 0), in_view(ins, 1), p_i64(params, 0, 0).to_i32())?
+        set_out_single(mut out, move m)
+    } else if op == "imgproc.invertAffineTransform" {
+        ensure_slots_ip(mut out.mats, 1u64)
+        cv.imgproc.invert_affine_transform(in_view(ins, 0), mut out.mats[0])?
     } else if op == "imgproc.threshold" {
         ensure_slots_ip(mut out.mats, 1u64)
         let t = cv.imgproc.threshold(in_view(ins, 0u64), mut out.mats[0], p_f64(params, 0u64, 128.0), p_f64(params, 1u64, 255.0), p_i64(params, 2u64, 0).to_i32())?
@@ -25,6 +48,23 @@ pub fn dispatch_imgproc(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], mo
     } else if op == "imgproc.adaptiveThreshold" {
         ensure_slots_ip(mut out.mats, 1u64)
         cv.imgproc.adaptive_threshold(in_view(ins, 0u64), mut out.mats[0], p_f64(params, 0u64, 255.0), p_i64(params, 1u64, 0).to_i32(), p_i64(params, 2u64, 0).to_i32(), p_i64(params, 3u64, 11).to_i32(), p_f64(params, 4u64, 2.0))?
+    } else if op == "imgproc.integral" {
+        ensure_slots_ip(mut out.mats, 1u64)
+        cv.imgproc.integral_with(in_view(ins, 0), mut out.mats[0], p_i64(params, 0, -1).to_i32())?
+    } else if op == "imgproc.integralSqSum" || op == "imgproc.integralTilted" {
+        let src = in_view(ins, 0)
+        let sum = cv.Mat.empty()
+        let sq = cv.Mat.empty()
+        let tilted = cv.Mat.empty()
+        let sd = p_i64(params, 0, -1).to_i32()
+        let qd = p_i64(params, 1, -1).to_i32()
+        if op == "imgproc.integralTilted" {
+            cv.imgproc.integral_tilted_with(src, mut sum, mut sq, mut tilted, sd, qd)?
+        } else {
+            cv.imgproc.integral_sq_sum_with(src, mut sum, mut sq, sd, qd)?
+        }
+        set_out_two(mut out, move sum, move sq)
+        if op == "imgproc.integralTilted" { out.mats.push(move tilted) }
     } else if op == "imgproc.equalizeHist" {
         ensure_slots_ip(mut out.mats, 1u64)
         cv.imgproc.equalize_hist(in_view(ins, 0u64), mut out.mats[0])?
@@ -48,4 +88,13 @@ pub fn dispatch_imgproc(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], mo
         out.status = STATUS_NOT_IMPLEMENTED_BLOOD
     }
     out
+}
+
+priv fn param_points(params: [Param], index: u64) -> Vec<cv.Point2f> {
+    let coords = p_f64vec(params, index)
+    let points: Vec<cv.Point2f> = []
+    for i in 0..(coords.len() / 2u64) {
+        points.push(cv.point2f(coords[i * 2u64].to_f32(), coords[i * 2u64 + 1u64].to_f32()))
+    }
+    points
 }

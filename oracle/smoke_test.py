@@ -485,6 +485,10 @@ def sweep_fixtures():
     F["core.mixChannels"] = {"ins": [img3], "params": [p_i64vec([0, 0, 2, 1])]}
     F["core.insertChannel"] = {"ins": [m(32, 32, 0, 9), img3]}
     F["core.mulTransposed"] = {"ins": [m(8, 4, 6, 1)]}
+    F["core.adjustROI"] = {"ins": [img8], "params": [p_i64vec([2, 1, 3, 4]), p_i64vec([1, 1, 2, 2])]}
+    F["core.SVDecomp"] = {"ins": [m2x2]}
+    for op in ("hconcatPair", "vconcatPair", "hconcatArray", "vconcatArray", "minInput", "maxInput"):
+        F["core." + op] = {"ins": [img8, img8]}
     F["core.trace"] = {"ins": [m(4, 4, 6, 1)]}
     F["core.solve"] = {"ins": [m2x2, mat_enc(2, 1, 6, struct.pack("<2d", 1, 2))]}
     F["core.eigen"] = {"ins": [m2x2]}
@@ -533,6 +537,11 @@ def sweep_fixtures():
     F["imgproc.warpAffine"] = {"ins": [img8, aff], "params": [p_i64vec([32, 32])]}
     F["imgproc.warpPerspective"] = {"ins": [img8, persp], "params": [p_i64vec([32, 32])]}
     F["imgproc.getRotationMatrix2D"] = {"ins": []}
+    tri = mat_enc(3, 2, 5, struct.pack("<6f", 0, 0, 1, 0, 0, 1))
+    quad = mat_enc(4, 2, 5, struct.pack("<8f", 0, 0, 1, 0, 1, 1, 0, 1))
+    F["imgproc.getAffineTransformMat"] = {"ins": [tri, tri]}
+    F["imgproc.getPerspectiveTransformMat"] = {"ins": [quad, quad]}
+    F["imgproc.integralTilted"] = {"ins": [img8]}
     F["imgproc.getAffineTransform"] = {"ins": []}
     F["imgproc.getPerspectiveTransform"] = {"ins": []}
     F["imgproc.invertAffineTransform"] = {"ins": [aff]}

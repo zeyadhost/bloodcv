@@ -1,0 +1,43 @@
+{
+  "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+  "seed": 712,
+  "cases_per_op": 1500,
+  "ops_in_order": [
+    "imgproc.getAffineTransformMat",
+    "imgproc.getPerspectiveTransformMat"
+  ],
+  "totals": {
+    "pass": 3000,
+    "fail": 0,
+    "unimplemented_blood": 0,
+    "unsupported_oracle": 0
+  },
+  "implemented_ops_count": 2,
+  "verified_ops_count": 2,
+  "verified_ops": [
+    "imgproc.getAffineTransformMat",
+    "imgproc.getPerspectiveTransformMat"
+  ],
+  "failing_ops": [],
+  "by_op": {
+    "imgproc.getAffineTransformMat": {
+      "pass": 1500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 995
+    },
+    "imgproc.getPerspectiveTransformMat": {
+      "pass": 1500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 901
+    }
+  },
+  "failure_samples": [],
+  "timing_s": {
+    "oracle": 0.1970813274383545,
+    "blood": 0.07553648948669434
+  }
+}

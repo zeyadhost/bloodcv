@@ -19,6 +19,8 @@ IMGPROC_FILES = [
     "color.blood",
     "threshold.blood",
     "histograms.blood",
+    "transforms.blood",
+    "integral.blood",
 ]
 
 CORE_FILES = [
@@ -40,6 +42,8 @@ CORE_FILES = [
     "dft_tab.blood",
     "matmul.blood",
     "lapack.blood",
+    "svd.blood",
+    "matrix_extra.blood",
 ]
 
 

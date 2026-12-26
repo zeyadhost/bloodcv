@@ -201,6 +201,22 @@ REGISTER_OP("core.vconcat", ([](const OpInputs& i, const std::vector<uint8_t>&, 
     cv::Mat m; cv::vconcat(i, m); o = {m};
 }), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
 
+REGISTER_OP("core.hconcatPair", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    cv::Mat m; cv::hconcat(i.at(0), i.at(1), m); o = {m};
+}), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
+
+REGISTER_OP("core.hconcatArray", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    cv::Mat m; cv::hconcat(i.data(), i.size(), m); o = {m};
+}), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
+
+REGISTER_OP("core.vconcatPair", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    cv::Mat m; cv::vconcat(i.at(0), i.at(1), m); o = {m};
+}), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
+
+REGISTER_OP("core.vconcatArray", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    cv::Mat m; cv::vconcat(i.data(), i.size(), m); o = {m};
+}), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
+
 REGISTER_OP("core.sort", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
     ensure_outs(o, 1); cv::sort(i.at(0), o[0], static_cast<int>(get_i64(p, 0, 0)));
 }), std::vector<ParamSpec>({P("flags", "i64", "0")}), M(1, false, "", "", "exact"));
@@ -265,3 +281,23 @@ REGISTER_OP("core.checkRange", ([](const OpInputs& i, const std::vector<uint8_t>
 REGISTER_OP("core.findNonZero", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
     cv::Mat dst; cv::findNonZero(i.at(0), dst); o = {dst};
 }), std::vector<ParamSpec>({}), M(1, false, "", "", "exact"));
+
+// Exercise the real parent allocation, including pixels on all four sides of the submatrix.
+REGISTER_OP("core.adjustROI", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>& ints) {
+    const auto r = get_i64vec(p, 0), d = get_i64vec(p, 1);
+    CV_Assert(r.size() == 4 && d.size() == 4);
+    cv::Mat roi = i.at(0)(cv::Rect((int)r[0], (int)r[1], (int)r[2], (int)r[3]));
+    cv::Size whole;
+    cv::Point ofs;
+    roi.locateROI(whole, ofs);
+    ints = {whole.width, whole.height, ofs.x, ofs.y};
+    roi.adjustROI((int)d[0], (int)d[1], (int)d[2], (int)d[3]);
+    ints.insert(ints.end(), {roi.rows, roi.cols, roi.isSubmatrix(), roi.isContinuous()});
+    o = {roi.clone()};
+}), std::vector<ParamSpec>({P("rect", "i64vec", "[]"), P("deltas", "i64vec", "[]")}), M(1, false, "", "[width,height,x,y,rows,cols,sub,continuous]"));
+
+REGISTER_OP("core.SVDecomp", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    cv::Mat w, u, vt;
+    cv::SVDecomp(i.at(0), w, u, vt, static_cast<int>(get_i64(p, 0, 0)));
+    o = {w, u, vt};
+}), std::vector<ParamSpec>({P("flags", "i64", "0")}), M(3, false, "", "", "float"));

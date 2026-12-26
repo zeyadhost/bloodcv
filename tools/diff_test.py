@@ -452,11 +452,8 @@ def compare_metric_values(va: list, vb: list, rule: dict) -> tuple:
             bad += 1
             if first_bad is None:
                 first_bad = f"elem {i}: blood={x} vs oracle={y}"
-        else:
-            if not (isinstance(x, float) and (math.isnan(x) or math.isinf(x))):
-                d = abs(x - y)
-                if d > max_err:
-                    max_err = d
+        if math.isfinite(x) and math.isfinite(y):
+            max_err = max(max_err, abs(x - y))
     if bad == 0:
         return True, f"metric {rtype} ok (max_abs_err={max_err:.4g})"
     return False, f"{bad}/{n} elements fail {rtype}: first {first_bad}, max_abs_err={max_err:.4g}"
@@ -541,6 +538,11 @@ def compare_resp(oracle_r: dict, blood_r: dict, op: str, rule_ctx: dict):
         rule = apply_documented_tolerance_override(op, rule, ma["typ"], for_scalars=False)
         if kind != "metric":
             rule = {"type": "abs_rel", "atol": 1e-5, "rtol": 1e-5}
+        if op.startswith(("core.hconcat", "core.vconcat")) or op in {
+            "core.LUT", "core.sort", "core.adjustROI", "core.copyMakeBorder", "core.bitwise_not",
+        }:
+            # Byte-preserving operations must also preserve signed zero and NaN payloads.
+            rule = {"type": "exact", "exact_bits": True}
         # Per-case stricter override (exact) when explicitly forced and op kernel is deterministic exact.
         if rule_ctx.get("force_exact"):
             rule = {"type": "exact"}
@@ -576,22 +578,11 @@ def depth_class(typ):
 
 def gen_case_for_op(op: str, spec: dict, rng: random.Random, idx: int):
     """Returns (params, ins, pre, tol_override_or_None)."""
-    import gen_cases_core2 as _gc2
-    g2 = _gc2.gen_case(op, spec, rng, idx)
-    if g2 is None:
-        try:
-            import gen_cases_core_linalg as _gcl
-            g2 = _gcl.gen_case(op, spec, rng, idx)
-        except ImportError:
-            g2 = None
-    if g2 is None:
-        try:
-            import gen_cases_imgproc1 as _gi1
-            g2 = _gi1.gen_case(op, spec, rng, idx)
-        except ImportError:
-            g2 = None
-    if g2 is not None:
-        return g2[0], g2[1], g2[2], None
+    import gen_cases_core2, gen_cases_core_linalg, gen_cases_imgproc1, gen_cases_transforms, gen_cases_integral
+    for generator in (gen_cases_core2, gen_cases_core_linalg, gen_cases_imgproc1, gen_cases_transforms, gen_cases_integral):
+        case = generator.gen_case(op, spec, rng, idx)
+        if case is not None:
+            return (*case, None)
     params = []
     ins = []
     pre = []
@@ -873,6 +864,8 @@ def main():
     ap.add_argument("--fail-limit-print", type=int, default=20)
     args = ap.parse_args()
 
+    if args.cases < 1 or args.batch_size < 1:
+        ap.error("--cases and --batch-size must be positive")
     specs = json.loads((ROOT / "oracle" / "op_specs.json").read_text())["ops"]
     tol_doc = load_tolerances()
 
@@ -884,6 +877,8 @@ def main():
         print("Specify --ops, --all-implemented, or --prefix", file=sys.stderr)
         sys.exit(2)
 
+    if not op_list or len(set(op_list)) != len(op_list):
+        ap.error("select at least one operation and list each operation once")
     rng = random.Random(args.seed)
     cases = []
     meta = {}
@@ -927,6 +922,8 @@ def main():
 
         status, detail = compare_resp(oracle_res.get(rid, {"crash": True, "reason": "missing"}), blood_res.get(rid, {"crash": True, "reason": "missing"}), op, rule_ctx)
         b = by_op.setdefault(op, {"pass": 0, "fail": 0, "unimplemented_blood": 0, "unsupported_oracle": 0})
+        if status == "pass" and oracle_res[rid]["status"] == 0:
+            b["successful_outputs"] = b.get("successful_outputs", 0) + 1
         b[status] += 1
         total[status] += 1
         if status == "fail" and len(failures) < 500:
@@ -941,13 +938,14 @@ def main():
             })
 
     implemented_ops = sorted(op for op, b in by_op.items() if b["pass"] + b["fail"] > 0)
-    verified_ops = sorted(op for op, b in by_op.items() if b["pass"] > 0 and b["fail"] == 0)
+    verified_ops = sorted(op for op, b in by_op.items() if b["pass"] == args.cases and b.get("successful_outputs", 0) > 0)
     failing_ops = sorted(op for op, b in by_op.items() if b["fail"] > 0)
 
     report = {
         "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
         "seed": args.seed,
         "cases_per_op": args.cases,
+        "ops_in_order": op_list,
         "totals": total,
         "implemented_ops_count": len(implemented_ops),
         "verified_ops_count": len(verified_ops),
@@ -972,6 +970,9 @@ def main():
         print(f"  FAILING   {op}: {by_op[op]}")
     for f in failures[: args.fail_limit_print]:
         print(f"    [{f['op']} #{f['idx']}] {f['detail']} | shapes={f['in_shapes']} params={f['params'][:3]}")
+
+    if total["fail"] or (args.ops and len(verified_ops) != len(op_list)):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

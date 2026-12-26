@@ -274,12 +274,11 @@ def gen_case(op: str, spec: dict, rng: random.Random, idx: int):
         ins = [make_mat(r, c, typ, rng, pad=pad_p(rng), roi_parent=rng.choice([0, 1]))]
         if op != "core.bitwise_not":
             ins.append(make_mat(r, c, typ, rng, pad=0))
-            masks = _mask_for(r, c, cn, rng, allow_8s=True, allow_mcn=False)
-            ins += masks
+        ins += _mask_for(r, c, cn, rng, allow_8s=True, allow_mcn=False)
         pre = _pre_dst_for(r, c, typ, rng, rng.choice(["match", "none"]))
         return [], ins, pre
 
-    if op in ("core.min", "core.max", "core.compare"):
+    if op in ("core.min", "core.max", "core.minInput", "core.maxInput", "core.compare"):
         r, c = rng.choice(SHAPES)
         cn = rng.choice([1, 2, 3, 4])
         depth = rng.choice(DEPTHS_STD if op != "core.compare" else DEPTHS_ALL)

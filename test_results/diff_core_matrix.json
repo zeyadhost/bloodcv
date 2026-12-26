@@ -1,0 +1,142 @@
+{
+  "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+  "seed": 20261226,
+  "cases_per_op": 500,
+  "ops_in_order": [
+    "core.LUT",
+    "core.hconcat",
+    "core.vconcat",
+    "core.sort",
+    "core.sortIdx",
+    "core.borderInterpolate",
+    "core.copyMakeBorder",
+    "core.checkRange",
+    "core.adjustROI",
+    "core.hconcatPair",
+    "core.vconcatPair",
+    "core.hconcatArray",
+    "core.vconcatArray"
+  ],
+  "totals": {
+    "pass": 6500,
+    "fail": 0,
+    "unimplemented_blood": 0,
+    "unsupported_oracle": 0
+  },
+  "implemented_ops_count": 13,
+  "verified_ops_count": 13,
+  "verified_ops": [
+    "core.LUT",
+    "core.adjustROI",
+    "core.borderInterpolate",
+    "core.checkRange",
+    "core.copyMakeBorder",
+    "core.hconcat",
+    "core.hconcatArray",
+    "core.hconcatPair",
+    "core.sort",
+    "core.sortIdx",
+    "core.vconcat",
+    "core.vconcatArray",
+    "core.vconcatPair"
+  ],
+  "failing_ops": [],
+  "by_op": {
+    "core.LUT": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 274
+    },
+    "core.hconcat": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 298
+    },
+    "core.vconcat": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 309
+    },
+    "core.sort": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 397
+    },
+    "core.sortIdx": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 364
+    },
+    "core.borderInterpolate": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 288
+    },
+    "core.copyMakeBorder": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 341
+    },
+    "core.checkRange": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 393
+    },
+    "core.adjustROI": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 461
+    },
+    "core.hconcatPair": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 298
+    },
+    "core.vconcatPair": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 316
+    },
+    "core.hconcatArray": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 313
+    },
+    "core.vconcatArray": {
+      "pass": 500,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 330
+    }
+  },
+  "failure_samples": [],
+  "timing_s": {
+    "oracle": 0.5195691585540771,
+    "blood": 0.18053460121154785
+  }
+}
