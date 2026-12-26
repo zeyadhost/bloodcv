@@ -270,3 +270,16 @@ test "mixChannels handles zero planes and a null channel-zero source" {
     assert out[1].view_of().at(1,2,0) == 0.0
     assert out[1].view_of().at(1,2,1) == 5.0
 }
+
+test "transpose checks dimensionality and the native element size table" {
+    let dst = Mat.empty()
+    let src = Mat.new2(2, 3, make_type(CV_8U, 5))?
+    assert (try transpose(src.view_of(), mut dst)).is_err()
+    let nd = Mat.empty()
+    nd.create_nd([3, 2, 4], CV_8UC1)?
+    let code = try {
+        transpose(nd.view_of(), mut dst)?
+        0i32
+    } catch { e => e.code }
+    assert code == ERR_STS_ASSERT
+}

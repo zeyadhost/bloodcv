@@ -280,8 +280,13 @@ pub fn Mat.create_nd(mut m: Mat, sizes: [i64], typ: i32) fails { Error } {
         m.create(sizes[0].to_i32(), sizes[1].to_i32(), t)?
         return
     }
+    if m.dims_.to_u64() == d && m.typ == t && !m.buf.is_empty() {
+        let same = for i in 0..d {
+            if sizes[i] != m.nd_sizes[i] { break false }
+        } else { true }
+        if same { return }
+    }
     let esz = elem_size(t)
-    var_sum_check(sizes, esz)?
     let nd_s: Vec<i64> = []
     let nd_st: Vec<u64> = []
     let st: u64 = esz
@@ -292,6 +297,9 @@ pub fn Mat.create_nd(mut m: Mat, sizes: [i64], typ: i32) fails { Error } {
         let idx = i.to_u64()
         let s = sizes[idx]
         cv_assert(s >= 0 && s <= 2147483647, "invalid dimension size")?
+        if s != 0 && st > std.u64.MAX / s.to_u64() {
+            fail_code(ERR_STS_OUT_OF_RANGE, "matrix size does not fit in the address space")?
+        }
         nd_s.push(s)
         nd_st.push(st)
         st = st * s.to_u64()
@@ -299,12 +307,7 @@ pub fn Mat.create_nd(mut m: Mat, sizes: [i64], typ: i32) fails { Error } {
     }
     nd_s.reverse()
     nd_st.reverse()
-    // Total elements from nd_s in forward order.
-    let total: u64 = 1u64
-    for k in 0..nd_s.len() {
-        total = total * nd_s[k].to_u64()
-    }
-    m.buf = Vec.zeroed_u8(total * esz)
+    m.buf = Vec.zeroed_u8(st)
     m.rows = -1
     m.cols = -1
     m.row_step = nd_st[0]
@@ -313,14 +316,6 @@ pub fn Mat.create_nd(mut m: Mat, sizes: [i64], typ: i32) fails { Error } {
     m.sub = false
     m.nd_sizes = move nd_s
     m.nd_steps = move nd_st
-}
-
-priv fn var_sum_check(sizes: [i64], _esz: u64) fails { Error } {
-    for s in sizes {
-        if s < 0 || s > 2147483647 {
-            fail Error { code: ERR_STS_ASSERT, msg: "dimension size out of range" }
-        }
-    }
 }
 
 /// `Mat::release()`: frees backing storage; in release OpenCV (`NDEBUG`) `dims` is left unchanged

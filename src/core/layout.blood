@@ -7,7 +7,7 @@ namespace cv
 
 /// `cv::transpose(src, dst)` — requires `elemSize <= 32` (`-215` assert). Empty `src` releases `dst`.
 pub fn transpose(src: MatView, mut dst: Mat) fails { Error } {
-    cv_assert(src.elem_size() <= 32u64, "transpose requires elemSize <= 32")?
+    cv_assert(src.dims() <= 2 && src.elem_size() <= 32u64, "transpose requires a 2D matrix and elemSize <= 32")?
     if src.is_empty() {
         dst.release()
         return
@@ -15,6 +15,9 @@ pub fn transpose(src: MatView, mut dst: Mat) fails { Error } {
     let rows = src.rows.to_u64()
     let cols = src.cols.to_u64()
     let esz = src.elem_size()
+    // Only these element widths have entries in matrix_transform.cpp's transposeTab.
+    cv_assert(esz == 1 || esz == 2 || esz == 3 || esz == 4 || esz == 6 || esz == 8 ||
+        esz == 12 || esz == 16 || esz == 24 || esz == 32, "unsupported transpose element size")?
     dst.create(src.cols, src.rows, src.type())?
     let sstep = src.step()
     let sb = src.bytes_view()
