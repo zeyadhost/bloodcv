@@ -1,0 +1,43 @@
+{
+  "opencv_commit": "0654a42e19215ef25b1d367d822f3c630447e7c7",
+  "seed": 20261226,
+  "cases_per_op": 1000,
+  "ops_in_order": [
+    "core.broadcast",
+    "core.completeSymm"
+  ],
+  "totals": {
+    "pass": 2000,
+    "fail": 0,
+    "unimplemented_blood": 0,
+    "unsupported_oracle": 0
+  },
+  "implemented_ops_count": 2,
+  "verified_ops_count": 2,
+  "verified_ops": [
+    "core.broadcast",
+    "core.completeSymm"
+  ],
+  "failing_ops": [],
+  "by_op": {
+    "core.broadcast": {
+      "pass": 1000,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 675
+    },
+    "core.completeSymm": {
+      "pass": 1000,
+      "fail": 0,
+      "unimplemented_blood": 0,
+      "unsupported_oracle": 0,
+      "successful_outputs": 846
+    }
+  },
+  "failure_samples": [],
+  "timing_s": {
+    "oracle": 0.13850069046020508,
+    "blood": 0.06548523902893066
+  }
+}

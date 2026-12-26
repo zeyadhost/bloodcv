@@ -502,6 +502,12 @@ def sweep_fixtures():
     F["core.copyMakeBorder"] = {"ins": [img8]}
     F["core.checkRange"] = {"ins": [f32]}
     F["core.findNonZero"] = {"ins": [m(8, 8, 0, 255)]}
+    F["core.transposeND"] = {"ins": [img8], "params": [p_i64vec([1, 0])]}
+    F["core.flipND"] = {"ins": [img8], "params": [p_i64(1)]}
+    F["core.completeSymm"] = {"pre": [m2x2]}
+    F["core.broadcast"] = {"ins": [m2x2, mat_enc(1, 3, 4, struct.pack("<3i", 3, 2, 2))]}
+    F["core.reduceArgMin"] = {"ins": [m2x2], "params": [p_i64(0)]}
+    F["core.reduceArgMax"] = {"ins": [m2x2], "params": [p_i64(1), p_i64(1)]}
     F["core.hconcat"] = {"ins": [img8, img8]}
     F["core.vconcat"] = {"ins": [img8, img8]}
     F["core.sort"] = {"ins": [img8]}

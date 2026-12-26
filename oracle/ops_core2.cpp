@@ -316,3 +316,33 @@ REGISTER_OP("core.SVBackSubst", ([](const OpInputs& i, const std::vector<uint8_t
     ensure_outs(o, 1);
     cv::SVBackSubst(ia(i, k, 0), ia(i, k, 1), ia(i, k, 2), ia(i, k, 3), o[0]);
 }), std::vector<ParamSpec>({}), M(1, false, "", "", "float"));
+
+REGISTER_OP("core.transposeND", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    ensure_outs(o, 1);
+    cv::transposeND(i.at(0), to_ints(get_i64vec(p, 0)), o[0]);
+}), std::vector<ParamSpec>({P("order", "i64vec", "[]")}), M(1, false, "", ""));
+
+REGISTER_OP("core.flipND", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    ensure_outs(o, 1);
+    cv::flipND(i.at(0), o[0], static_cast<int>(get_i64(p, 0, 0)));
+}), std::vector<ParamSpec>({P("axis", "i64", "0")}), M(1, false, "", ""));
+
+REGISTER_OP("core.broadcast", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>&, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    ensure_outs(o, 1);
+    cv::broadcast(i.at(0), i.at(1), o[0]);
+}), std::vector<ParamSpec>({}), M(1, false, "", ""));
+
+REGISTER_OP("core.completeSymm", ([](const OpInputs&, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    ensure_outs(o, 1);
+    cv::completeSymm(o[0], get_i64(p, 0, 0) != 0);
+}), std::vector<ParamSpec>({P("lowerToUpper", "i64", "0")}), M(1, false, "", ""));
+
+REGISTER_OP("core.reduceArgMin", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    ensure_outs(o, 1);
+    cv::reduceArgMin(i.at(0), o[0], static_cast<int>(get_i64(p, 0, 0)), get_i64(p, 1, 0) != 0);
+}), std::vector<ParamSpec>({P("axis", "i64", "0"), P("lastIndex", "i64", "0")}), M(1, false, "", ""));
+
+REGISTER_OP("core.reduceArgMax", ([](const OpInputs& i, const std::vector<uint8_t>&, const std::vector<Param>& p, std::vector<cv::Mat>& o, std::vector<double>&, std::vector<int64_t>&) {
+    ensure_outs(o, 1);
+    cv::reduceArgMax(i.at(0), o[0], static_cast<int>(get_i64(p, 0, 0)), get_i64(p, 1, 0) != 0);
+}), std::vector<ParamSpec>({P("axis", "i64", "0"), P("lastIndex", "i64", "0")}), M(1, false, "", ""));

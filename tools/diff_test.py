@@ -539,6 +539,7 @@ def compare_resp(oracle_r: dict, blood_r: dict, op: str, rule_ctx: dict):
         if kind != "metric":
             rule = {"type": "abs_rel", "atol": 1e-5, "rtol": 1e-5}
         if op.startswith(("core.hconcat", "core.vconcat", "core.mixChannels")) or op in {
+            "core.transpose", "core.transposeND", "core.flipND", "core.broadcast", "core.completeSymm",
             "core.LUT", "core.sort", "core.adjustROI", "core.copyMakeBorder", "core.bitwise_not",
         }:
             # Byte-preserving operations must also preserve signed zero and NaN payloads.
@@ -578,8 +579,11 @@ def depth_class(typ):
 
 def gen_case_for_op(op: str, spec: dict, rng: random.Random, idx: int):
     """Returns (params, ins, pre, tol_override_or_None)."""
-    import gen_cases_core2, gen_cases_core_linalg, gen_cases_svb, gen_cases_imgproc1, gen_cases_transforms, gen_cases_integral
-    for generator in (gen_cases_core2, gen_cases_core_linalg, gen_cases_svb, gen_cases_imgproc1, gen_cases_transforms, gen_cases_integral):
+    import gen_cases_broadcast, gen_cases_core2, gen_cases_core_linalg, gen_cases_imgproc1
+    import gen_cases_integral, gen_cases_layout_nd, gen_cases_reduce_arg, gen_cases_svb, gen_cases_transforms
+    for generator in (gen_cases_core2, gen_cases_core_linalg, gen_cases_svb, gen_cases_layout_nd,
+                      gen_cases_broadcast, gen_cases_reduce_arg, gen_cases_imgproc1, gen_cases_transforms,
+                      gen_cases_integral):
         case = generator.gen_case(op, spec, rng, idx)
         if case is not None:
             return (*case, None)

@@ -1,0 +1,48 @@
+CTEST_FULL_OUTPUT
+OpenCV version: 4.14.0
+OpenCV VCS version: 4.14.0
+Build type: Release
+Compiler: /usr/bin/c++  (ver 16.2.1)
+Algorithm hint: ALGO_HINT_ACCURATE
+HAL: NO
+Parallel framework: pthreads (nthreads=14)
+CPU features: SSE SSE2 SSE3 *SSE4.1 *SSE4.2 *AVX *FP16 *AVX2 *AVX512-SKX?
+TEST: Skip tests with tags: 'mem_6gb', 'verylong'
+Note: Google Test filter = *TransposeND*:*FlipND*:*BroadcastTo*:*Core_reduceArgMinMax*
+[==========] Running 10 tests from 4 test cases.
+[----------] Global test environment set-up.
+[----------] 1 test from BroadcastTo
+[ RUN      ] BroadcastTo.basic
+[       OK ] BroadcastTo.basic (0 ms)
+[----------] 1 test from BroadcastTo (0 ms total)
+
+[----------] 1 test from Core_reduceArgMinMax/ElemWiseTest
+[ RUN      ] Core_reduceArgMinMax/ElemWiseTest.accuracy/0, where GetParam() = 16-byte object <F0-7C 9A-A2 50-56 00-00 40-05 A0-A2 50-56 00-00>
+[       OK ] Core_reduceArgMinMax/ElemWiseTest.accuracy/0 (136 ms)
+[----------] 1 test from Core_reduceArgMinMax/ElemWiseTest (136 ms total)
+
+[----------] 4 tests from Arithm/TransposeND
+[ RUN      ] Arithm/TransposeND.basic/0, where GetParam() = ({ 2, 3, 4 }, 8UC1)
+[       OK ] Arithm/TransposeND.basic/0 (0 ms)
+[ RUN      ] Arithm/TransposeND.basic/1, where GetParam() = ({ 2, 3, 4 }, 32FC1)
+[       OK ] Arithm/TransposeND.basic/1 (0 ms)
+[ RUN      ] Arithm/TransposeND.basic/2, where GetParam() = ({ 5, 10 }, 8UC1)
+[       OK ] Arithm/TransposeND.basic/2 (0 ms)
+[ RUN      ] Arithm/TransposeND.basic/3, where GetParam() = ({ 5, 10 }, 32FC1)
+[       OK ] Arithm/TransposeND.basic/3 (0 ms)
+[----------] 4 tests from Arithm/TransposeND (0 ms total)
+
+[----------] 4 tests from Arithm/FlipND
+[ RUN      ] Arithm/FlipND.basic/0, where GetParam() = ({ 5, 10 }, 8UC1)
+[       OK ] Arithm/FlipND.basic/0 (0 ms)
+[ RUN      ] Arithm/FlipND.basic/1, where GetParam() = ({ 5, 10 }, 32FC1)
+[       OK ] Arithm/FlipND.basic/1 (0 ms)
+[ RUN      ] Arithm/FlipND.basic/2, where GetParam() = ({ 2, 3, 4 }, 8UC1)
+[       OK ] Arithm/FlipND.basic/2 (0 ms)
+[ RUN      ] Arithm/FlipND.basic/3, where GetParam() = ({ 2, 3, 4 }, 32FC1)
+[       OK ] Arithm/FlipND.basic/3 (0 ms)
+[----------] 4 tests from Arithm/FlipND (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 10 tests from 4 test cases ran. (136 ms total)
+[  PASSED  ] 10 tests.

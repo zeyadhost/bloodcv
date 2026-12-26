@@ -44,6 +44,28 @@ pub fn dispatch_op(op: str, ins: [cv.Mat], kinds: [u8], params: [Param], move pr
     if op == "core.transpose" {
         ensure_pre_slots(mut out.mats, 1u64)
         cv.transpose(ia_view(ins, kinds, 0u64), mut out.mats[0])?
+    } else if op == "core.transposeND" {
+        ensure_pre_slots(mut out.mats, 1)
+        let order = p_i64vec(params, 0)
+        cv.transpose_nd(in_view(ins, 0), order.view_of(), mut out.mats[0])?
+    } else if op == "core.flipND" {
+        ensure_pre_slots(mut out.mats, 1)
+        cv.flip_nd(in_view(ins, 0), mut out.mats[0], p_i64(params, 0, 0).to_i32())?
+    } else if op == "core.broadcast" {
+        ensure_pre_slots(mut out.mats, 1)
+        cv.broadcast(in_view(ins, 0), in_view(ins, 1), mut out.mats[0])?
+    } else if op == "core.completeSymm" {
+        ensure_pre_slots(mut out.mats, 1)
+        cv.complete_symm_with(mut out.mats[0], p_i64(params, 0, 0) != 0)?
+    } else if op == "core.reduceArgMin" || op == "core.reduceArgMax" {
+        ensure_pre_slots(mut out.mats, 1)
+        let axis = p_i64(params, 0, 0).to_i32()
+        let last = p_i64(params, 1, 0) != 0
+        if op == "core.reduceArgMin" {
+            cv.reduce_arg_min_with(in_view(ins, 0), mut out.mats[0], axis, last)?
+        } else {
+            cv.reduce_arg_max_with(in_view(ins, 0), mut out.mats[0], axis, last)?
+        }
     } else if op == "core.flip" {
         ensure_pre_slots(mut out.mats, 1u64)
         cv.flip(ia_view(ins, kinds, 0u64), mut out.mats[0], p_i64(params, 0u64, 0).to_i32())?
